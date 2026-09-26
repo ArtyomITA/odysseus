@@ -36,6 +36,7 @@ import {
 } from './chatModelProvenance.js';
 import { createTerminalStreamError, isRecoverableStreamError } from './chatStreamErrors.js';
 import { loadPanel } from './panels.js';
+import { eseguiDallaCasella } from './comandiRapidi.js';
 
   const RESEARCH_TIMEOUT_MS = 360000;
   const DEFAULT_TIMEOUT_MS = 120000;
@@ -1111,6 +1112,8 @@ import { loadPanel } from './panels.js';
     const queuedInput = uiModule.el('message');
     const queuedText = (queuedInput && queuedInput.value || '').trim();
     if (!queuedText) return false;
+    // Un comando rapido ("ferma", "apri la mappa"...) non va in coda: si esegue ora.
+    if (eseguiDallaCasella(queuedInput)) return true;
     if (fileHandlerModule.getPendingCount && fileHandlerModule.getPendingCount()) {
       try { uiModule.showError && uiModule.showError('Finish the current response before queueing messages with attachments.'); } catch (_) {}
       return true;
@@ -1143,6 +1146,10 @@ import { loadPanel } from './panels.js';
    */
   export async function handleChatSubmit(e) {
     e.preventDefault();
+    // Comandi rapidi (comandiRapidi.js): un comando d'interfaccia scritto da
+    // solo si esegue qui, senza il modello. Mai su un'approvazione in invio
+    // ne' dentro un assistente di configurazione.
+    if (!_pendingToolApproval && !slashCommands.getSetupMode() && eseguiDallaCasella(uiModule.el('message'))) return;
     // Cancel research clarification timeout if active
     if (window._researchTimeoutTimer) {
       clearTimeout(window._researchTimeoutTimer);
