@@ -76,6 +76,15 @@ browser that supports `woff2`. The bundles are the published npm artifacts,
 unmodified — `.gitattributes` turns the whitespace check off for `static/lib/`
 so they can stay byte-identical to upstream.
 
+## Bundled browser-automation scripts
+
+Vendored in `src/vendor/autoconsent/`, unmodified, and injected only into the
+model's own Playwright browser (never served to users):
+
+| Library | Purpose | License |
+|---|---|---|
+| [autoconsent](https://github.com/duckduckgo/autoconsent) 16.42.0 by DuckDuckGo (`autoconsent.playwright.js`, `compact-rules.json`) | Rejects cookie banners in the model's browser (opt-out only, never accepts) | MPL-2.0 ([`licenses/autoconsent-MPL-2.0.txt`](licenses/autoconsent-MPL-2.0.txt)); source form at the linked repository, tag v16.42.0 |
+
 ## Front-end libraries loaded at runtime (CDN)
 
 Referenced from `cdn.jsdelivr.net` / `cdnjs.cloudflare.com` at runtime — not vendored:
