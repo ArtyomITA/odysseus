@@ -129,6 +129,7 @@ conta è quello della tabella qui sotto.
 | `ODYSSEUS_GROUNDING_RULES` | quattro righe di divieti nel prompt: su LFM producevano rinunce |
 | `ODYSSEUS_GROUNDING_RETRY` | il rilancio automatico sui numeri «non supportati»: faceva ritrattare calcoli giusti (vedi sezione 5) |
 | `ODYSSEUS_STATE_REMINDER`, `ODYSSEUS_TRACE_HINT`, `ODYSSEUS_INTENT_NUDGE_FUTURO` | vincoli nascosti: nella suite lunga costavano il 27% di tempo senza cambiare nessun esito |
+| `ODYSSEUS_RIFLESSI_PENSIERO_ROUTINE` (+ `_TOKEN`, vuoto = 32) | riflessi, punto 8: budget di pensiero minimo nel giro che deve solo riportare una lettura (`_giro_di_routine` in `src/agent_loop.py`, criteri stretti, classificazione sempre nel log `[pensiero-routine]`). Misurata il 27 set (ABBA, stessa sessione): circa 4 s in meno per giro di routine, ma 3 risposte in inglese su 60 contro 0 (la scelta della lingua LFM la fa nel pensiero) e un giro che ha rifatto le stesse 5 chiamate dopo `Act now`. Resta spenta |
 
 ### Ancora accesa e in discussione
 
