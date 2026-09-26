@@ -22,6 +22,21 @@ import weakref
 from typing import Any, Dict, Iterable, Mapping, Optional
 from urllib.parse import urlparse
 
+from src.browser_consent import (
+    MIRROR_ALL_AFTER_MS,
+    MIRROR_FIRST_POLL_MS,
+    MIRROR_POLL_MS,
+    NAV_BUDGET_MS,
+    READ_BUDGET_MS,
+    STATE_CAP_MS,
+    find_mirrored_state,
+    is_notable,
+    log_state,
+    new_mirror_tag,
+    page_state_js,
+    parse_page_state,
+    state_lines,
+)
 from src.browser_tooling_constants import (
     BROWSER_ADAPTER_RAW_DEPENDENCIES,
     BROWSER_CORE_ORDER,
@@ -159,7 +174,7 @@ def _schema(name: str, description: str, properties: Dict[str, Any], required=()
 BROWSER_TOOL_SCHEMAS = [
     _schema(
         "browser_open",
-        "Open an http/https URL in the isolated browser and return the page accessibility tree with element refs.",
+        "Open an http/https URL in the isolated browser and return the page accessibility tree with element refs. Never type passwords or other credentials: ask the user.",
         {"url": {"type": "string", "description": "Absolute http/https URL."}},
         ("url",),
     ),
@@ -187,7 +202,7 @@ BROWSER_TOOL_SCHEMAS = [
     ),
     _schema(
         "browser_type",
-        "Type text into a field of the open page by its ref (the eNN id of the textbox/searchbox shown by browser_read/browser_find); optionally press Enter. Do not open a URL for this.",
+        "Type text into a field of the open page by its ref (the eNN id of the textbox/searchbox shown by browser_read/browser_find); optionally press Enter. Do not open a URL for this. Never type passwords, codes or other credentials: ask the user.",
         {
             "ref": {"type": "string", "description": "Field ref like e4. It is an id from the page tree, never a URL."},
             "text": {"type": "string", "description": "Text to enter."},
@@ -341,6 +356,7 @@ async def _call_raw(
     ctx: Optional[dict],
     *,
     record_refs: bool = True,
+    compact: bool = True,
 ) -> dict:
     mgr = get_mcp_manager()
     available = _browser_raw_tools(ctx)
@@ -351,6 +367,10 @@ async def _call_raw(
             "exit_code": 1,
         }
     result = await mgr.call_tool(qualified, args)
+    if not compact:
+        # Vergilius: uscita letta solo da Python (stato della pagina, console):
+        # il taglio a 24k caratteri pensato per il modello la spezzerebbe.
+        return result
     return _compact_result(result, _session_key(ctx), record_refs=record_refs)
 
 
@@ -419,20 +439,240 @@ async def _reset_context_for_session_switch_unlocked(
     return None
 
 
-async def _action_then_snapshot(raw_name: str, args: dict, ctx: Optional[dict]) -> dict:
+_PAGE_URL_RE = re.compile(r"^- Page URL: (\S+)", re.MULTILINE)
+# Navigazione interrotta da un'altra (la pagina precedente che si ricarica da sola).
+_NAV_ABORTED_RE = re.compile(
+    r"net::ERR_ABORTED|interrupted by another navigation|frame was detached", re.IGNORECASE
+)
+_page_url_by_session: Dict[str, str] = {}
+# Pulsanti di un banner di consenso nell'albero (accetta/rifiuta), per accorgersi
+# di un banner comparso dopo il controllo. "Gestisci consenso" nel pie' di pagina
+# non conta: servono i verbi della scelta.
+_CONSENT_UI_RE = re.compile(
+    r'- (?:button|link) "[^"\n]{0,50}\b(?:accett\w*|accept\w*|acconsent\w*|agree|'
+    r'rifiut\w*|reject\w*|decline|refuse\w*|deny|continua senza accettare)\b[^"\n]{0,50}"',
+    re.IGNORECASE,
+)
+
+
+def _snapshot_has_consent_ui(text: Any) -> bool:
+    return bool(_CONSENT_UI_RE.search(str(text or "")))
+
+
+def _snapshot_url(text: Any) -> Optional[str]:
+    """URL della pagina dall'intestazione dello snapshot di Playwright MCP."""
+    match = _PAGE_URL_RE.search(str(text or ""))
+    return match.group(1).strip() if match else None
+
+
+def _same_document(a: Optional[str], b: Optional[str]) -> bool:
+    """Stessa pagina a meno del frammento (#...): un'ancora non e' un caricamento."""
+    if not a or not b:
+        return False
+    return a.split("#", 1)[0] == b.split("#", 1)[0]
+
+
+def _remember_url(ctx: Optional[dict], url: Optional[str]) -> None:
+    key = _session_key(ctx)
+    if key and url:
+        with _state_lock:
+            _page_url_by_session.clear()  # una sola pagina Playwright per processo
+            _page_url_by_session[key] = url
+
+
+# Vergilius: browser_evaluate il cui esito e' gia' arrivato dalla console. La
+# chiamata finisce da sola l'attesa di rete di Playwright MCP (al massimo ~6 s,
+# senza effetti sulla pagina); qui si tiene solo il riferimento, perche' asyncio
+# non conserva i task sganciati, e se ne legge l'esito per non lasciare avvisi.
+_detached_evaluations: "set[asyncio.Future]" = set()
+
+
+def _detach(task: "asyncio.Future") -> None:
+    _detached_evaluations.add(task)
+
+    def _done(t: "asyncio.Future") -> None:
+        _detached_evaluations.discard(t)
+        if not t.cancelled():
+            t.exception()
+
+    task.add_done_callback(_done)
+
+
+async def _evaluate_capped(
+    function: str,
+    tag: Optional[str],
+    ctx: Optional[dict],
+    deadline: float,
+) -> tuple:
+    """`browser_evaluate` con tetto rigido, grazie alla copia dell'esito in console.
+
+    Restituisce ("result", risultato) se la chiamata finisce da sola, ("state",
+    stato) se l'esito arriva prima dalla console (il caso normale: si risparmia
+    l'attesa di rete che Playwright MCP aggiunge dopo ogni evaluate), oppure
+    ("timeout", None) oltre `deadline` (orologio del loop). Senza `tag` (niente
+    `browser_console_messages`) si aspetta la chiamata come prima.
+    """
+    call = _call_raw(
+        "browser_evaluate", {"function": function}, ctx, record_refs=False, compact=False
+    )
+    if not tag:
+        return "result", await call
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    task = asyncio.ensure_future(call)
+    wait = MIRROR_FIRST_POLL_MS / 1000
+    late_polls = 0
+    try:
+        while True:
+            await asyncio.wait({task}, timeout=max(0.0, min(wait, deadline - loop.time())))
+            if task.done():
+                return "result", task.result()
+            # Di norma bastano i messaggi dall'ultima navigazione (lista corta). Dopo
+            # MIRROR_ALL_AFTER_MS, una lettura su tre chiede tutta la console: se il
+            # rifiuto ha fatto ricaricare la pagina, la copia sta prima della
+            # navigazione. Tutta la console pesa (fino a 200 messaggi, anche delle
+            # pagine precedenti), per questo non a ogni giro.
+            args = {"level": "debug"}
+            if loop.time() - started >= MIRROR_ALL_AFTER_MS / 1000:
+                late_polls += 1
+                if late_polls % 3 == 1:
+                    args["all"] = True
+            console = await _call_raw(
+                "browser_console_messages", args, ctx, record_refs=False, compact=False
+            )
+            if not console.get("exit_code"):
+                state = find_mirrored_state(console.get("stdout"), tag)
+                if state is not None:
+                    return "state", state
+            if task.done():
+                return "result", task.result()
+            if loop.time() >= deadline:
+                return "timeout", None
+            wait = MIRROR_POLL_MS / 1000
+    finally:
+        if not task.done():
+            _detach(task)
+
+
+async def _page_state(
+    ctx: Optional[dict],
+    budget_ms: int,
+    where: str,
+    *,
+    text_limit: int = 0,
+    cap_ms: Optional[int] = None,
+) -> Optional[dict]:
+    """Vergilius: banner dei cookie rifiutato + stato "blocked", o None.
+
+    Esegue con `browser_evaluate` la funzione COSTANTE `browser_page_state.js`
+    (nessun pezzo arriva dal modello): attende al massimo `budget_ms` l'esito
+    del gestore dei banner iniettato come init script e riconosce login e
+    captcha. Con `text_limit` restituisce anche il testo leggibile, letto DOPO
+    il rifiuto, nella stessa chiamata.
+    Tempo: tetto rigido `cap_ms` (di norma `STATE_CAP_MS`) per tutto il controllo.
+    L'esito si legge dalla copia in console appena c'e' (vedi `_evaluate_capped`);
+    oltre il tetto si restituisce uno stato con `timeout` (nessuna riga per il
+    modello, nessun testo) invece di aspettare. Con un tetto stretto anche l'attesa
+    nella pagina si accorcia (lo shim puo' arrivare a budget + 600 ms).
+    Senza `browser_evaluate` (scollegato o disattivato dal proprietario)
+    restituisce None e la pagina passa com'e'.
+    """
+    tools = _browser_raw_tools(ctx)
+    if "browser_evaluate" not in tools:
+        return None
+    mirror = "browser_console_messages" in tools
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    cap = STATE_CAP_MS if cap_ms is None else max(0, int(cap_ms))
+    deadline = started + cap / 1000
+    budget_ms = min(budget_ms, max(0, cap - 750))
+    state = None
+    for attempt in range(2):
+        tag = new_mirror_tag() if mirror else None
+        function = page_state_js(
+            budget_ms if attempt == 0 else min(budget_ms, 600),
+            _PAGE_TEXT_JS if text_limit else None,
+            text_limit,
+            tag=tag,
+        )
+        try:
+            kind, payload = await _evaluate_capped(function, tag, ctx, deadline)
+        except Exception:
+            return None
+        if kind == "state":
+            state = payload
+            break
+        if kind == "timeout":
+            state = {
+                "text": None, "cookie": "error", "via": "timeout", "label": "",
+                "blocked": "none", "why": "", "url": "", "ms": 0, "timeout": True,
+            }
+            break
+        result = payload
+        if not result.get("exit_code"):
+            state = parse_page_state(result)
+            break
+        # Un rifiuto puo' far ricaricare la pagina: il contesto JS sparisce sotto
+        # i piedi. Un solo secondo tentativo sulla pagina nuova.
+        detail = str(result.get("stderr") or result.get("error") or "")
+        if attempt or not re.search(r"context was destroyed|navigat|detached", detail, re.IGNORECASE):
+            return None
+        await asyncio.sleep(0.3)
+    if state is not None:
+        state["wall_ms"] = int((loop.time() - started) * 1000)
+    log_state(state, where)
+    if state:
+        _remember_url(ctx, state.get("url"))
+    return state
+
+
+def _with_state(result: dict, state: Optional[dict], *, always: bool) -> dict:
+    """Mette le righe di stato in TESTA all'output che legge il modello."""
+    if not state or (not always and not is_notable(state)):
+        return result
+    lines = state_lines(state)
+    if not lines or result.get("exit_code"):
+        return result
+    out = dict(result)
+    out["stdout"] = lines + "\n\n" + str(out.get("stdout") or "")
+    return out
+
+
+async def _action_then_snapshot(
+    raw_name: str,
+    args: dict,
+    ctx: Optional[dict],
+    *,
+    always_state: bool = False,
+) -> dict:
+    key = _session_key(ctx)
+    with _state_lock:
+        before = _page_url_by_session.get(key) if key else None
     action = await _call_raw(raw_name, args, ctx)
     if action.get("exit_code"):
         return action
     snapshot = await _call_raw("browser_snapshot", {}, ctx)
     if snapshot.get("exit_code"):
         return action
+    after = _snapshot_url(snapshot.get("stdout"))
+    state = None
+    # Vergilius: se l'azione ha caricato una pagina nuova (URL cambiato, o
+    # "indietro"), il suo banner si rifiuta e login/captcha si controllano prima
+    # di restituirla. Un click nella stessa pagina non paga il controllo.
+    if always_state or not _same_document(before, after):
+        state = await _page_state(ctx, NAV_BUDGET_MS, raw_name)
+        if state and state.get("cookie") in ("rejected", "closed"):
+            fresh = await _call_raw("browser_snapshot", {}, ctx)
+            if not fresh.get("exit_code"):
+                snapshot = fresh
+    _remember_url(ctx, after)
     action_text = str(action.get("stdout") or "").strip()
     snapshot_text = str(snapshot.get("stdout") or "").strip()
     merged = dict(snapshot)
     merged["stdout"] = (
         (action_text + "\n\n" if action_text else "") + snapshot_text
     )
-    return merged
+    return _with_state(merged, state, always=always_state)
 
 
 async def _refresh_raw_browser_result_unlocked(
@@ -547,6 +787,16 @@ async def _open(content: str, ctx: Optional[dict]) -> dict:
         return reset_error
 
     result = await _call_raw("browser_navigate", {"url": url}, ctx)
+    if result.get("exit_code") and _NAV_ABORTED_RE.search(
+        str(result.get("stderr") or result.get("error") or "")
+    ):
+        # Vergilius: la pagina precedente si stava ricaricando da sola e ha
+        # interrotto la nostra navigazione. Succede dopo un rifiuto dei cookie
+        # finito in sottofondo: Forbes ricarica la pagina ~7 s dopo l'apertura,
+        # quando autoconsent rifiuta il banner Ketch arrivato tardi. Un solo
+        # nuovo tentativo.
+        await asyncio.sleep(0.5)
+        result = await _call_raw("browser_navigate", {"url": url}, ctx)
     if result.get("exit_code"):
         global _active_session_key
         with _state_lock:
@@ -558,15 +808,47 @@ async def _open(content: str, ctx: Optional[dict]) -> dict:
     # between the destructive reset and this assignment.
     with _state_lock:
         _active_session_key = session_key
+    # Vergilius: banner dei cookie rifiutato (mai accettato) e controllo
+    # login/captcha PRIMA di leggere la pagina, nello stesso browser_evaluate
+    # che estrae il testo: albero e testo sono quelli della pagina senza banner,
+    # e il modello sa subito se deve fermarsi e chiedere.
+    state = await _page_state(
+        ctx, NAV_BUDGET_MS, "browser_open", text_limit=_MAX_PAGE_TEXT_IN_TREE
+    )
+    acted = bool(state and state.get("cookie") in ("rejected", "closed"))
     if not result.get("exit_code") and not result.get("browser_ref_count"):
         result = await _call_raw("browser_snapshot", {}, ctx)
+    elif acted:
+        # l'albero arrivato con la navigazione mostrava ancora il banner
+        fresh = await _call_raw("browser_snapshot", {}, ctx)
+        if not fresh.get("exit_code"):
+            result = fresh
     if result.get("exit_code"):
         return result
+    late_cap = STATE_CAP_MS - int((state or {}).get("wall_ms") or 0)
+    if (
+        state and state.get("cookie") == "none" and late_cap >= 400
+        and _snapshot_has_consent_ui(result.get("stdout"))
+    ):
+        # Banner arrivato dopo il controllo (CMP caricata tardi): un secondo
+        # sguardo breve, solo quando l'albero mostra davvero pulsanti di consenso.
+        # Il tetto e' quello che resta del primo: per pagina, al massimo STATE_CAP_MS.
+        again = await _page_state(ctx, READ_BUDGET_MS, "browser_open:late", cap_ms=late_cap)
+        if again and again.get("cookie") not in ("none", "off", "error"):
+            state = dict(state, cookie=again["cookie"], via=again.get("via", ""), label=again.get("label", ""))
+            if again["cookie"] in ("rejected", "closed"):
+                fresh = await _call_raw("browser_snapshot", {}, ctx)
+                if not fresh.get("exit_code"):
+                    result = fresh
+    _remember_url(ctx, _snapshot_url(result.get("stdout")))
     # Vergilius: l'albero da solo comincia con banner e menu, e il troncamento
     # mangiava proprio l'articolo: chi apriva Wikipedia non leggeva una riga di
     # testo e inventava la risposta. Il testo leggibile va in TESTA, i ref
     # restano sotto per chi deve agire.
-    testo = await _page_text(ctx, _MAX_PAGE_TEXT_IN_TREE)
+    if state is not None:
+        testo = _clip_page_text(state.get("text"), _MAX_PAGE_TEXT_IN_TREE)
+    else:
+        testo = await _page_text(ctx, _MAX_PAGE_TEXT_IN_TREE)
     if testo:
         result = dict(result)
         result["stdout"] = (
@@ -576,7 +858,22 @@ async def _open(content: str, ctx: Optional[dict]) -> dict:
             + "\n\n--- elements (only for clicking or typing) ---\n"
             + str(result.get("stdout") or "")
         )
-    return result
+    return _with_state(result, state, always=True)
+
+
+def _clip_page_text(raw: Any, limit: int) -> Optional[str]:
+    """Testo leggibile ripulito e tagliato dalla TESTA, o None se troppo corto."""
+    if raw is None:
+        return None
+    raw = str(raw).strip()
+    if len(raw) < 80:
+        return None
+    if len(raw) > limit:
+        raw = raw[:limit].rstrip() + (
+            f"\n\n[Page text cut after {limit} characters, from the beginning. "
+            "Use browser_find for something further down.]"
+        )
+    return raw
 
 
 async def _page_text(ctx: Optional[dict], limit: int) -> Optional[str]:
@@ -611,15 +908,7 @@ async def _page_text(ctx: Optional[dict], limit: int) -> Optional[str]:
             raw = json.loads(raw)
         except (json.JSONDecodeError, TypeError):
             pass
-    raw = str(raw).strip()
-    if len(raw) < 80:
-        return None
-    if len(raw) > limit:
-        raw = raw[:limit].rstrip() + (
-            f"\n\n[Page text cut after {limit} characters, from the beginning. "
-            "Use browser_find for something further down.]"
-        )
-    return raw
+    return _clip_page_text(raw, limit)
 
 
 async def _read(content: str, ctx: Optional[dict]) -> dict:
@@ -633,7 +922,16 @@ async def _read(content: str, ctx: Optional[dict]) -> dict:
         refs = refs.strip().lower() in {"1", "true", "yes", "on"}
     if refs:
         return await _call_raw("browser_snapshot", {}, ctx)
-    testo = await _page_text(ctx, _MAX_PAGE_TEXT_CHARS)
+    # Vergilius: il testo arriva insieme a uno sguardo breve allo stato (banner
+    # comparso dopo browser_open, login, captcha), nella stessa chiamata. Le righe
+    # di stato compaiono solo se c'e' qualcosa da dire.
+    state = await _page_state(
+        ctx, READ_BUDGET_MS, "browser_read", text_limit=_MAX_PAGE_TEXT_CHARS
+    )
+    if state is not None:
+        testo = _clip_page_text(state.get("text"), _MAX_PAGE_TEXT_CHARS)
+    else:
+        testo = await _page_text(ctx, _MAX_PAGE_TEXT_CHARS)
     if testo is None:
         # Ripiego onesto: l'albero, ma detto chiaramente che non e' prosa.
         result = await _call_raw("browser_snapshot", {}, ctx)
@@ -642,14 +940,14 @@ async def _read(content: str, ctx: Optional[dict]) -> dict:
                 "[Readable page text is not available here; this is the element "
                 "tree, menus included.]\n\n" + str(result.get("stdout") or "")
             )
-        return result
+        return _with_state(result, state, always=False)
     # Solo le chiavi che il formattatore dei risultati conosce: una chiave in
     # piu' finirebbe in coda come JSON grezzo sotto gli occhi del modello.
-    return {
+    return _with_state({
         "stdout": LEGGI_COSI + "\n\n" + testo,
         "stderr": "",
         "exit_code": 0,
-    }
+    }, state, always=False)
 
 
 async def _find(content: str, ctx: Optional[dict]) -> dict:
@@ -723,7 +1021,7 @@ async def _back(content: str, ctx: Optional[dict]) -> dict:
         return {"error": error, "exit_code": 1}
     if access_error := _page_access_error(ctx):
         return {"error": access_error, "exit_code": 1}
-    return await _action_then_snapshot("browser_navigate_back", {}, ctx)
+    return await _action_then_snapshot("browser_navigate_back", {}, ctx, always_state=True)
 
 
 async def _more(content: str, ctx: Optional[dict]) -> dict:

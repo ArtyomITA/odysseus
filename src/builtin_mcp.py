@@ -170,80 +170,65 @@ def _find_browser_executable() -> str:
     return ""
 
 
-# Vergilius (23 ago 2026): consenso cookie risolto A MONTE, non dal modello.
-# Un profilo `--isolated` e' vergine ad ogni avvio: Google/YouTube mostrano
-# SEMPRE "Prima di continuare" e il backdrop del dialog intercetta i click
-# (misurato: 4 click falliti su "Home", 2 turni da 500 e 400 s senza mai
-# leggere la pagina). Due livelli:
-#   1. `--storage-state`: cookie `SOCS=CAI` su .youtube.com/.google.*: e' lo
-#      stesso che imposta yt-dlp ("accept all"); il dialog non compare proprio.
-#   2. `--init-script`: per tutti gli altri CMP (OneTrust, Didomi, ...) un
-#      MutationObserver clicca UNA volta il bottone "Rifiuta tutto"/"Reject
-#      all" (preferito) o "Accetta tutto"/"Accept all", poi si spegne.
-# Spegnibile con ODYSSEUS_BROWSER_CONSENT=0. I file vivono in DATA_DIR/local
-# e vengono rigenerati se mancano (il contenuto e' versionato qui sotto).
+# Vergilius (23 ago 2026, rivisto 26 set 2026): consenso cookie risolto A
+# MONTE, non dal modello. Decisione del proprietario: i banner si RIFIUTANO
+# SEMPRE, non si accettano MAI. Un profilo `--isolated` e' vergine ad ogni
+# avvio. Due livelli:
+#   1. `--storage-state`: cookie SOCS di Google/YouTube con il valore scritto
+#      da YouTube dopo "Rifiuta tutto" (catturato dal vivo il 26 set 2026): il
+#      dialog "Prima di continuare" non compare e nulla e' accettato. Il vecchio
+#      `SOCS=CAI` era quello di yt-dlp, cioe' "accept all": si riscrive.
+#   2. `--init-script`: `src/browser_consent.js` + DuckDuckGo autoconsent in
+#      opt-out (vedi `src/browser_consent.py`), in ogni pagina e iframe; mai un
+#      click su "accetta" (una guardia annulla quelli automatici).
+# Spegnibile con ODYSSEUS_BROWSER_CONSENT=0 (solo autoconsent:
+# ODYSSEUS_BROWSER_AUTOCONSENT=0). I file vivono in DATA_DIR/local e si
+# riscrivono quando il contenuto atteso cambia.
 _CONSENT_COOKIE_DOMAINS = (".youtube.com", ".google.com", ".google.it")
-_CONSENT_INIT_SCRIPT = r"""(() => {
-  if (window.__vergiliusConsentDone) return;
-  const REJECT = [/^rifiuta tutto$/i, /^reject all$/i, /^rifiuta$/i, /^reject$/i,
-    /^decline all$/i, /^rifiuta tutti$/i, /^solo (i )?necessari/i, /^only necessary/i,
-    /^continua senza accettare/i, /^continue without accepting/i, /^alle ablehnen$/i,
-    /^tout refuser$/i, /^rechazar todo$/i];
-  const ACCEPT = [/^accetta tutto$/i, /^accept all$/i, /^accetta tutti$/i, /^accetta$/i,
-    /^accept$/i, /^i agree$/i, /^agree$/i, /^consenti$/i, /^ok,? capito$/i, /^got it$/i,
-    /^alle akzeptieren$/i, /^tout accepter$/i, /^aceptar todo$/i];
-  const label = (el) => (el.innerText || el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
-  const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  const find = (pats) => {
-    const nodes = document.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"], a');
-    for (const el of nodes) {
-      const t = el.tagName === 'INPUT' ? (el.value || '') : label(el);
-      if (t && t.length < 40 && visible(el) && pats.some((p) => p.test(t))) return el;
-    }
-    return null;
-  };
-  let tries = 0;
-  const attempt = () => {
-    if (window.__vergiliusConsentDone) return true;
-    const el = find(REJECT) || find(ACCEPT);
-    if (el) { window.__vergiliusConsentDone = true; try { el.click(); } catch (e) {} return true; }
-    return false;
-  };
-  const obs = new MutationObserver(() => { if (attempt() || ++tries > 400) obs.disconnect(); });
-  const start = () => {
-    if (attempt()) return;
-    obs.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => obs.disconnect(), 15000);
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
-  else start();
-})();"""
+_SOCS_REJECT_ALL = "CAESEwgDEgk5ODcyMDc0ODkaAml0IAEaBgiAltzVBg"
 
 
 def _browser_consent_files(base_dir: str | None = None) -> tuple[str, str] | None:
-    """Create (once) and return the consent storage-state + init-script paths."""
+    """Create (or refresh) and return the consent storage-state + init-script paths."""
     try:
         import json as _json
         import time as _time
+        from src.browser_consent import build_init_script
         from src.constants import DATA_DIR
         root = os.path.join(base_dir or os.environ.get("ODYSSEUS_DATA_DIR") or DATA_DIR, "local")
         os.makedirs(root, exist_ok=True)
         state_path = os.path.join(root, "browser-consent-state.json")
         script_path = os.path.join(root, "browser-consent-init.js")
-        if not os.path.exists(state_path):
+        current = None
+        if os.path.exists(state_path):
+            try:
+                with open(state_path, encoding="utf-8") as fh:
+                    current = _json.load(fh)
+            except Exception:
+                current = None
+        values = {
+            c.get("value") for c in (current or {}).get("cookies", [])
+            if isinstance(c, dict) and c.get("name") == "SOCS"
+        }
+        if values != {_SOCS_REJECT_ALL}:
             expires = int(_time.time()) + 390 * 24 * 3600  # ~13 mesi, come Google
             cookies = [
                 {
-                    "name": "SOCS", "value": "CAI", "domain": d, "path": "/",
+                    "name": "SOCS", "value": _SOCS_REJECT_ALL, "domain": d, "path": "/",
                     "expires": expires, "httpOnly": False, "secure": True, "sameSite": "Lax",
                 }
                 for d in _CONSENT_COOKIE_DOMAINS
             ]
             with open(state_path, "w", encoding="utf-8") as fh:
                 _json.dump({"cookies": cookies, "origins": []}, fh, indent=1)
-        if not os.path.exists(script_path) or open(script_path, encoding="utf-8").read() != _CONSENT_INIT_SCRIPT:
-            with open(script_path, "w", encoding="utf-8") as fh:
-                fh.write(_CONSENT_INIT_SCRIPT)
+        script = build_init_script()
+        existing = None
+        if os.path.exists(script_path):
+            with open(script_path, encoding="utf-8") as fh:
+                existing = fh.read()
+        if existing != script:
+            with open(script_path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(script)
         return state_path, script_path
     except Exception as exc:  # mai bloccare l'avvio del browser per il consenso
         logger.warning("browser consent files unavailable: %s", exc)
