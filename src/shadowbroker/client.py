@@ -159,6 +159,38 @@ class ShadowBrokerClient:
             return risultato.get("data", risultato)
         return risultato
 
+    def comando_rapido(self, cmd: str, args: Optional[Dict[str, Any]] = None,
+                       timeout: float = 2.0) -> Any:
+        """Un comando con UN solo tentativo e tetto di tempo corto.
+
+        Serve ai riflessi (centratura della mappa prima del giro del modello):
+        `comando` ritenta quattro volte con attese crescenti, cioe' fino a
+        ~6 s di silenzio quando ShadowBroker e' spento. Un riflesso invece o
+        riesce subito o non esiste. Stesso involucro, stessi divieti.
+        """
+        if cmd in COMANDI_VIETATI:
+            raise ValueError(f"comando '{cmd}' bloccato")
+        req = urllib.request.Request(
+            f"{self.base}/api/ai/channel/command",
+            data=json.dumps({"cmd": cmd, "args": args or {}}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self._lock:
+            attesa = self._pausa_minima - (time.time() - self._ultima_chiamata)
+            if attesa > 0:
+                time.sleep(attesa)
+            self._ultima_chiamata = time.time()
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            risposta = json.loads(r.read().decode("utf-8"))
+        risultato = (risposta or {}).get("result") or {}
+        if isinstance(risultato, dict):
+            if risultato.get("ok") is False:
+                dettaglio = risultato.get("detail") or risultato.get("message") or "errore ignoto"
+                raise RuntimeError(f"ShadowBroker '{cmd}': {dettaglio}")
+            return risultato.get("data", risultato)
+        return risultato
+
     def avvisi_watchdog(self, timeout: float = 8.0) -> List[Dict[str, Any]]:
         """Drena gli avvisi che il watchdog di ShadowBroker ha spinto verso di noi.
 

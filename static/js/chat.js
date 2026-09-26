@@ -3340,6 +3340,27 @@ import { loadPanel } from './panels.js';
                   }
                 }, 500);
                 continue;
+              } else if (json.type === 'map_reflex') {
+                // Vergilius, riflesso mappa: il server ha gia' centrato la mappa
+                // prima del giro del modello. Lo si annuncia come l'esito di un
+                // `osint_mappa centra` riuscito, cosi' chi apre il pannello resta
+                // uno solo (shadowbroker.js) con le sue regole.
+                if (_isBg) continue;
+                try {
+                  const _luogoRiflesso = String(json.luogo || '');
+                  window.dispatchEvent(new CustomEvent('vergilius:strumento-esito', {
+                    detail: {
+                      tool: 'osint_mappa',
+                      argomenti: JSON.stringify({ azione: 'centra', luogo: _luogoRiflesso }),
+                      esito: JSON.stringify({
+                        azione: 'centra', lat: json.lat, lng: json.lng,
+                        luogo_verificato: _luogoRiflesso, riflesso: true,
+                      }),
+                      codice: 0,
+                    },
+                  }));
+                } catch (_) {}
+                continue;
               } else if (json.type === 'web_sources') {
                 if (_isBg) {
                   if (json.data && json.data.length > 0) {
