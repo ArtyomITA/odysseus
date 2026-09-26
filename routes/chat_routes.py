@@ -1487,6 +1487,35 @@ def setup_chat_routes(
             allowed_models=_allowed_models_for_request(request),
         )
 
+        # Vergilius, riflesso mappa (fase 1, punto 10): luogo del dizionario +
+        # intento mappa esplicito nel messaggio -> la mappa si centra SUBITO,
+        # in un thread, mentre qui sotto si prepara il contesto. Sola vista;
+        # leva, profilo e lessico in src/shadowbroker/riflesso.py. Mai su una
+        # ripresa dopo approvazione (il testo e' quello sigillato, non un turno
+        # nuovo), in plan/compare, per chi guida con un token API, o se la
+        # politica del turno o l'amministratore spengono osint_mappa.
+        _riflesso_mappa = None
+        if (
+            isinstance(message, str)
+            and not tool_approval_continuation
+            and not plan_mode
+            and not compare_mode
+            and not image_generation_session
+            and allow_tool_preprocessing
+            and not pre_context_tool_policy.blocks("osint_mappa")
+            and not is_delegated_credential(request)
+        ):
+            try:
+                from src.settings import get_setting as _get_setting_riflesso
+                from src.shadowbroker import riflesso as _riflesso
+                _riflesso_mappa = _riflesso.avvia(
+                    message,
+                    disabilitati=_get_setting_riflesso("disabled_tools", []) or [],
+                )
+            except Exception as _e:
+                logger.debug("[riflesso-mappa] non avviato: %s", _e)
+                _riflesso_mappa = None
+
         # Build shared context (stream path uses enhanced_message for context preface)
         ctx = await build_chat_context(
             sess, request, chat_handler, chat_processor,
@@ -1804,6 +1833,18 @@ def setup_chat_routes(
             # Register active stream for partial-save safety net
             _active_streams[session] = {"status": "streaming", "partial": "", "query": message, "is_research": effective_do_research, "mode": _effective_mode}
 
+            # Vergilius, riflesso mappa: se la centratura partita all'inizio
+            # della rotta e' riuscita, il browser apre il pannello come dopo un
+            # `osint_mappa centra` (chat.js traduce l'evento). Di solito e' gia'
+            # finita; ShadowBroker lento o spento = nessun evento, nessun rumore.
+            if _riflesso_mappa is not None:
+                try:
+                    _evento_riflesso = await _riflesso_mappa.esito(attesa=1.5)
+                except Exception:
+                    _evento_riflesso = None
+                if _evento_riflesso:
+                    yield f"data: {json.dumps(_evento_riflesso)}\n\n"
+
             # The client sent a workspace the server refused to bind (deleted
             # folder, file path, sensitive dir, filesystem root). Tell it up
             # front so the UI can clear the pill instead of displaying a
@@ -2018,6 +2059,16 @@ def setup_chat_routes(
                         messages.insert(0, {"role": "system", "content": REGOLE_VISTA})
                 except Exception as _e:
                     logger.warning("[vista-mode] regole non iniettate: %s", _e)
+
+            # Vergilius, riflesso mappa: il modello deve sapere che la mappa e'
+            # gia' centrata, cosi' non spende un giro per rifarlo. Una riga in
+            # coda all'ultimo messaggio utente (come la traccia suggerita),
+            # MAI nel system: e' il prefisso della cache KV.
+            if _riflesso_mappa is not None and _riflesso_mappa.riuscito:
+                try:
+                    _riflesso_mappa.aggiungi_in_coda(messages)
+                except Exception as _e:
+                    logger.debug("[riflesso-mappa] riga non aggiunta: %s", _e)
 
             # Auto-compact notification
             if ctx.was_compacted:

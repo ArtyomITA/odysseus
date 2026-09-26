@@ -29,6 +29,10 @@ class ToolEffect(str, Enum):
     NETWORK_EGRESS = "network_egress"
     EXTERNAL_SIDE_EFFECT = "external_side_effect"
     UI_SIDE_EFFECT = "ui_side_effect"
+    # Vergilius: sposta solo la VISTA di un pannello (telecamera della mappa).
+    # Nessun dato scritto, nessuna selezione cambiata, reversibile con un
+    # altro movimento: per questo NON sta in POST_EXTERNAL_BLOCKED_EFFECTS.
+    UI_VIEW_ONLY = "ui_view_only"
     ADMIN_CHANGE = "admin_change"
     DESTRUCTIVE = "destructive"
     USER_INTERACTION = "user_interaction"
@@ -279,6 +283,9 @@ _register(
     ToolEffect.UI_SIDE_EFFECT,
     # osint_mappa drives the map panel (centra/livelli/evidenzia); osint_sorveglianza
     # persists/removes watched targets. Both resolve external place/feed data first.
+    # Vergilius: la sola centratura di osint_mappa scende a sola vista in
+    # capabilities_for_action (vedi _VIEW_ONLY_ACTIONS); questa resta la
+    # classificazione di tutte le altre azioni e di ogni input ambiguo.
     result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
 )
 _register(
@@ -465,6 +472,55 @@ _ACTION_ALIASES: Mapping[str, Mapping[str, str]] = MappingProxyType(
 
 _LINE_ACTION_TOOLS = frozenset({"manage_memory", "manage_session"})
 
+# Vergilius (decisione del proprietario, 26 set 2026): la sola centratura della
+# mappa ShadowBroker parte senza approvazione. Muove la telecamera del cruscotto
+# e basta; livelli, evidenziazioni, note, preset e ripristino restano
+# UI_SIDE_EFFECT come prima. Chiave per NOME ESATTO dello strumento: nessun
+# prefisso mcp__ e nessun altro strumento eredita la deroga (osint_sar ha una
+# sua azione "centra" che resta una scrittura).
+_VIEW_ONLY_ACTIONS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        # I tre sinonimi entrano nello stesso ramo di MappaTool.run
+        # (map_focus e basta).
+        "osint_mappa": frozenset({"centra", "focus", "vola"}),
+    }
+)
+_VIEW_ONLY_CAPABILITIES = _capabilities(
+    ToolEffect.BROKERED_NETWORK_READ,
+    ToolEffect.UI_VIEW_ONLY,
+    # L'esito porta la risposta del cruscotto e il nome del posto: resta un
+    # dato, e arma il varco per le azioni successive come prima.
+    result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
+)
+
+
+def _view_only_action(content: Any) -> str | None:
+    """Legge `azione` ESATTAMENTE come `_args()` + `MappaTool.run`.
+
+    Il gestore fa: testo ripulito; se comincia con "{" prova json.loads e tiene
+    solo un dict; poi `str(a.get("azione") or "").strip().lower()`. Qui si
+    accetta solo il caso in cui quel percorso produce di sicuro la stessa
+    stringa (azione presente e di tipo str); tutto il resto torna None e lo
+    strumento resta con le sue capacita' piene. Se i due lettori divergessero,
+    un'azione di scrittura potrebbe passare per sola vista: c'e' un test di
+    parita' che li confronta sul gestore vero.
+    """
+    if not isinstance(content, str):
+        return None
+    raw = content.strip()
+    if not raw.startswith("{"):
+        return None
+    try:
+        payload = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    azione = payload.get("azione")
+    if not isinstance(azione, str):
+        return None
+    return azione.strip().lower()
+
 
 def _action_from_content(tool_name: str, content: Any) -> str | None:
     """Extract the action discriminator using the same accepted input shapes."""
@@ -515,6 +571,10 @@ def capabilities_for_action(tool_name: Any, content: Any) -> ToolCapabilities:
     base = capabilities_for_tool(tool_name)
     if not isinstance(tool_name, str):
         return base
+
+    view_only = _VIEW_ONLY_ACTIONS.get(tool_name)
+    if view_only is not None and _view_only_action(content) in view_only:
+        return _VIEW_ONLY_CAPABILITIES
 
     action = _action_from_content(tool_name, content)
     destructive = action in _ACTION_DESTRUCTIVE.get(tool_name, ())

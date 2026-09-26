@@ -564,6 +564,12 @@ export async function mostraConfigFinancial() {
 //
 // Solo eventi vivi del turno (`vergilius:strumento-esito`, emesso da
 // chat.js): rileggendo una conversazione vecchia non si apre niente.
+//
+// Unica eccezione al "fatto compiuto del modello": il riflesso mappa del
+// server (src/shadowbroker/riflesso.py). Scatta solo con un luogo del
+// dizionario E un intento mappa esplicito ("mostrami il Mar Rosso"), la
+// centratura e' gia' AVVENUTA quando arriva, e chat.js la traduce nello
+// stesso evento: qui non cambia niente.
 
 const PREF_AUTO = 'odysseus.osint.automappa';
 
