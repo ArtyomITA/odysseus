@@ -31,6 +31,8 @@ import json
 import re
 import logging
 import os
+import threading
+import time
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
@@ -122,6 +124,19 @@ def chiave() -> str:
     return k
 
 
+# Ultimo `X-Ratelimit-Remaining` visto da Finnhub (tetto 60 al minuto, condiviso
+# con ShadowBroker). Solo lettura: chi chiama lo usa per rinunciare (il prefetch),
+# qui non cambia nulla.
+_budget_finnhub: Dict[str, float] = {}
+
+
+def budget_finnhub() -> Optional[Tuple[int, float]]:
+    """(richieste residue, secondi da quando e' stato letto) o None se mai visto."""
+    if "residuo" not in _budget_finnhub:
+        return None
+    return int(_budget_finnhub["residuo"]), time.time() - _budget_finnhub["quando"]
+
+
 def _chiama(percorso: str, parametri: Dict[str, Any], timeout: float = 15.0) -> Any:
     k = chiave()
     if not k:
@@ -131,7 +146,49 @@ def _chiama(percorso: str, parametri: Dict[str, Any], timeout: float = 15.0) -> 
     url = f"{FINNHUB}{percorso}?{urllib.parse.urlencode(p)}"
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
+        try:
+            residuo = (r.headers or {}).get("X-Ratelimit-Remaining")
+            if residuo is not None:
+                _budget_finnhub.update(residuo=float(residuo), quando=time.time())
+        except Exception:  # noqa: BLE001  l'intestazione e' un aiuto, non un requisito
+            pass
         return json.loads(r.read().decode())
+
+
+# ── cache sui DATI delle quotazioni (riflessi, punto 4) ─────────────────────
+# Chiave = simbolo, non gli argomenti della chiamata: il prefetch e la chiamata
+# del modello (anche scritta diversa, "Leonardo" o "LDO.MI") leggono la stessa
+# quotazione. TTL 60 s. Attiva SOLO con la leva del prefetch: spenta, ogni
+# richiesta va alle fonti come prima.
+_QUOTE_TTL_S = 60.0
+_cache_quote: Dict[Tuple[str, str], Tuple[float, Any]] = {}
+# Prefetch e chiamata del modello girano in thread diversi (to_thread): la
+# pulizia delle voci scadute scorre il dizionario mentre l'altro ci scrive.
+# La lettura della fonte resta FUORI dal lock.
+_cache_quote_lock = threading.Lock()
+
+
+def _cache_quote_attiva() -> bool:
+    return os.getenv("ODYSSEUS_RIFLESSI_PREFETCH", "0").strip() == "1"
+
+
+def _quota_in_cache(fonte: str, sym: str, leggi) -> Any:
+    """Valore di `leggi()` per (fonte, simbolo), riusato per 60 s se non vuoto."""
+    if not _cache_quote_attiva():
+        return leggi()
+    chiave_c = (fonte, str(sym).upper())
+    ora = time.time()
+    with _cache_quote_lock:
+        hit = _cache_quote.get(chiave_c)
+    if hit is not None and ora - hit[0] <= _QUOTE_TTL_S:
+        return hit[1]
+    valore = leggi()
+    if valore:
+        with _cache_quote_lock:
+            for k in [k for k, v in _cache_quote.items() if ora - v[0] > _QUOTE_TTL_S]:
+                _cache_quote.pop(k, None)
+            _cache_quote[chiave_c] = (ora, valore)
+    return valore
 
 
 # ── mercati ──────────────────────────────────────────────────────────────
@@ -276,15 +333,18 @@ def quotazione_titolo(titolo: str) -> Dict[str, Any]:
         fuori["simbolo"] = sym
         prezzo = prec = None
         if "." not in sym or ":" in sym:
-            try:
-                v = _chiama("/quote", {"symbol": sym}) or {}
-            except Exception:  # noqa: BLE001
-                v = {}
+            def _finnhub_quote():
+                try:
+                    q = _chiama("/quote", {"symbol": sym}) or {}
+                except Exception:  # noqa: BLE001
+                    q = {}
+                return q if isinstance(q, dict) and q.get("c") else {}
+            v = _quota_in_cache("finnhub", sym, _finnhub_quote)
             if isinstance(v, dict) and v.get("c"):
                 prezzo, prec = v.get("c"), v.get("pc")
                 fuori.update(fonte="Finnhub", valuta="USD", apertura=v.get("o"), massimo=v.get("h"), minimo=v.get("l"))
         if not prezzo and ":" not in sym:
-            y = _quota_yahoo(sym)
+            y = _quota_in_cache("yahoo", sym, lambda: _quota_yahoo(sym))
             if y:
                 prezzo, prec = y["prezzo"], y["chiusura_precedente"]
                 fuori.update(fonte="Yahoo Finance", valuta=y["valuta"], borsa=y.get("borsa"),

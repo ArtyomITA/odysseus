@@ -1516,6 +1516,46 @@ def setup_chat_routes(
                 logger.debug("[riflesso-mappa] non avviato: %s", _e)
                 _riflesso_mappa = None
 
+        # Vergilius, prefetch (riflessi, punto 4): se il messaggio dice con
+        # certezza quale dato in sola lettura servira' (quotazione, notizie su
+        # un luogo o un titolo), lo si chiede ORA, in parallelo al contesto;
+        # il loop agente lo inserisce come chiamata gia' fatta prima del primo
+        # giro di LFM. Leva ODYSSEUS_RIFLESSI_PREFETCH (spenta di default),
+        # lessico e decisore in src/shadowbroker/prefetch.py. Stesse esclusioni
+        # del riflesso mappa, piu': solo modalita' agente, niente ricerca.
+        _prefetch = None
+        if (
+            isinstance(message, str)
+            and chat_mode == "agent"
+            and not do_research
+            and not tool_approval_continuation
+            and not plan_mode
+            and not compare_mode
+            and not image_generation_session
+            and allow_tool_preprocessing
+            and not is_delegated_credential(request)
+        ):
+            try:
+                from src.settings import get_setting as _get_setting_prefetch
+                from src.shadowbroker import prefetch as _prefetch_mod
+                _prefetch = _prefetch_mod.avvia(
+                    message,
+                    profilo=(
+                        "Financial" if financial_mode
+                        else "Intelligence" if osint_mode
+                        else "Generale"
+                    ),
+                    modello=sess.model,
+                    endpoint_url=sess.endpoint_url,
+                    session_id=session,
+                    owner=effective_user(request),
+                    tool_policy=pre_context_tool_policy,
+                    disabilitati=_get_setting_prefetch("disabled_tools", []) or [],
+                )
+            except Exception as _e:
+                logger.debug("[prefetch] non avviato: %s", _e)
+                _prefetch = None
+
         # Build shared context (stream path uses enhanced_message for context preface)
         ctx = await build_chat_context(
             sess, request, chat_handler, chat_processor,
@@ -2768,6 +2808,7 @@ def setup_chat_routes(
                         external_untrusted_context_seen=external_untrusted_context_seen,
                         delegated_credential=_delegated_credential,
                         exact_approval=exact_tool_approval,
+                        prefetch=_prefetch,
                     ):
                         if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
                             try:

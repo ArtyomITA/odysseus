@@ -49,6 +49,7 @@ from src.tool_security import (
 from src.tool_policy import GUIDE_ONLY_DIRECTIVE, WEB_TOOL_NAMES, ToolPolicy
 from src.tool_capabilities import (
     ResultIntegrity,
+    ToolEffect,
     ToolRunSecurityContext,
     blocked_tool_result,
     capabilities_for_action,
@@ -659,6 +660,140 @@ def _toolcall_vuota(text: str, native_calls=None):
                 trovata = True
                 break
     return trovata, ripulito
+
+
+# ── Riflessi, punto 8: pensiero corto nei giri di ROUTINE ────────────────
+# Giro di routine = LFM ha appena ricevuto i risultati di una lettura di dati
+# e deve solo riportarli. Li' il ragionamento (fino ai 256 token del budget
+# dei giri con strumenti, 3-4 s misurati nelle suite del 19 set) ricopia i
+# numeri gia' in contesto. Leva ODYSSEUS_RIFLESSI_PENSIERO_ROUTINE (0 = spenta,
+# predefinita). Accesa, quei giri ricevono il budget
+# ODYSSEUS_RIFLESSI_PENSIERO_ROUTINE_TOKEN (vuoto = 32; 0 = pensiero chiuso
+# subito). Gli strumenti restano attaccati: se serve un'altra chiamata il
+# modello puo' farla comunque, pensa solo di meno.
+#
+# Definizione volutamente stretta (ogni dubbio = NON routine), perche' nelle
+# suite un giro dopo i risultati su tre ha chiamato di nuovo:
+#   1. secondo giro del turno, dopo il PRIMO lotto di chiamate scelto dal
+#      modello (niente prefetch o approvazione iniettati prima del giro 1);
+#      dal terzo giro in poi il turno e' gia' una ricerca a passi;
+#   2. l'ultimo messaggio e' un risultato nativo (ruolo tool): nessun richiamo,
+#      rilancio o messaggio di stato aggiunto dopo il lotto;
+#   3. ogni chiamata del lotto e' una lettura "di risposta" dell'elenco sotto
+#      (non archivio, non ricerche web, non azioni sulla mappa) ed e' riuscita;
+#   4. nessun risultato dice che il dato manca (disponibile false, nessun
+#      risultato, nessuna notizia...): li' il modello cerca altrove;
+#   5. la domanda non chiede un conto (cifre o parole di calcolo): il passo
+#      dopo sarebbe `calcola`, e la scelta va pensata;
+#   6. il lotto ha almeno una chiamata per ogni nome proprio della domanda
+#      ("Leonardo, Unicredit ed Eni" con una sola chiamata = ne mancano).
+_ROUTINE_STRUMENTI = frozenset({
+    "fin_mercati", "fin_insider", "fin_appalti",
+    "osint_notizie", "osint_dettaglio", "osint_situazione",
+    "calcola",
+})
+_ROUTINE_EFFETTI_AMMESSI = frozenset({
+    ToolEffect.BROKERED_NETWORK_READ,
+    ToolEffect.READ_PUBLIC,
+})
+# Solo i segnali che riguardano il dato CHIESTO: `picchi_senza_notizia` di
+# fin_mercati ("nessuna notizia collegata disponibile") c'e' quasi sempre e
+# parla di altri titoli, quindi "nessuna notizia" da solo non conta.
+_ROUTINE_DATO_MANCANTE_RE = re.compile(
+    r"(?i)\\?\"disponibile\\?\"\s*:\s*false|\\?\"errore\\?\"\s*:|\\?\"tema_non_trovato\\?\"|"
+    r"nessun simbolo|nessuna notizia collegata a questo titolo|"
+    r"nessun (?:risultato|documento|contratto)|zero (?:risultati|eventi)|"
+    r"no results|not found|non trovat[oaie]|non riconosciut[oaie]"
+)
+_ROUTINE_CONTO_RE = re.compile(
+    r"\d|(?i:\b(?:calcol\w*|total\w*|somm\w*|differenz\w*|percentual\w*|media|"
+    r"guadagn\w*|pers[oaie]|perdit\w*|convert\w*|cambio|spend\w*|costerebbe\w*|"
+    r"moltiplic\w*|rendiment\w*|difference|sum|average|exchange rate)\b)"
+)
+# Domanda su un periodo diverso da adesso: gli strumenti dell'elenco danno il
+# dato di oggi, per la settimana o per il passato il modello cerca ancora
+# (archivio, notizie). Misurato: "Leonardo questa settimana" -> osint_notizie.
+_ROUTINE_PERIODO_RE = re.compile(
+    r"(?i)\b(?:settiman\w*|mes[ei]|ann[oi]|giorni|ieri|fa|da quando|storic\w*|"
+    r"week\w*|months?|years?|yesterday|ago|since)\b"
+)
+# Nome proprio: una o piu' parole con l'iniziale maiuscola di fila ("General
+# Dynamics", "RTX", "l'MSPR"). La prima parola di ogni frase non conta.
+_ROUTINE_NOME_RE = re.compile(
+    r"(?<![\w-])[A-Z](?:[\w&\-]|\.(?=\w))*(?:[ \t]+[A-Z](?:[\w&\-]|\.(?=\w))*)*"
+)
+_ROUTINE_INIZIO_FRASE_RE = re.compile(r"(?:^|[.!?:;\n])[\s\"'«(\[]*$")
+_ROUTINE_BUDGET_PREDEFINITO = 32
+
+
+def _pensiero_routine_attivo() -> bool:
+    """Leva ODYSSEUS_RIFLESSI_PENSIERO_ROUTINE: accesa solo con "1"."""
+    return _os.getenv("ODYSSEUS_RIFLESSI_PENSIERO_ROUTINE", "0").strip() == "1"
+
+
+def _budget_pensiero_routine() -> int:
+    """Token di ragionamento concessi a un giro di routine (vuoto = 32)."""
+    grezzo = _os.getenv("ODYSSEUS_RIFLESSI_PENSIERO_ROUTINE_TOKEN", "").strip()
+    return int(grezzo) if grezzo.isdigit() else _ROUTINE_BUDGET_PREDEFINITO
+
+
+def _nomi_propri(testo: str) -> set:
+    """Nomi propri della domanda, senza la prima parola di ogni frase."""
+    nomi = set()
+    for m in _ROUTINE_NOME_RE.finditer(testo or ""):
+        parole = m.group(0).split()
+        if _ROUTINE_INIZIO_FRASE_RE.search(testo[: m.start()]):
+            parole = parole[1:]
+        if parole:
+            nomi.add(" ".join(parole))
+    return nomi
+
+
+def _giro_di_routine(messages, round_num: int, lotto, *, iniettato: bool = False,
+                     forzato: bool = False, force_answer: bool = False):
+    """(routine, motivo): True solo se il giro deve SOLO riportare dei risultati.
+
+    `lotto` sono i record del lotto appena eseguito ({"tool_name", "content",
+    "result", "text"}), cioe' `tool_result_records` del giro prima. Funzione
+    pura: nessun env letto qui, la leva la guarda il chiamante.
+    """
+    if round_num != 2:
+        return False, f"giro {round_num}"
+    if iniettato:
+        return False, "risultato iniettato prima del giro 1"
+    if forzato or force_answer:
+        return False, "giro forzato"
+    ultimo = messages[-1] if messages else None
+    if not isinstance(ultimo, dict) or ultimo.get("role") != "tool":
+        return False, "dopo i risultati c'e' altro"
+    if not lotto:
+        return False, "nessun lotto"
+    for rec in lotto:
+        nome = str(rec.get("tool_name") or "")
+        if nome not in _ROUTINE_STRUMENTI:
+            return False, f"strumento {nome or '?'}"
+        effetti = capabilities_for_action(nome, rec.get("content")).effects
+        if not effetti <= _ROUTINE_EFFETTI_AMMESSI:
+            return False, f"strumento {nome} non di sola lettura"
+        if not tool_result_is_successful(rec.get("result")):
+            return False, f"{nome} fallito"
+        testo = rec.get("text")
+        if not isinstance(testo, str):
+            try:
+                testo = json.dumps(rec.get("result"), ensure_ascii=False, default=str)
+            except Exception:
+                testo = str(rec.get("result"))
+        if _ROUTINE_DATO_MANCANTE_RE.search(testo or ""):
+            return False, f"{nome}: dato mancante"
+    domanda = _last_user_text(messages)
+    if _ROUTINE_CONTO_RE.search(domanda):
+        return False, "domanda con un conto"
+    if _ROUTINE_PERIODO_RE.search(domanda):
+        return False, "domanda su un periodo"
+    nomi = _nomi_propri(domanda)
+    if len(lotto) < len(nomi):
+        return False, f"{len(lotto)} chiamate per {len(nomi)} nomi"
+    return True, "routine"
 
 
 # Escalation browser: da un adattatore che fallisce alla categoria specialista
@@ -3859,6 +3994,106 @@ def _append_tool_results(
         )
 
 
+_ALFANUMERICI = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def _prefetch_call_id() -> str:
+    """Id di una tool call con la forma di llama.cpp (32 alfanumerici casuali)."""
+    import secrets
+    return "".join(secrets.choice(_ALFANUMERICI) for _ in range(32))
+
+
+def _inject_prefetched_call(
+    messages: List[Dict],
+    prefetched: Any,
+    block: ToolBlock,
+    *,
+    model: str = "",
+    endpoint_id: Any = None,
+    endpoint_label: Any = None,
+    session_id: Optional[str] = None,
+    turn_cache: Optional[Dict[str, tuple]] = None,
+    call_id: Optional[str] = None,
+) -> tuple:
+    """Vergilius, prefetch (riflessi, punto 4): una chiamata gia' eseguita dalla
+    rotta entra nel turno come se il modello l'avesse fatta al giro 0.
+
+    Stessi passi di una chiamata nativa vera nel ciclo sotto: evento
+    tool_start, cache per argomenti del turno (se accesa), taglio a
+    ODYSSEUS_TOOL_OUTPUT_CHARS, evento tool_output, tool_event per la storia,
+    coppia assistant(tool_calls) + tool scritta da `_append_tool_results`.
+    Cosi' la cache KV e la storia rigiocata (ODYSSEUS_HISTORY_REPLAY) vedono
+    esattamente cio' che vedrebbero dopo una chiamata del modello.
+
+    `prefetched` porta `arguments` (JSON compatto, come le tool_calls di
+    llama.cpp), `desc` e `result` di `execute_tool_block`.
+    Ritorna (eventi SSE da emettere, tool_event).
+    """
+    desc = prefetched.desc
+    result = prefetched.result if isinstance(prefetched.result, dict) else {"output": str(prefetched.result)}
+    full_command = block.content.strip()
+    cmd_display = full_command
+    events = [
+        f'data: {json.dumps({"type": "tool_start", "tool": block.tool_type, "command": cmd_display, "full_command": full_command, "round": 0, "dedup": False, "prefetch": True})}\n\n'
+    ]
+    dd_key = _tool_dedup_key(block.tool_type, full_command)
+    if dd_key is not None and not result.get("error"):
+        if turn_cache is not None:
+            turn_cache[dd_key] = (desc, result)
+        _session_cache_put(session_id, dd_key, desc, result)
+    try:
+        cap = int(_os.getenv("ODYSSEUS_TOOL_OUTPUT_CHARS", "0") or 0)
+    except ValueError:
+        cap = 0
+    if cap > 0 and not result.get("error"):
+        for k in ("output", "response", "results", "content", "stdout"):
+            v = result.get(k)
+            if isinstance(v, str) and len(v) > cap:
+                result[k] = v[:cap] + f"\n…[output troncato a {cap} caratteri]"
+    raw = next((result[k] for k in ("output", "results", "content", "error") if k in result), "")
+    output_text = _truncate(raw or "")
+    events.append(
+        f'data: {json.dumps({"type": "tool_output", "tool": block.tool_type, "command": cmd_display, "output": output_text, "exit_code": result.get("exit_code"), "prefetch": True})}\n\n'
+    )
+    tool_event = {
+        "round": 0,
+        "model": model,
+        "endpoint_id": endpoint_id,
+        "endpoint_label": endpoint_label,
+        "tool": _resolved_tool_event_name({
+            "tool": block.tool_type,
+            "desc": desc,
+            "command": cmd_display,
+            "output": output_text,
+        }),
+        "desc": desc,
+        "command": cmd_display,
+        "output": output_text,
+        "exit_code": result.get("exit_code"),
+        "prefetch": True,
+    }
+    formatted = format_tool_result(desc, result)
+    _append_tool_results(
+        messages,
+        "",
+        [{"id": call_id or _prefetch_call_id(), "name": block.tool_type, "arguments": prefetched.arguments}],
+        [formatted],
+        [formatted],
+        True,
+        0,
+        model_name=model or "",
+        tool_result_records=[
+            {
+                "tool_name": block.tool_type,
+                "content": block.content,
+                "result": result,
+                "text": formatted,
+            }
+        ],
+    )
+    return events, tool_event
+
+
 def _compute_final_metrics(
     messages: List[Dict],
     full_response: str,
@@ -4193,6 +4428,7 @@ async def stream_agent_loop(
     allow_browser_unsafe: bool = False,
     history_session=None,
     defer_context_shaping: bool = False,
+    prefetch: Any = None,
 ) -> AsyncGenerator[str, None]:
     """Streaming agent loop generator.
 
@@ -5692,6 +5928,62 @@ async def stream_agent_loop(
         )
         _approved_result_injected = True
 
+    # Vergilius, prefetch (riflessi, punto 4): il dato in sola lettura che la
+    # rotta ha chiesto mentre preparava il contesto entra qui, prima del primo
+    # giro, come coppia tool_call + risultato identica a una chiamata nativa.
+    # Si scarta se lo strumento non e' offerto al modello in questo turno, se
+    # la politica lo blocca o se il cancello di sicurezza non lo lascerebbe
+    # passare. L'attesa e' gia' limitata dal tetto del prefetch (1,5 s).
+    _prefetch_injected = False
+    # Riflessi, punto 8: record dell'ultimo lotto di chiamate rimandato al
+    # modello (per `_giro_di_routine` al giro dopo).
+    _lotto_prec: list = []
+    if prefetch is not None and not _approved_result_injected and not guide_only and not plan_mode:
+        _pf = None
+        try:
+            _pf = await prefetch.esito()
+        except Exception as _pf_err:
+            logger.info("[prefetch] esito non disponibile: %s", _pf_err)
+        if _pf is not None:
+            _pf_block = function_call_to_tool_block(_pf.strumento, _pf.arguments)
+            _pf_offerti = {
+                (s.get("function") or {}).get("name") or s.get("name")
+                for s in (_tool_schemas_for_route(_route_state) or [])
+            }
+            if (
+                _pf_block is None
+                or _pf_block.tool_type != _pf.strumento
+                or _pf.strumento not in _pf_offerti
+                or (disabled_tools and _pf.strumento in disabled_tools)
+                or (tool_policy and tool_policy.blocks(_pf.strumento))
+                or not run_security.decision_for(_pf_block.tool_type, _pf_block.content).allowed
+            ):
+                logger.info("[prefetch] %s scartato: non offerto o bloccato in questo turno", _pf.strumento)
+            else:
+                _pf_events, _pf_tool_event = _inject_prefetched_call(
+                    messages,
+                    _pf,
+                    _pf_block,
+                    model=model,
+                    endpoint_id=requested_endpoint_id,
+                    endpoint_label=requested_endpoint_label,
+                    session_id=session_id,
+                    turn_cache=_turn_tool_cache,
+                )
+                for _ev in _pf_events:
+                    yield _ev
+                tool_events.append(_pf_tool_event)
+                run_security.observe_tool_result(_pf_block.tool_type, _pf.result, _pf_block.content)
+                total_tool_calls += 1
+                if _os.getenv("ODYSSEUS_GROUNDING_CHECK", "0") == "1" or _os.getenv("ODYSSEUS_GROUNDING_RETRY", "0") == "1":
+                    try:
+                        _turn_tool_raw.append(json.dumps(_pf.result, ensure_ascii=False, default=str))
+                    except Exception:
+                        pass
+                _prefetch_injected = True
+                logger.info("[prefetch] %s inserito prima del giro 1 (%s, %d ms)",
+                            _pf.strumento, _pf.origine, _pf.ms)
+
     for round_num in range(1, max_rounds + 1):
         round_response = ""
         round_reasoning = ""  # reasoning_content deltas (DeepSeek-thinking, vLLM --reasoning-parser)
@@ -5712,7 +6004,7 @@ async def stream_agent_loop(
                 _route_state.get("compaction_state", {}) if round_num == 1 else {}
             ),
         }
-        if round_num == 1 and not _approved_result_injected:
+        if round_num == 1 and not _approved_result_injected and not _prefetch_injected:
             _active_route_state["request_messages"] = _initial_route_request_messages
         all_tool_schemas = _tool_schemas_for_route(_active_route_state)
         agent_stream_timeout = int(get_setting("agent_stream_timeout_seconds", 300) or 300)
@@ -5873,8 +6165,11 @@ async def stream_agent_loop(
         _force_tool_next = False
         # Onda 4 / H1a: domanda fresca al primo giro -> chiamata garantita
         # dalla grammatica (set di tool invariato, prefisso KV intatto).
+        # Col prefetch inserito il dato fresco c'e' gia' (risultato vero di
+        # questo turno): forzare un'altra chiamata annullerebbe il giro risparmiato.
         if (_tool_choice_giro is None and round_num == 1 and all_tool_schemas
                 and _os.getenv("ODYSSEUS_FRESH_REQUIRED", "0") == "1"
+                and not _prefetch_injected
                 and not _ody_doc_finetune_mode
                 and any(_is_fresh_data_tool(n) for n in _tool_names_sent)
                 and _fresh_data_question(_last_user_text(messages))):
@@ -5891,6 +6186,25 @@ async def stream_agent_loop(
         _rb_env = _os.getenv("ODYSSEUS_TOOL_ROUND_REASONING_BUDGET", "").strip()
         if all_tool_schemas and _rb_env.isdigit():
             _budget_giro = int(_rb_env)
+        # Riflessi, punto 8: giro di routine (vedi `_giro_di_routine`). La
+        # classificazione va nel log anche a leva spenta, cosi' i bracci di una
+        # misura si confrontano sugli stessi giri. Si prende sempre il budget
+        # piu' basso; quello della voce si applica dopo, in llm_core.
+        if round_num >= 2:
+            _routine, _routine_motivo = _giro_di_routine(
+                messages, round_num, _lotto_prec,
+                iniettato=bool(_prefetch_injected or _approved_result_injected),
+                forzato=bool(_tool_choice_giro),
+                force_answer=_force_answer,
+            )
+            _routine_leva = _pensiero_routine_attivo()
+            if _routine and _routine_leva:
+                _b_routine = _budget_pensiero_routine()
+                _budget_giro = _b_routine if _budget_giro is None else min(_budget_giro, _b_routine)
+            logger.info(
+                "[pensiero-routine] round=%s routine=%s motivo=%s leva=%s budget=%s",
+                round_num, int(_routine), _routine_motivo, int(_routine_leva), _budget_giro,
+            )
         _mt_giro = max_tokens
         _cap_env = _os.getenv("ODYSSEUS_AGENT_MAX_TOKENS_CAP", "").strip()
         if (not _mt_giro or _mt_giro <= 0) and _cap_env.isdigit():
@@ -7478,6 +7792,7 @@ async def stream_agent_loop(
                              round_reasoning=round_reasoning,
                              model_name=_round_actual_model or model or "",
                              tool_result_records=tool_result_records)
+        _lotto_prec = list(tool_result_records) if used_native else []
 
         # Escalation browser: il messaggio va DOPO i risultati tool del giro,
         # altrimenti si inserirebbe prima della coppia assistant/tool.
