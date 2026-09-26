@@ -248,6 +248,13 @@ def _browser_mcp_args(args: list[str]) -> list[str]:
     if os.environ.get("ODYSSEUS_BROWSER_NO_SANDBOX", "1").lower() not in ("0", "false", "no"):
         if "--no-sandbox" not in out and "--sandbox" not in out:
             out.append("--no-sandbox")
+    # Vergilius (26 set 2026): il timeout di navigazione predefinito di
+    # Playwright e' 60 s. Su pagine che si ricaricano da sole dopo il rifiuto
+    # dei cookie (Forbes) un `browser_open` restava appeso fino a 60 s; 20 s
+    # bastano per qualunque pagina reale e l'errore arriva al modello presto.
+    nav_ms = os.environ.get("ODYSSEUS_BROWSER_NAV_TIMEOUT_MS", "20000").strip()
+    if nav_ms.isdigit() and int(nav_ms) > 0 and "--timeout-navigation" not in out:
+        out.extend(["--timeout-navigation", nav_ms])
     if os.environ.get("ODYSSEUS_BROWSER_CONSENT", "1").lower() not in ("0", "false", "no"):
         files = _browser_consent_files()
         if files:
