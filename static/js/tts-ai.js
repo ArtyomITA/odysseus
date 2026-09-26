@@ -44,6 +44,21 @@ class AITTSManager {
     // Nessun avanzamento per questo tempo, a scaricamento finito, vuol dire che
     // `ended` non e' arrivato: la coda riparte lo stesso invece di piantarsi.
     static STALLO_MS = 3000;
+    // Frase ponte (reazione immediata): nei turni a voce LFM pensa 5-45 s prima
+    // della prima parola, e oltre ~4 s di silenzio la qualita' percepita crolla.
+    // Una frase brevissima detta subito riempie il buco. Spenta di default:
+    // localStorage['odysseus.voce.frasePonte'] = '1' per accenderla.
+    static CHIAVE_PONTE = 'odysseus.voce.frasePonte';
+    static FRASI_PONTE = ['Vediamo.', 'Un attimo.', 'Ci penso.', 'Controllo.'];
+    // Oltre questa durata la sintesi e' venuta male (silenzio in coda, parole
+    // ripetute) e la frase si scarta. E' anche il ritardo massimo che la frase
+    // ponte puo' imporre alla risposta vera, che le aspetta dietro in coda.
+    static PONTE_MAX_S = 2.0;
+    // Una frase ponte in ritardo non fa da ponte: al primo uso, se nessun blob
+    // e' pronto entro questo tempo dalla fine del turno, per quel turno si salta.
+    static PONTE_ATTESA_MAX_MS = 1200;
+    // Sintesi fallita del tutto (voce spenta): si riprova non prima di cosi'.
+    static PONTE_RIPROVA_MS = 60000;
 
     constructor() {
         this.currentAudio = null;
@@ -67,6 +82,14 @@ class AITTSManager {
         this._streamButton = null;
         this._streamResetFn = null;
         this._streamDebounceTimer = null;
+
+        // Frase ponte: blob gia' sintetizzati (frase -> URL in memoria), la
+        // preparazione in corso, chi aspetta la prima frase pronta.
+        this._ponteBlob = new Map();
+        this._ponteCarica = null;
+        this._ponteAttese = [];
+        this._ponteFallitaAl = 0;
+        this._ponteUltima = '';
 
         // Check if TTS service is available
         this.checkAvailability();
@@ -800,6 +823,149 @@ class AITTSManager {
         // fermare. Il ripristino lo fa _processQueue() a coda finita (e stop()).
     }
 
+    // ── Frase ponte (reazione immediata) ──
+
+    _ponteAcceso() {
+        try { return localStorage.getItem(AITTSManager.CHIAVE_PONTE) === '1'; }
+        catch (_) { return false; }
+    }
+
+    /**
+     * Frase ponte possibile adesso: leva accesa, voce del server (non quella
+     * del browser, che non ha blob da preparare) e risposte lette ad alta voce.
+     * Senza lettura automatica "Vediamo." seguito da una risposta muta sarebbe
+     * una promessa non mantenuta.
+     */
+    _ponteUsabile() {
+        return this._ponteAcceso() && !!this.available && !this.useBrowserTTS && !!this.autoPlay;
+    }
+
+    /** C'e' gia' voce in moto o in coda: la frase ponte non deve partire. */
+    _voceInMoto() {
+        return this._processing || this._queue.length > 0 ||
+            !!(this.currentAudio && !this.currentAudio.paused);
+    }
+
+    /**
+     * Sistema l'intestazione di un WAV intero e ne restituisce la durata in s.
+     *
+     * Il ponte voce scrive un'intestazione "da flusso", con le lunghezze a
+     * 0xFFFFFFFF (quando parte il file non e' ancora finito). Qui il file e'
+     * intero: con le lunghezze vere il lettore conosce la durata e `ended`
+     * arriva puntuale. Un file che non e' un WAV canonico da 44 byte (mp3 di un
+     * altro fornitore) resta com'e': durata 0, cioe' sconosciuta.
+     */
+    static _sistemaWav(buf) {
+        try {
+            var v = new DataView(buf);
+            var etichetta = function(o) {
+                return String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+            };
+            if (buf.byteLength < 44 || etichetta(0) !== 'RIFF' || etichetta(8) !== 'WAVE' ||
+                etichetta(36) !== 'data') return 0;
+            v.setUint32(4, buf.byteLength - 8, true);
+            v.setUint32(40, buf.byteLength - 44, true);
+            var byteAlSecondo = v.getUint32(28, true);
+            return byteAlSecondo ? (buf.byteLength - 44) / byteAlSecondo : 0;
+        } catch (_) { return 0; }
+    }
+
+    /**
+     * Sintetizza le frasi ponte UNA volta per pagina e le tiene come blob.
+     *
+     * Si chiama al primo microfono aperto (riscaldamento) o al primo turno.
+     * In fila e non in parallelo: PocketTTS ne fa una per volta comunque, e
+     * cosi' la prima e' pronta il prima possibile. Passa dal server
+     * (/api/tts/synthesize -> ponte voce :8013 /v1/audio/speech), non dritto
+     * al ponte: la pagina sta su :7000 e il ponte non risponde a un'altra
+     * origine. Il server ne tiene anche una copia su disco.
+     */
+    _preparaPonte() {
+        if (this._ponteCarica) return this._ponteCarica;
+        if (Date.now() - this._ponteFallitaAl < AITTSManager.PONTE_RIPROVA_MS) return Promise.resolve();
+        this._ponteCarica = (async () => {
+            for (const frase of AITTSManager.FRASI_PONTE) {
+                if (this._ponteBlob.has(frase)) continue;
+                try {
+                    const r = await fetch('/api/tts/synthesize', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text: frase, format: 'audio' }),
+                    });
+                    if (!r.ok) continue;
+                    const buf = await r.arrayBuffer();
+                    if (AITTSManager._sistemaWav(buf) > AITTSManager.PONTE_MAX_S) continue;
+                    const tipo = r.headers.get('Content-Type') || 'audio/wav';
+                    this._ponteBlob.set(frase, URL.createObjectURL(new Blob([buf], { type: tipo })));
+                    this._ponteAttese.splice(0).forEach((fatto) => fatto());
+                } catch (_) { /* rete o sintesi giu': manca questa, le altre restano */ }
+            }
+            // Nessuna pronta: si riprovera' (non subito). Con almeno una pronta
+            // la preparazione resta chiusa e non si risintetizza piu'.
+            if (!this._ponteBlob.size) {
+                this._ponteFallitaAl = Date.now();
+                this._ponteCarica = null;
+            }
+            this._ponteAttese.splice(0).forEach((fatto) => fatto());
+        })();
+        return this._ponteCarica;
+    }
+
+    /** Si risolve appena c'e' una frase pronta, o a preparazione finita senza. */
+    _primaFrasePonte() {
+        if (this._ponteBlob.size) return Promise.resolve();
+        return new Promise((fatto) => {
+            this._ponteAttese.push(fatto);
+            this._preparaPonte().then(fatto, fatto);
+        });
+    }
+
+    /** Una frase a caso fra le pronte, mai la stessa due volte di fila. */
+    _scegliPonte() {
+        var pronte = Array.from(this._ponteBlob.keys());
+        var ultima = this._ponteUltima;
+        var scelta = pronte.length > 1 ? pronte.filter(function(f) { return f !== ultima; }) : pronte;
+        return scelta[Math.floor(Math.random() * scelta.length)] || '';
+    }
+
+    /**
+     * Frase ponte per il turno vocale appena inviato.
+     *
+     * Mai sopra altra voce e mai dopo la risposta: con il blob pronto parte
+     * subito (nessuna rete, nessuna sintesi); al primo uso aspetta la prima
+     * frase pronta al massimo PONTE_ATTESA_MAX_MS, e se intanto la risposta
+     * vera e' gia' in coda non parte piu'. Passa dalla coda normale, quindi
+     * dalla stessa catena di tutto il resto: un audio alla volta, bocca e
+     * lipsync dell'avatar, microfono zittito mentre suona, Stop che la ferma.
+     * Sta in TESTA alla coda: il primo pezzo vero le si mette dietro e intanto
+     * si sintetizza (_prefetch), quindi la frase finisce (e' corta) e poi
+     * parla la risposta, senza sovrapporsi.
+     */
+    async _diFrasePonte() {
+        if (!this._ponteUsabile() || this._voceInMoto()) return;
+        const t0 = Date.now();
+        if (!this._ponteBlob.size) {
+            await this._primaFrasePonte();
+            if (Date.now() - t0 > AITTSManager.PONTE_ATTESA_MAX_MS) return;
+            if (!this._ponteUsabile() || this._voceInMoto()) return;
+        }
+        const frase = this._scegliPonte();
+        if (!frase) return;
+        const audio = new Audio(this._ponteBlob.get(frase));
+        audio.preload = 'auto';
+        // Per l'avatar: questa non e' ancora la risposta, finita lei si torna
+        // a pensare invece che a riposo.
+        audio._ponte = true;
+        this._ponteUltima = frase;
+        this._queue.push({
+            text: frase,
+            button: this._createPlaceholderButton(),
+            _audio: audio,
+            _prefetched: true,   // il blob e' gia' qui: niente seconda sintesi
+        });
+        this._processQueue();
+    }
+
     // ── Streaming TTS (sentence-by-sentence) ──
 
     streamingStart() {
@@ -1072,6 +1238,19 @@ class AITTSManager {
 
 // Create global AI TTS manager instance
 window.aiTTSManager = new AITTSManager();
+
+// Frase ponte: si prepara all'apertura del microfono in diretta (la
+// conversazione a voce sta per cominciare, e cosi' al primo turno i blob ci
+// sono gia') e si dice all'invio di ogni turno vocale (voiceRecorder). Con la
+// leva spenta i due ascoltatori escono alla prima riga.
+window.addEventListener('odysseus:mic-start', () => {
+    const mgr = window.aiTTSManager;
+    if (mgr && mgr._ponteUsabile()) mgr._preparaPonte();
+});
+window.addEventListener('odysseus:turno-vocale-inviato', () => {
+    const mgr = window.aiTTSManager;
+    if (mgr) mgr._diFrasePonte().catch(() => {});
+});
 
 // Function to add AI TTS button to a message element's action bar
 export function addAITTSButton(messageElement, text) {

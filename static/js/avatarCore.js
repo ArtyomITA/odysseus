@@ -81,6 +81,10 @@ const FFT = 1024;   // 512 bin, ~47 Hz per bin a 48 kHz: basta e costa poco
 const CHIAVE_RITARDO = 'odysseus.avatar.ritardoBocca';
 const RITARDO_MAX_MS = 400;   // oltre, e' quasi certo un valore sbagliato del driver
 const MEMORIA = 48;           // fotogrammi di storia: ~0,8 s a 60 fps
+// Reazione immediata: il cenno "ho capito" puo' essere chiesto due volte per lo
+// stesso turno (fine del turno vocale, poi chat.js all'invio). Entro questa
+// finestra il secondo si scarta: un cenno solo, quello piu' presto.
+const GESTO_DOPPIO_MS = 1500;
 
 class AvatarCore extends EventTarget {
   constructor() {
@@ -109,6 +113,12 @@ class AvatarCore extends EventTarget {
     // Diagnostica per le misure in pagina (scarto bocca-suono, costo per
     // fotogramma). Solo lettura: nessuno la usa per decidere.
     this.diag = { ritardoMs: 0, costoMs: 0, fps: 0, livelloGrezzo: 0, forma: 0 };
+    // Turno in corso: dall'invio (o dal primo evento del flusso) alla fine del
+    // flusso. `_haParlato`: la RISPOSTA si e' gia' fatta sentire (la frase
+    // ponte non conta). Servono a restare a "pensa" finche' non parte la voce.
+    this._inTurno = false;
+    this._haParlato = false;
+    this._capitoAl = -Infinity;
     try {
       this._channel = new BroadcastChannel(CHANNEL);
     } catch {
@@ -123,6 +133,7 @@ class AvatarCore extends EventTarget {
       });
     } catch { /* niente canale: resta il percorso in-pagina */ }
     this._ascoltaMicrofono();
+    this._ascoltaVoce();
   }
 
   // --- outbound -----------------------------------------------------------
@@ -133,7 +144,20 @@ class AvatarCore extends EventTarget {
     if (this._channel) this._channel.postMessage(payload);
   }
 
+  /**
+   * Stato chiesto da FUORI (chat.js). Unica regola in piu' rispetto a
+   * `_cambia`: "pensa" chiesto mentre nessun turno e' in corso vuol dire che un
+   * messaggio e' appena partito (chat.js lo chiede all'invio, prima ancora
+   * della richiesta al server), quindi parte la reazione immediata. Dentro
+   * questo modulo si usa `_cambia`, che la regola non la applica: un "pensa"
+   * interno (fine flusso con la voce ancora da arrivare) non e' un turno nuovo.
+   */
   setState(state) {
+    if (state === 'thinking' && !this._inTurno) this._inizioTurno();
+    this._cambia(state);
+  }
+
+  _cambia(state) {
     if (state === this.state) return;
     this.state = state;
     document.documentElement.dataset.avatarState = state;
@@ -141,6 +165,57 @@ class AvatarCore extends EventTarget {
       el.classList.toggle('is-speaking', state === 'talking');
     });
     this._emit('state', { state });
+  }
+
+  /**
+   * Reazione immediata, meta' visiva: cenno "ho capito" (lo disegna il
+   * renderer, vedi GESTO_CAPITO). La ricerca: oltre ~4 s di attesa muta la
+   * qualita' percepita crolla, e un gesto del personaggio vale piu' di
+   * un'icona. Il turno di LFM dura 5-45 s: il cenno dice "ricevuto" subito,
+   * poi il personaggio resta a pensare finche' non parte la voce.
+   *
+   * `t0` (performance.now() di chi chiede) serve alla misura in pagina: il
+   * renderer scrive in `data-gesto-ms` quanto e' passato fino al fotogramma.
+   */
+  gesto(nome, t0) {
+    const ora = performance.now();
+    if (nome === 'capito') {
+      if (ora - this._capitoAl < GESTO_DOPPIO_MS) return;
+      this._capitoAl = ora;
+    }
+    // Tempo assoluto: la finestra staccata ha un'origine di performance.now()
+    // diversa, e il comando le arriva dal canale.
+    const quando = performance.timeOrigin + (typeof t0 === 'number' ? t0 : ora);
+    this._emit('gesto', { nome, t0: quando });
+  }
+
+  /** Un messaggio e' appena partito: turno nuovo, cenno "ho capito". */
+  _inizioTurno() {
+    this._inTurno = true;
+    this._haParlato = false;
+    this.gesto('capito');
+  }
+
+  /**
+   * Stato quando la bocca e' ferma.
+   *
+   * Finche' la RISPOSTA non si e' fatta sentire (turno in corso, o voce gia'
+   * in coda ma non ancora partita) il personaggio sta pensando: tornare a
+   * riposo proprio li' e' l'attesa muta che la reazione immediata toglie. Vale
+   * anche alla fine della frase ponte. Dopo la prima parola vera si torna al
+   * comportamento di prima: riposo fra un pezzo e l'altro.
+   */
+  _statoFermo() {
+    if ((this._inTurno || this._voceInArrivo()) && !this._haParlato) return 'thinking';
+    return this._microfonoAperto ? 'listening' : 'idle';
+  }
+
+  /** La coda della voce ha qualcosa da dire (anche solo in sintesi)? */
+  _voceInArrivo() {
+    try {
+      const t = window.aiTTSManager;
+      return !!(t && t._processing && t._queue.length > 0);
+    } catch (_) { return false; }
   }
 
   setEmotion(emotion) {
@@ -219,8 +294,11 @@ class AvatarCore extends EventTarget {
   /** Feed every parsed SSE payload from the chat stream. */
   handleStreamEvent(json) {
     if (!json) return;
+    // Ogni evento del flusso appartiene a un turno in corso (anche alla
+    // riconnessione a una risposta gia' partita): niente cenno da qui.
+    this._inTurno = true;
     if (json.thinking === true) {
-      this.setState('thinking');
+      this._cambia('thinking');
       return;
     }
     if (typeof json.delta === 'string') {
@@ -228,7 +306,7 @@ class AvatarCore extends EventTarget {
       // sintesi arriva secondi dopo: fino ad allora il personaggio sta ancora
       // pensando, e "parla" lo dice l'audio in riproduzione (`attachAudio`).
       // Senza voce, invece, il testo che scorre E' il parlato.
-      this.setState(this._voceAttesa() ? 'thinking' : 'talking');
+      this._cambia(this._voceAttesa() ? 'thinking' : 'talking');
       this._scanForEmotion(json.delta);
       return;
     }
@@ -236,23 +314,28 @@ class AvatarCore extends EventTarget {
       case 'tool_start':
       case 'tool_progress':
       case 'tool_output':
-        this.setState('working');
+        this._cambia('working');
         break;
       case 'agent_step':
-        this.setState('thinking');
+        this._cambia('thinking');
         break;
       case 'metrics':
-        this.setState('idle');
+        // Generazione finita. Se la voce sta parlando non si tocca niente (la
+        // chiude la fine dell'audio); se deve ancora partire resta a pensare.
+        // Senza voce e' il riposo di prima.
+        this._inTurno = false;
+        if (!this._rafId) this._cambia(this._statoFermo());
         break;
     }
   }
 
   /** Stream is over (DONE or aborted). */
   handleStreamEnd() {
+    this._inTurno = false;
     // Se la voce sta ancora parlando, il turno non e' finito per l'avatar:
     // chiudere qui spegnerebbe la bocca a meta' frase.
     if (this._rafId) return;
-    this.setState(this._microfonoAperto ? 'listening' : 'idle');
+    this._cambia(this._statoFermo());
   }
 
   /** La risposta di questo turno verra' letta ad alta voce? */
@@ -274,16 +357,40 @@ class AvatarCore extends EventTarget {
     this._microfonoAperto = false;
     const apri = () => {
       this._microfonoAperto = true;
-      if (this.state === 'idle') this.setState('listening');
+      if (this.state === 'idle') this._cambia('listening');
     };
     const chiudi = () => {
       this._microfonoAperto = false;
-      if (this.state === 'listening') this.setState('idle');
+      if (this.state === 'listening') this._cambia('idle');
     };
     try {
       window.addEventListener('odysseus:mic-start', apri);
       window.addEventListener('odysseus:mic-end', chiudi);
     } catch (_) { /* ambiente senza window: resta senza stato di ascolto */ }
+  }
+
+  /**
+   * Reazione immediata dal lato voce.
+   *
+   * `odysseus:turno-vocale-inviato` lo emette voiceRecorder alla fine del
+   * turno, nell'istante dell'invio automatico: il cenno parte da qui, senza
+   * aspettare chat.js (che all'invio puo' dover creare la chat o attendere un
+   * cambio di modello). Solo il cenno: lo stato "pensa" resta a chat.js, cosi'
+   * un invio che poi non parte non lascia il personaggio a pensare per sempre.
+   *
+   * `odysseus:tts-end`: la coda della voce e' finita o e' stata fermata. Se si
+   * stava aspettando solo lei (flusso gia' chiuso) si torna a riposo.
+   */
+  _ascoltaVoce() {
+    try {
+      window.addEventListener('odysseus:turno-vocale-inviato', (e) => {
+        this.gesto('capito', e.detail?.t0);
+      });
+      window.addEventListener('odysseus:tts-end', () => {
+        if (this._inTurno || this._rafId || this.state !== 'thinking') return;
+        this._cambia(this._microfonoAperto ? 'listening' : 'idle');
+      });
+    } catch (_) { /* ambiente senza window: niente reazione dalla voce */ }
   }
 
   // Tags can straddle chunk boundaries, so keep a small tail buffer.
@@ -333,7 +440,10 @@ class AvatarCore extends EventTarget {
       console.warn('avatar: audio tap failed', e);
       return;
     }
-    this.setState('talking');
+    // La frase ponte ("Vediamo.") e' marcata da tts-ai: non e' ancora la
+    // risposta, e finita lei il personaggio torna a pensare.
+    if (!audioEl._ponte) this._haParlato = true;
+    this._cambia('talking');
     this._track();
     const stop = () => {
       // Solo l'elemento ancora agganciato puo' spegnere la bocca. Tra una frase
@@ -343,7 +453,7 @@ class AvatarCore extends EventTarget {
       // restava ferma per tutto il resto della risposta.
       if (this._analyser && this._analyser !== audioEl._avatarAnalyser) return;
       this._untrack();
-      this.setState(this._microfonoAperto ? 'listening' : 'idle');
+      this._cambia(this._statoFermo());
       audioEl.removeEventListener('ended', stop);
       audioEl.removeEventListener('pause', stop);
     };
@@ -372,7 +482,8 @@ class AvatarCore extends EventTarget {
       console.warn('avatar: node tap failed', e);
       return;
     }
-    this.setState('talking');
+    this._haParlato = true;
+    this._cambia('talking');
     this._track();
   }
 
@@ -388,7 +499,8 @@ class AvatarCore extends EventTarget {
     if (!isFinite(v)) return;
     this._livello = Math.max(0, v);
     this._livelloAl = performance.now();
-    this.setState('talking');
+    this._haParlato = true;
+    this._cambia('talking');
     this._track();
   }
 

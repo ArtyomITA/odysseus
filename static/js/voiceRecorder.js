@@ -185,6 +185,40 @@ function _inviaOra() {
 }
 
 /**
+ * PUNTO DI AGGANCIO per chi vuole il turno PRIMA del modello (comandi rapidi).
+ *
+ * Ogni turno vocale chiuso passa di qui prima di entrare nella casella, con o
+ * senza invio automatico. L'evento `odysseus:turno-vocale` (detail: { testo },
+ * solo il turno appena detto) e' annullabile: chi lo riconosce come suo
+ * ("ferma", "zitto"...) chiama `preventDefault()` e fa da se'. Il turno allora
+ * non entra nella casella, non va al modello e non fa scattare la reazione
+ * immediata (niente cenno, niente frase ponte).
+ */
+function _turnoPreso(testo) {
+  try {
+    return !window.dispatchEvent(new CustomEvent('odysseus:turno-vocale', {
+      detail: { testo }, cancelable: true,
+    }));
+  } catch (_) { return false; }
+}
+
+/**
+ * Reazione immediata: annuncia l'invio automatico nell'istante in cui parte.
+ * Lo ascoltano l'avatar (cenno "ho capito") e la voce (frase ponte, se accesa
+ * la leva). `t0` e' la fine del turno, per misurare quanto ci mette il gesto.
+ * Solo se l'invio apre davvero un turno: con una risposta ancora in corso
+ * chat.js tratta l'invio come stop o coda, e un "ho capito" sarebbe falso.
+ */
+function _annunciaInvioVocale(testo, t0) {
+  if (window.__odysseusChatBusy) return;
+  try {
+    window.dispatchEvent(new CustomEvent('odysseus:turno-vocale-inviato', {
+      detail: { testo, t0 },
+    }));
+  } catch (_) {}
+}
+
+/**
  * Paints the box as base + confirmed turns + current partial.
  *
  * Rebuilt from scratch each time rather than appended: the partial keeps being
@@ -211,6 +245,13 @@ function startLiveTranscription(showToast, showError) {
       _dipingi(input);
     },
     onTurno: (testo) => {
+      const fineTurno = performance.now();
+      // Preso da un gestore (comando rapido): si toglie il parziale e basta.
+      if (_turnoPreso(testo)) {
+        _liveParziale = '';
+        _dipingi(input);
+        return;
+      }
       // Turn closed by silence. It becomes part of the base, so the next turn
       // is appended after it instead of replacing it.
       _liveBase = [_liveBase, testo].filter(s => s && s.trim()).join(' ');
@@ -222,7 +263,10 @@ function startLiveTranscription(showToast, showError) {
         // La casella riparte vuota: il turno successivo non deve rimandare la
         // frase appena spedita.
         _liveBase = '';
-        if (daMandare.trim()) _inviaOra();
+        if (daMandare.trim()) {
+          _annunciaInvioVocale(daMandare, fineTurno);
+          _inviaOra();
+        }
       }
     },
     onErrore: (msg) => {

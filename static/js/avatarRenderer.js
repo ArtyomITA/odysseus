@@ -55,6 +55,23 @@ const TESTA = [
 // Sguardo mentre pensa: non fisso in avanti, ma che vaga piano in alto.
 const SGUARDO_PENSIERO = { ampiezza: 0.55, periodo: 4200 };
 
+// Gesto "ho capito" (reazione immediata all'invio): un cenno del capo e gli
+// occhi che sorridono. Nessuna delle sette animazioni del pacchetto lo fa in
+// meno di mezzo secondo (mtn_02 annuisce, ma e' l'ascolto e dura 3,5 s; le
+// special_* sono giochi di bacchetta da 8-9 s), quindi e' disegnato qui, in
+// `add` sopra qualunque animazione sia in corso: parte al fotogramma dopo e
+// non litiga con priorita' e dissolvenze di Cubism.
+// Cenno: giu' (ParamAngleY negativo, come in mtn_02) e su, poi un piccolo
+// rimbalzo. Sopracciglia che si alzano un attimo all'inizio (attenzione),
+// occhi che sorridono (ParamEyeLSmile/RSmile, gli stessi di exp_02).
+const GESTO_CAPITO = {
+  durata: 900,
+  cenno: { ampiezza: 12, discesa: 380, rimbalzo: 260, quota: 0.2 },
+  busto: 0.25,                              // frazione del cenno sul busto
+  sopracciglia: { ampiezza: 0.25, durata: 500 },
+  sorriso: { ampiezza: 0.6, durata: 900 },
+};
+
 export class AvatarRenderer {
   constructor(canvas, { modelUrl = MODEL_URL, scale = 0.22, expressions = EXPRESSION_INDEX } = {}) {
     this.canvas = canvas;
@@ -71,6 +88,7 @@ export class AvatarRenderer {
     this._stato = 'idle';
     this._puntatore = { x: 0, y: 0, visto: false };
     this._reagisceFinoA = 0;
+    this._gesto = null;   // { da, t0, disegnato } del cenno in corso
   }
 
   async init() {
@@ -119,6 +137,7 @@ export class AvatarRenderer {
       const ora = performance.now();
       this._scriviBocca(core);
       this._scriviTesta(core, ora);
+      this._scriviGesto(core, ora);
     });
 
     this._collegaSguardo();
@@ -198,6 +217,48 @@ export class AvatarRenderer {
   }
 
   /**
+   * Cenno "ho capito", sommato a tutto il resto (vedi GESTO_CAPITO).
+   *
+   * Al primo fotogramma disegnato scrive in `data-gesto-ms` quanti ms sono
+   * passati da chi l'ha chiesto (fine del turno vocale, o invio): e' la misura
+   * "fine turno -> gesto" da leggere in pagina. A scheda nascosta Chrome non
+   * disegna: il cenno si perde e la misura non c'e', ed e' giusto cosi'.
+   */
+  _scriviGesto(core, ora) {
+    const g = this._gesto;
+    if (!g) return;
+    const t = ora - g.da;
+    const G = GESTO_CAPITO;
+    if (t >= G.durata) { this._gesto = null; return; }
+    if (!g.disegnato) {
+      g.disegnato = true;
+      const ms = performance.timeOrigin + ora - g.t0;
+      if (isFinite(ms)) this.canvas.dataset.gestoMs = String(Math.round(ms));
+    }
+    const somma = (id, v) => {
+      try { core.addParameterValueById(id, v); }
+      catch (_) { /* parametro assente: quel pezzo del gesto si salta */ }
+    };
+    // Giu' e su in `discesa` ms, poi un rimbalzo piccolo verso l'alto.
+    const c = G.cenno;
+    let cenno = 0;
+    if (t < c.discesa) cenno = -c.ampiezza * Math.sin(Math.PI * t / c.discesa);
+    else if (t < c.discesa + c.rimbalzo) {
+      cenno = c.ampiezza * c.quota * Math.sin(Math.PI * (t - c.discesa) / c.rimbalzo);
+    }
+    somma('ParamAngleY', cenno);
+    somma('ParamBodyAngleY', cenno * G.busto);
+    if (t < G.sopracciglia.durata) {
+      const s = G.sopracciglia.ampiezza * Math.sin(Math.PI * t / G.sopracciglia.durata);
+      somma('ParamBrowLY', s);
+      somma('ParamBrowRY', s);
+    }
+    const sorriso = G.sorriso.ampiezza * Math.sin(Math.PI * t / G.sorriso.durata);
+    somma('ParamEyeLSmile', sorriso);
+    somma('ParamEyeRSmile', sorriso);
+  }
+
+  /**
    * Sguardo che segue il puntatore, in modo discreto.
    *
    * `autoInteract: false` spegne anche `autoFocus`, quindi finora lo sguardo
@@ -271,6 +332,13 @@ export class AvatarRenderer {
         break;
       case 'state':
         this._applyState(cmd.state);
+        break;
+      case 'gesto':
+        // Un solo gesto noto per ora. Il tempo si prende qui, alla ricezione:
+        // `t0` serve solo alla misura.
+        if (cmd.nome === 'capito') {
+          this._gesto = { da: performance.now(), t0: cmd.t0, disegnato: false };
+        }
         break;
     }
   }
