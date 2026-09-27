@@ -24,6 +24,26 @@ _LOCAL_MODEL_WAITING_FOREGROUND = 0
 _LOCAL_MODEL_CURRENT: Dict[str, object] = {}
 
 
+
+def _passa_bozza(timings: dict, dest: dict) -> None:
+    """Vergilius (27 set 2026, fuori scope stanza 1): accettazione della bozza.
+
+    Con la decodifica speculativa (DSpark) llama-server mette nel blocco
+    `timings` quanti token ha proposto la bozza (`draft_n`) e quanti ne ha
+    accettati (`draft_n_accepted`). llama-swap non salva l'output del server,
+    quindi senza questo passaggio l'accettazione non era misurabile dai log
+    e dalle suite. Solo osservazione: nessun effetto sul prompt.
+    """
+    try:
+        proposti = int(timings.get("draft_n") or 0)
+        accettati = int(timings.get("draft_n_accepted") or 0)
+    except (TypeError, ValueError):
+        return
+    if proposti > 0:
+        dest["draft_n"] = proposti
+        dest["draft_n_accepted"] = accettati
+        dest["draft_accept_rate"] = round(accettati / proposti, 3)
+
 def _normalize_usage_counts(input_value=0, output_value=0):
     """Return safe integer token counts, or ``None`` for malformed usage."""
 
@@ -2931,6 +2951,7 @@ async def _nonstream_tools_call(target_url: str, payload: Dict, headers, timeout
                     counts["gen_tps"] = round(_tm["predicted_per_second"], 2)
                 if _tm.get("prompt_per_second"):
                     counts["prefill_tps"] = round(_tm["prompt_per_second"], 2)
+                _passa_bozza(_tm, counts)
                 _pred_ms = _tm.get("predicted_ms")
                 _tot_chars = len(ragio) + len(cont)
                 if _pred_ms and ragio and _tot_chars:
@@ -3583,6 +3604,7 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                                             _usage_data["gen_tps"] = round(_tm["predicted_per_second"], 2)
                                         if _tm.get("prompt_per_second"):
                                             _usage_data["prefill_tps"] = round(_tm["prompt_per_second"], 2)
+                                        _passa_bozza(_tm, _usage_data)
                                     if _actual_model:
                                         _usage_data["model"] = _actual_model
                                         if not _same_model_identity(_actual_model, model):
