@@ -492,6 +492,11 @@ class SchermoTool(_Base):
             d = dict(occhi)
             if snap.get("albero"):
                 sessione = (ctx or {}).get("session_id")
+                # Stanza 2, R0: l'albero INTERO diventa la mappa etichetta ->
+                # coordinate della chat (solo a leva accesa, vedi tool_execution).
+                _registra = getattr(sys.modules.get("src.tool_execution"), "ricorda_albero_pc", None)
+                if callable(_registra):
+                    _registra(sessione, snap["albero"])
                 d["albero_ui"] = _compatta_albero(
                     snap["albero"],
                     richiesta=_richiesta_corrente(a, ctx),

@@ -4799,6 +4799,8 @@ async def stream_agent_loop(
             exact_approval and exact_approval.allow_remaining_actions
         ),
         delegated_credential=bool(delegated_credential),
+        # Stanza 2, R0: le etichette dell'ultimo Snapshot sono di questa chat.
+        session_id=str(session_id or ""),
     )
     mcp_mgr = get_mcp_manager()
     prep_timings: Dict[str, float] = {}
@@ -7615,8 +7617,14 @@ async def stream_agent_loop(
                             if approval_document is not None
                             else None
                         ),
+                        # Stanza 2, R0: una scheda per un irreversibile sul
+                        # desktop arma il varco anche se nessun contenuto
+                        # esterno lo aveva armato, altrimenti l'approvazione
+                        # esatta non si potrebbe eseguire (execute_tool_block
+                        # la vuole in una corsa armata). Leva spenta: invariato.
                         external_untrusted_context_seen=(
                             run_security.external_untrusted_context_seen
+                            or security_decision.irreversibile
                         ),
                         selected_tools=approval_selected_tools,
                         continuation_query=_retrieval_query or _last_user,
