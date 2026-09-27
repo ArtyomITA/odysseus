@@ -41,8 +41,8 @@ def test_builtin_browser_uses_verified_playwright_pin(monkeypatch):
     builtin_mcp = _load_builtin_mcp(monkeypatch)
 
     args = builtin_mcp._BUILTIN_NPX_SERVERS["builtin_browser"]["args"]
-    assert builtin_mcp.PLAYWRIGHT_MCP_PACKAGE == "@playwright/mcp@0.0.79"
-    assert args[:2] == ["-y", "@playwright/mcp@0.0.79"]
+    assert builtin_mcp.PLAYWRIGHT_MCP_PACKAGE == "@playwright/mcp@0.0.82"
+    assert args[:2] == ["-y", "@playwright/mcp@0.0.82"]
     assert "@playwright/mcp@latest" not in args
 
 
@@ -226,7 +226,7 @@ def test_exact_npx_pin_rejects_different_cached_version(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("npm_config_cache", str(tmp_path / ".npm"))
 
-    assert builtin_mcp._is_package_in_npx_cache("@playwright/mcp@0.0.79") is False
+    assert builtin_mcp._is_package_in_npx_cache("@playwright/mcp@0.0.82") is False
     assert builtin_mcp._is_package_in_npx_cache("@playwright/mcp@latest") is True
 
 
@@ -235,7 +235,7 @@ def test_browser_mcp_args_add_consent_state_and_init_script(monkeypatch, tmp_pat
     monkeypatch.setenv("ODYSSEUS_DATA_DIR", str(tmp_path))
     builtin_mcp = _load_builtin_mcp(monkeypatch)
 
-    args = builtin_mcp._browser_mcp_args(["-y", "@playwright/mcp@0.0.79", "--headless"])
+    args = builtin_mcp._browser_mcp_args(["-y", "@playwright/mcp@0.0.82", "--headless"])
 
     assert "--storage-state" in args and "--init-script" in args
     state = json.loads((tmp_path / "local" / "browser-consent-state.json").read_text(encoding="utf-8"))
@@ -251,6 +251,6 @@ def test_browser_mcp_args_consent_can_be_disabled(monkeypatch, tmp_path):
     monkeypatch.setenv("ODYSSEUS_BROWSER_CONSENT", "0")
     builtin_mcp = _load_builtin_mcp(monkeypatch)
 
-    args = builtin_mcp._browser_mcp_args(["-y", "@playwright/mcp@0.0.79", "--headless"])
+    args = builtin_mcp._browser_mcp_args(["-y", "@playwright/mcp@0.0.82", "--headless"])
 
     assert "--storage-state" not in args and "--init-script" not in args
