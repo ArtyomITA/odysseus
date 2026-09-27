@@ -802,6 +802,110 @@ def _finestra_in_primo_piano() -> tuple[str, str]:
         return ("", "")
 
 
+def _processo_al_punto(x: Any, y: Any) -> str:
+    """Stanza 4, A3: nome del processo (minuscolo, senza .exe) della finestra
+    di primo livello sotto il punto, in pixel fisici come li usa Windows-MCP
+    (per-monitor DPI aware). "" se non si legge: chi lo usa cade chiuso."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        user32.WindowFromPhysicalPoint.argtypes = [wintypes.POINT]
+        user32.WindowFromPhysicalPoint.restype = wintypes.HWND
+        user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+        user32.GetAncestor.restype = wintypes.HWND
+        hwnd = user32.WindowFromPhysicalPoint(wintypes.POINT(int(x), int(y)))
+        if not hwnd:
+            return ""
+        radice = user32.GetAncestor(hwnd, 2) or hwnd  # GA_ROOT
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(radice, ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        handle = kernel32.OpenProcess(0x1000, False, pid.value)
+        if not handle:
+            return ""
+        try:
+            dimensione = wintypes.DWORD(32768)
+            percorso = ctypes.create_unicode_buffer(dimensione.value)
+            if not kernel32.QueryFullProcessImageNameW(handle, 0, percorso, ctypes.byref(dimensione)):
+                return ""
+            processo = os.path.basename(percorso.value).lower()
+        finally:
+            kernel32.CloseHandle(handle)
+        return processo[:-4] if processo.endswith(".exe") else processo
+    except Exception:
+        return ""
+
+
+# Stanza 4, A3 (a leva ODYSSEUS_PC_IRREVERSIBILI_SCHEDA accesa): l'etichetta
+# UIA puo' solo AGGIUNGERE irreversibilita'. Click, Type e trascinamenti contano
+# irreversibili salvo in una finestra di un'app nativa che il proprietario
+# dichiara fidata (nomi di processo, minuscoli, senza .exe, separati da virgole:
+# es. "notepad,calculatorapp,explorer"). Vuota = nessuna fidata: ogni Click,
+# Type e trascinamento chiede. Un'app Electron o web mette l'etichetta che vuole
+# sul proprio pulsante ("Leggi tutto" su un pulsante che invia).
+PC_APP_FIDATE_ENV = "ODYSSEUS_PC_APP_FIDATE"
+# Eta' massima della mappa etichetta-coordinate al momento dell'azione, in
+# secondi (oltre ai 120 s e alla scadenza dopo ogni azione). Da MISURARE: un
+# giro di LFM dura decine di secondi, un valore piccolo = sempre scheda.
+PC_MAPPA_ETA_MAX_ENV = "ODYSSEUS_PC_MAPPA_ETA_MAX_S"
+_PC_MAPPA_ETA_MAX_PREDEFINITA = 30.0
+
+
+def _app_fidate() -> frozenset:
+    grezzo = str(os.getenv(PC_APP_FIDATE_ENV, "") or "")
+    nomi = set()
+    for voce in grezzo.split(","):
+        nome = voce.strip().casefold()
+        if nome.endswith(".exe"):
+            nome = nome[:-4]
+        if nome:
+            nomi.add(nome)
+    return frozenset(nomi)
+
+
+def _eta_max_mappa_pc() -> float:
+    grezzo = str(os.getenv(PC_MAPPA_ETA_MAX_ENV, "") or "").strip()
+    try:
+        valore = float(grezzo) if grezzo else _PC_MAPPA_ETA_MAX_PREDEFINITA
+    except ValueError:
+        valore = _PC_MAPPA_ETA_MAX_PREDEFINITA
+    if valore != valore or valore < 0:  # NaN o negativo: il predefinito
+        valore = _PC_MAPPA_ETA_MAX_PREDEFINITA
+    return min(valore, _MAPPA_PC_DURATA_S)
+
+
+def _processi_del_bersaglio(punto: Any) -> tuple:
+    """(processo in primo piano, processo sotto il punto): Windows-MCP clicca
+    il punto, la finestra in primo piano e' quella che la guardia di
+    esecuzione controlla. Separata per i test."""
+    primo_piano = _finestra_in_primo_piano()[0]
+    try:
+        al_punto = _processo_al_punto(punto[0], punto[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        al_punto = ""
+    return (primo_piano, al_punto)
+
+
+def _app_non_fidata(azione: str, punto: Any) -> Optional[str]:
+    """A3: motivo se il bersaglio non e' in un'app nativa fidata."""
+    fidate = _app_fidate()
+    processi = _processi_del_bersaglio(punto)
+    estranei = [p or "?" for p in processi if not p or p not in fidate]
+    if not estranei:
+        return None
+    mostrato = list(punto)[:2] if isinstance(punto, (list, tuple)) else punto
+    verbo = "drag and drop" if azione in ("Move", "Drag") else azione
+    nomi = ", ".join(sorted(set(estranei)))[:80]
+    return (
+        f"{verbo} at {mostrato} in an app that is not in the owner's list of trusted "
+        f"native apps (process {nomi}): its button labels cannot be trusted"
+    )
+
+
 def _bersaglio_corrisponde(bersaglio: str, processo: str, titolo: str) -> bool:
     atteso = str(bersaglio or "").strip().lower()
     if not atteso:
@@ -1076,6 +1180,16 @@ def _clic_n(valore: Any) -> int:
         return 1
 
 
+# Stanza 4, R6: tipi UIA di un campo di testo come li scrive lo Snapshot di
+# Windows-MCP (LocalizedControlType in minuscolo: inglese e italiano, visti
+# nelle fixture reali). Tutto il resto, e il tipo ignoto, non e' un campo.
+_TIPI_CAMPO_DI_TESTO = frozenset({"edit", "modifica", "document", "documento"})
+
+
+def _campo_di_testo(tipo: Any) -> bool:
+    return isinstance(tipo, str) and tipo.strip().casefold() in _TIPI_CAMPO_DI_TESTO
+
+
 def _descrivi_bersaglio(etichetta: str, titolo: Any) -> str:
     testo = f'"{str(etichetta)[:80]}"'
     if isinstance(titolo, str) and titolo.strip():
@@ -1090,7 +1204,14 @@ def _dialogo(in_dialogo: Any, titolo: Any) -> Optional[bool]:
 
 
 def _tasti_shortcut(testo: Any) -> Optional[list]:
-    """[(modificatori, tasto)] come li premera' Windows-MCP, None se illeggibile."""
+    """[(modificatori, tasto)] come li premera' Windows-MCP, None se illeggibile.
+
+    Stanza 4, R1: uia.SendKeys (Windows-MCP) tiene premuti i modificatori
+    consecutivi solo per il tasto che li segue, poi li rilascia: "enter+shift"
+    preme Invio nudo, "shift+enter+enter" preme shift+Invio e poi Invio nudo.
+    Qui si legge allo stesso modo; un modificatore finale senza tasto non
+    preme niente e si ignora.
+    """
     if not isinstance(testo, str) or not testo.strip():
         return None
     mods: set = set()
@@ -1104,21 +1225,23 @@ def _tasti_shortcut(testo: Any) -> Optional[list]:
             # parentesi aprono gruppi e sequenze, quindi non si leggono.
             if k in "{}()":
                 return None
-            tasti.append(k.lower())
+            tasti.append((frozenset(mods), k.lower()))
+            mods = set()
             continue
         nome = k.lower()
         if nome in _TASTI_MODIFICATORI:
             mods.add(_TASTI_MODIFICATORI[nome])
             continue
         if nome in _TASTI_NOMINATI:
-            tasti.append(_TASTI_NOMINATI[nome])
+            tasti.append((frozenset(mods), _TASTI_NOMINATI[nome]))
+            mods = set()
             continue
         # Nome sconosciuto, spazi, graffe o ripetizioni ("Enter 3"): finisce
         # dentro `{...}` di SendKeys e potrebbe premere qualunque cosa.
         return None
     if not tasti:
-        tasti.append("")  # solo modificatori (es. "win")
-    return [(frozenset(mods), tasto) for tasto in tasti]
+        tasti.append((frozenset(mods), ""))  # solo modificatori (es. "win")
+    return tasti
 
 
 def _shortcut_irreversibile(testo: Any, in_dialogo: Optional[bool]) -> Optional[str]:
@@ -1151,8 +1274,14 @@ def azione_desktop_irreversibile(
     titolo_finestra: Any = None,
     *,
     in_dialogo: Any = None,
+    tipo_controllo: Any = None,
 ) -> Optional[str]:
     """Classificatore unico degli irreversibili sul desktop (stanza 2, R0).
+
+    Stanza 4, R6: `tipo_controllo` e' il tipo UIA dell'elemento alle coordinate
+    come lo scrive lo Snapshot ("edit", "button"...; None = non noto). Un Type
+    in un dialogo (o se non si sa) conta irreversibile salvo su un campo di
+    testo: le lettere fanno da mnemonico, lo spazio preme il pulsante col fuoco.
 
     `tool`: nome qualificato o nudo di Windows-MCP; `args`: argomenti gia'
     normalizzati; `etichetta`: etichetta dell'elemento alle coordinate (None =
@@ -1195,6 +1324,14 @@ def azione_desktop_irreversibile(
                 return None  # apre solo un menu: conta la voce cliccata dopo
             if _clic_n(a.get("clicks", 1)) == 0:
                 return None  # solo passaggio del mouse
+            if _clic_n(a.get("clicks", 1)) >= 2:
+                # Stanza 4, R4: Esplora file nasconde le estensioni note
+                # ("fattura.pdf" e' fattura.pdf.exe): l'etichetta non puo'
+                # togliere irreversibilita', ogni doppio clic chiede.
+                return (
+                    f"double click at {a.get('loc')} (it can open or run a file "
+                    "whose real extension is hidden)"
+                )
         else:
             testo = a.get("text")
             testo = testo if isinstance(testo, str) else str(testo or "")
@@ -1220,7 +1357,20 @@ def azione_desktop_irreversibile(
         if _etichetta_irreversibile(etichetta, _dialogo(in_dialogo, titolo_finestra)):
             return f"{nudo} on {_descrivi_bersaglio(etichetta, titolo_finestra)}"
         if nudo == "Click" and _clic_n(a.get("clicks", 1)) >= 2 and _RE_ESEGUIBILE.search(etichetta):
+            # Non si arriva piu' qui (R4 sopra: ogni doppio clic chiede); resta
+            # come seconda rete se R4 venisse tolto.
             return f"double click on the executable file {_descrivi_bersaglio(etichetta, titolo_finestra)}"
+        if (
+            nudo == "Type"
+            and testo != ""
+            and _dialogo(in_dialogo, titolo_finestra) is not False
+            and not _campo_di_testo(tipo_controllo)
+        ):
+            stato = "inside a dialog" if _dialogo(in_dialogo, titolo_finestra) else "where a dialog may be open"
+            return (
+                f"Type {stato} on {_descrivi_bersaglio(etichetta, titolo_finestra)}, which is not "
+                "a text field (letters act as button shortcuts, a space presses the focused button)"
+            )
         return None
 
     if nudo in ("MultiSelect", "MultiEdit"):
@@ -1245,7 +1395,7 @@ def azione_desktop_irreversibile(
                 passo, sotto = "Type", {"loc": list(voce[:2]), "text": testo, "clear": True}
             motivo = azione_desktop_irreversibile(
                 passo, sotto, _alla(etichetta, i), _alla(titolo_finestra, i),
-                in_dialogo=_alla(in_dialogo, i),
+                in_dialogo=_alla(in_dialogo, i), tipo_controllo=_alla(tipo_controllo, i),
             )
             if motivo:
                 return f"{nudo} step {i + 1}: {motivo}"
@@ -1301,7 +1451,7 @@ def _testo_albero_pc(albero: Any) -> str:
 
 def _leggi_albero_pc(albero: Any) -> Dict[str, Any]:
     """Snapshot di Windows-MCP -> {"punti": {(x, y): [(etichetta, finestra,
-    dialogo)]}, "primo_piano": (finestra, dialogo) o None}."""
+    dialogo, tipo di controllo)]}, "primo_piano": (finestra, dialogo) o None}."""
     righe = _testo_albero_pc(albero).splitlines()
     # Finestra col fuoco: tabella "Focused Window" dell'intestazione.
     primo_piano, blocco, larghezza, dopo_trattini = "", "", 0, False
@@ -1359,16 +1509,18 @@ def _leggi_albero_pc(albero: Any) -> Dict[str, Any]:
         resto = m.group(3)
         k = resto.find(' "')
         dopo = resto[k + 1:] if k >= 0 else ""
+        # Stanza 4, R6: il tipo di controllo ("pulsante", "modifica"...).
+        tipo = resto[:k].strip().casefold() if k >= 0 else ""
         j = dopo.find('"  [action:')
         if j <= 0:
             j = dopo.rfind('"')
         etichetta = dopo[1:j] if j > 0 else dopo[1:]
         if tuple(_parole_pc(etichetta)) in _ANNULLA_DI_DIALOGO:
             dialoghi[corrente] = True
-        elementi.append(((int(m.group(1)), int(m.group(2))), etichetta, corrente))
+        elementi.append(((int(m.group(1)), int(m.group(2))), etichetta, corrente, tipo))
     punti: Dict[tuple, list] = {}
-    for punto, etichetta, finestra in elementi:
-        punti.setdefault(punto, []).append((etichetta, finestra, dialoghi.get(finestra, False)))
+    for punto, etichetta, finestra, tipo in elementi:
+        punti.setdefault(punto, []).append((etichetta, finestra, dialoghi.get(finestra, False), tipo))
     fuoco = None
     if primo_piano:
         dialogo = dialoghi.get(primo_piano)
@@ -1402,10 +1554,11 @@ def dimentica_albero_pc(session_id: Any) -> None:
     _MAPPA_PC.pop(str(session_id or ""), None)
 
 
-def _mappa_valida(session_id: Any) -> Optional[Dict[str, Any]]:
+def _mappa_valida(session_id: Any, eta_max: Optional[float] = None) -> Optional[Dict[str, Any]]:
     chiave = str(session_id or "")
     mappa = _MAPPA_PC.get(chiave) if chiave else None
-    if not mappa or _adesso() - mappa.get("quando", 0.0) > _MAPPA_PC_DURATA_S:
+    limite = _MAPPA_PC_DURATA_S if eta_max is None else eta_max
+    if not mappa or _adesso() - mappa.get("quando", 0.0) > limite:
         return None
     return mappa
 
@@ -1452,10 +1605,16 @@ def irreversibile_nella_sessione(tool: Any, content: Any, session_id: Any) -> Op
     if errore_loc:
         # L'esecuzione rifiuta queste coordinate prima di chiamare Windows-MCP.
         return None
-    mappa = _mappa_valida(session_id)
+    # Stanza 4, A3: la mappa vale al massimo ODYSSEUS_PC_MAPPA_ETA_MAX_S
+    # secondi (predefinito 30, mai oltre i 120 di prima).
+    mappa = _mappa_valida(session_id, _eta_max_mappa_pc())
     punti = (mappa or {}).get("punti") or {}
 
     def _al_punto(azione: str, sotto: Dict, punto: Any) -> Optional[str]:
+        # Stanza 4, A3: fuori dalle app native fidate l'etichetta non conta.
+        motivo = _app_non_fidata(azione, punto)
+        if motivo:
+            return motivo
         try:
             voci = punti.get((int(punto[0]), int(punto[1])), [])
         except (TypeError, ValueError, IndexError, KeyError):
@@ -1473,8 +1632,12 @@ def irreversibile_nella_sessione(tool: Any, content: Any, session_id: Any) -> Op
                     "(the screen may have changed after the last action)"
                 )
             return f"{verbo} at {mostrato}, which matches no element of the last UI snapshot"
-        for etichetta, finestra, dialogo in voci:
-            motivo = azione_desktop_irreversibile(azione, sotto, etichetta, finestra, in_dialogo=dialogo)
+        for voce in voci:
+            etichetta, finestra, dialogo = voce[:3]
+            tipo = voce[3] if len(voce) > 3 else None
+            motivo = azione_desktop_irreversibile(
+                azione, sotto, etichetta, finestra, in_dialogo=dialogo, tipo_controllo=tipo,
+            )
             if motivo:
                 return motivo
         return None
@@ -1504,6 +1667,11 @@ def irreversibile_nella_sessione(tool: Any, content: Any, session_id: Any) -> Op
 
     if nudo == "Shortcut":
         fuoco = (mappa or {}).get("primo_piano")
+        if fuoco and fuoco[1] is False and _finestra_in_primo_piano()[0] not in _app_fidate():
+            # Stanza 4, A3 (stesso principio): "non e' un dialogo" lo dicono
+            # etichette e titoli dell'app; fuori dalle app fidate non vale,
+            # e lettere, spazio e alt+lettera contano come in un dialogo ignoto.
+            fuoco = (fuoco[0], None)
         if fuoco and fuoco[1] is not None:
             return azione_desktop_irreversibile(nudo, args, None, fuoco[0], in_dialogo=fuoco[1])
         # Nessuna mappa fresca o finestra col fuoco non trovata: dialogo ignoto.

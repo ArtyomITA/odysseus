@@ -759,6 +759,12 @@ GATE_REPLAY_TAINT_ENV = "ODYSSEUS_GATE_REPLAY_TAINT"
 # tenuta per il varco. Le chiavi con "_" non arrivano al modello.
 MARCA_STORIA_RIGIOCATA = "_storia_rigiocata"
 
+# Le sole chiavi di metadata che valgono fra i turni (leva accesa): si salvano
+# (agent_loop._history_tail_for_persist) e si rigiocano (core/models._rigiocato)
+# solo queste. Stanza 4, C5: il rigioco teneva TUTTA la metadata della coda, e
+# un client che scrive la storia ci metteva il marcatore di concessione.
+CHIAVI_PROVENIENZA = ("trusted", "tool_gate_untrusted", "provenance_origin", "source")
+
 
 def provenienza_fra_i_turni() -> bool:
     return str(os.getenv(GATE_REPLAY_TAINT_ENV, "") or "").strip() == "1"
@@ -802,6 +808,50 @@ _ESITI_NON_ESEGUITI = (
     "is not available to API-token callers",
     "is disabled by the current request policy",
 )
+
+
+# Stanza 4, C3 e C6 (leva ODYSSEUS_CHAT_GRANT_SCOPE=effetti): azioni che una
+# concessione di chat non copre MAI, anche se i loro effetti sono fra quelli
+# concessi, e che non si possono concedere per la chat dalla loro scheda.
+# - C3: scritture che diventano istruzioni dei turni futuri (skill, compiti
+#   programmati che girano come messaggio utente, memorie): ogni azione di
+#   questi strumenti che non e' una lettura.
+# - C6: browser_type scrive nel modulo di una pagina, e il dato esce col suo
+#   invio senza passare dal controllo degli URL. browser_click resta coperto.
+_STRUMENTI_SOLO_LETTURE_PER_CHAT = ("manage_skills", "manage_tasks", "manage_memory")
+_STRUMENTI_MAI_PER_CHAT = frozenset({"browser_type"})
+
+
+def azione_mai_per_chat(tool_name: Any, content: Any) -> bool:
+    """True se nessuna concessione di chat puo' coprire questa azione."""
+    if not isinstance(tool_name, str):
+        return False
+    if tool_name in _STRUMENTI_MAI_PER_CHAT:
+        return True
+    if tool_name in _STRUMENTI_SOLO_LETTURE_PER_CHAT:
+        # Stesso lettore dell'azione di capabilities_for_action.
+        azione = _action_from_content(tool_name, content)
+        return azione not in _PRIVATE_ACTION_READS.get(tool_name, frozenset())
+    return False
+
+
+# Stanza 4, C2: l'URL di una chiamata eseguita conta come "gia' richiesto" solo
+# se la chiamata va davvero in rete verso quell'URL (strumento noto con effetto
+# NETWORK_EGRESS) e l'esito non e' un errore. Prima contava l'argomento "url" di
+# qualsiasi chiamata (calcola, web_search con un url in piu', un errore).
+def _url_richiesto_conta(tool_name: Any, content: Any) -> bool:
+    capabilities = capabilities_for_action(tool_name, content)
+    return capabilities.known and ToolEffect.NETWORK_EGRESS in capabilities.effects
+
+
+_RE_EXIT_CODE_NON_ZERO = re.compile(r"\*\*exit_code:\*\*[ \t]*(?!0\b)\S")
+_RE_RIGA_ERRORE = re.compile(r"^(?:\*\*Error:\*\*|Error:)", re.MULTILINE)
+
+
+def _esito_testo_errore(testo: str) -> bool:
+    """Rigioco: l'esito (testo di format_tool_result) e' un errore? Nel dubbio
+    si': si perde solo un URL "gia' visto", cioe' si chiede una scheda in piu'."""
+    return bool(_RE_RIGA_ERRORE.search(testo) or _RE_EXIT_CODE_NON_ZERO.search(testo))
 
 
 def url_visti_in(testo: Any) -> set:
@@ -895,6 +945,10 @@ class ToolRunSecurityContext:
         per_effetti = concessione_per_effetti()
         if any(
             isinstance(message, dict)
+            # Stanza 4, C5 (difesa in profondita'): il marcatore lo proietta il
+            # server sull'ultimo messaggio user, mai su un messaggio rigiocato
+            # dalla storia (coda/preambolo scritti anche dai client).
+            and not message.get(MARCA_STORIA_RIGIOCATA)
             and isinstance(message.get("metadata"), dict)
             and message["metadata"].get(
                 CHAT_SESSION_APPROVAL_CONTEXT_MARKER
@@ -924,6 +978,8 @@ class ToolRunSecurityContext:
             marcatore = (
                 metadata.get(CHAT_SESSION_APPROVAL_CONTEXT_MARKER)
                 if isinstance(metadata, dict)
+                # Stanza 4, C5: mai dal messaggio rigiocato dalla storia.
+                and not message.get(MARCA_STORIA_RIGIOCATA)
                 else None
             )
             if isinstance(marcatore, (list, tuple)):
@@ -947,7 +1003,13 @@ class ToolRunSecurityContext:
                 )
                 if nome in STRUMENTI_DI_RICERCA:
                     self.seen_urls |= url_visti_in(testo)
-                if nome and _esito_eseguito(testo):
+                if (
+                    nome
+                    and _esito_eseguito(testo)
+                    # Stanza 4, C2: stessa regola del turno in corso.
+                    and not _esito_testo_errore(testo)
+                    and _url_richiesto_conta(nome, argomenti)
+                ):
                     url = url_argomento(argomenti)
                     if url:
                         self.seen_urls.add(url)
@@ -965,12 +1027,15 @@ class ToolRunSecurityContext:
         capabilities: "ToolCapabilities",
         blocked_effects: frozenset,
         content: Any,
+        tool_name: Any = None,
     ) -> bool:
         """Punto 2d: la concessione per effetti copre questa azione?"""
         if self.delegated_credential or not self.granted_chat_effects:
             return False
         if not concessione_per_effetti() or not capabilities.known:
             return False
+        if azione_mai_per_chat(tool_name, content):
+            return False  # stanza 4, C3 e C6
         valori = {effetto.value for effetto in blocked_effects}
         if valori & MAI_PER_CHAT or not valori <= self.granted_chat_effects:
             return False
@@ -1032,7 +1097,7 @@ class ToolRunSecurityContext:
         blocked_effects = capabilities.effects & POST_EXTERNAL_BLOCKED_EFFECTS
         if capabilities.known and not blocked_effects:
             return ToolGateDecision(True)
-        if self._concessione_di_chat_copre(capabilities, blocked_effects, content):
+        if self._concessione_di_chat_copre(capabilities, blocked_effects, content, tool_name):
             return ToolGateDecision(True)
         effects = ", ".join(sorted(effect.value for effect in blocked_effects))
         if not capabilities.known:
@@ -1070,7 +1135,9 @@ class ToolRunSecurityContext:
         ):
             return
         url = url_argomento(content)
-        if url:
+        # Stanza 4, C2: solo una chiamata che e' andata davvero in rete verso
+        # quell'URL, e senza errore.
+        if url and tool_result_is_successful(result) and _url_richiesto_conta(tool_name, content):
             self.seen_urls.add(url)
         if tool_name in STRUMENTI_DI_RICERCA:
             for testo in _stringhe(result):

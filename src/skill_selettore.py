@@ -172,6 +172,18 @@ def _locale(skill: Mapping[str, Any]) -> bool:
     return bool(_skill_provenance_is_local(dict(skill)))
 
 
+def del_proprietario(skill: Any) -> bool:
+    """Regola di provenienza del selettore (stanza 4, C1 b: anche del banco):
+    source "user" (solo rotte umane dopo C1 a), stato published, record locale."""
+    if not isinstance(skill, Mapping):
+        return False
+    if str(skill.get("source") or "").strip().casefold() != "user":
+        return False
+    if str(skill.get("status") or "").strip().casefold() != "published":
+        return False
+    return _locale(skill)
+
+
 def candidata(skill: Any, *, domini_ammessi: Set[str],
               strumenti_ammessi: Optional[Set[str]] = None) -> bool:
     if not isinstance(skill, Mapping):
@@ -554,6 +566,11 @@ class Banco:
             if not _locale(trovata):
                 # La resa va con arm_tool_gate=False: solo skill scritte in casa.
                 scartate.append({"skill": voce, "motivo": "provenienza non locale"})
+                continue
+            if not del_proprietario(trovata):
+                # Stanza 4, C1 b): stessa regola del selettore. Una skill
+                # "learned" (scritta dal modello) o in bozza non va al banco.
+                scartate.append({"skill": voce, "motivo": "non del proprietario o non pubblicata"})
                 continue
             if any(s.get("name") == trovata.get("name") and s.get("category") == trovata.get("category")
                    for s in scelte):

@@ -113,6 +113,14 @@ _SERVER_OWNED_METADATA_KEYS = (
     CHAT_SESSION_APPROVAL_CONTEXT_MARKER,
     # Vergilius, punto 2a: gli effetti concessi li scrive solo il server.
     CHAT_SESSION_GRANT_EFFECTS_FIELD,
+    # Stanza 4, C5 punto 3: il turno "come fu inviato" (replay fedele,
+    # core/models.get_llm_messages) lo salva solo agent_loop. Da un client
+    # erano messaggi interi (con metadata) rigiocati come storia del modello;
+    # il frontend non li manda. Un messaggio iniettato via API torna prosa.
+    "llm_tail",
+    "llm_pre",
+    "llm_user_sent",
+    "datetime_ctx",
 )
 
 

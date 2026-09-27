@@ -48,6 +48,7 @@ from src.tool_security import (
 )
 from src.tool_policy import GUIDE_ONLY_DIRECTIVE, WEB_TOOL_NAMES, ToolPolicy
 from src.tool_capabilities import (
+    CHIAVI_PROVENIENZA,
     MARCA_STORIA_RIGIOCATA,
     ResultIntegrity,
     ToolEffect,
@@ -1103,7 +1104,7 @@ _MARCA_STORIA_PREC = "_storia_turno_prec"
 # varco (tool_capabilities.messages_contain_external_untrusted_context). Prima
 # la metadata si toglieva tutta e il varco proteggeva solo il turno in cui il
 # contenuto entrava. Zero byte di prompt: _sanitize_llm_messages non la passa.
-_CHIAVI_PROVENIENZA = ("trusted", "tool_gate_untrusted", "provenance_origin", "source")
+_CHIAVI_PROVENIENZA = CHIAVI_PROVENIENZA  # src/tool_capabilities.py (stanza 4, C5)
 
 
 def _metadata_di_provenienza(message) -> Optional[Dict]:
@@ -3816,6 +3817,20 @@ def _skills_index_trusted_enabled() -> bool:
     return _os.getenv("ODYSSEUS_SKILLS_INDEX_TRUSTED", "0") == "1"
 
 
+# Stanza 4, A2 (i), decisione del proprietario: le skill scritte dal modello non
+# sono fidate. ODYSSEUS_SKILL_LEARNED_FIDATA vuota o 1 = come oggi ("learned"
+# e' fra le fonti locali). 0 (o false/no/off) = una skill con source "learned"
+# o in stato "draft" non e' locale: non si inietta come guida fidata e, se entra
+# nel prompt, sta nel blocco che arma il varco. "imported" non lo e' mai.
+SKILL_LEARNED_FIDATA_ENV = "ODYSSEUS_SKILL_LEARNED_FIDATA"
+_LEVA_SPENTA_VALORI = frozenset({"0", "false", "no", "off"})
+
+
+def _skill_learned_fidata() -> bool:
+    valore = str(_os.getenv(SKILL_LEARNED_FIDATA_ENV, "") or "").strip().casefold()
+    return valore not in _LEVA_SPENTA_VALORI
+
+
 def _skill_provenance_is_local(skill: Any) -> bool:
     """True only when the skill record PROVES local, first-party authorship.
 
@@ -3831,6 +3846,11 @@ def _skill_provenance_is_local(skill: Any) -> bool:
         return False
     if (skill.get("source") or "").strip().casefold() not in _LOCAL_SKILL_SOURCES:
         return False
+    if not _skill_learned_fidata() and (
+        (skill.get("source") or "").strip().casefold() == "learned"
+        or str(skill.get("status") or "").strip().casefold() == "draft"
+    ):
+        return False  # stanza 4, A2 (i)
     # Defence in depth: a backup restore re-stamps source="user" on every row it
     # writes (routes/backup_routes.py), so an imported skill could be laundered
     # through an export/import round trip. Category and the "Imported from
