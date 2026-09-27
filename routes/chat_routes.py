@@ -57,6 +57,7 @@ from core.log_safety import redact_url
 from routes.research_routes import _resolve_research_endpoint
 from routes.model_routes import _visible_models
 from routes.chat_helpers import (
+    senza_apprendimento,
     resolve_session_auth,
     build_chat_context,
     save_assistant_response,
@@ -1737,6 +1738,9 @@ def setup_chat_routes(
             ),
             persist_user_message=not tool_approval_continuation,
         )
+        # Vergilius: suite e banchi chiedono `background_learning=off` per non
+        # scrivere memorie/skill nell'istanza vera (prompt invariato).
+        ctx.uprefs = senza_apprendimento(ctx.uprefs, form_data, body)
 
         _research_flags = {"do": do_research}  # Mutable container for generator scope
 

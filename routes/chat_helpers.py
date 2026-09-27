@@ -1162,6 +1162,31 @@ async def _run_extraction_jobs_sequentially(session_id: str, jobs: list, max_wai
             logger.warning("[bg-extract] %s extraction job failed for session %s", name, session_id, exc_info=True)
 
 
+def senza_apprendimento(uprefs, form_data=None, body=None) -> dict:
+    """Preferenze con l'apprendimento in background spento per QUESTA richiesta.
+
+    Vergilius (27 set 2026, fuori scope stanza 1): le suite e i banchi
+    parlano con l'istanza di produzione e l'estrazione automatica scriveva
+    memorie e skill vere (la memoria "Unicredit" e' nata cosi'). Il campo
+    `background_learning=off` spegne solo le SCRITTURE (auto_memory,
+    auto_skills) di questo turno: prompt, memorie lette e indice delle skill
+    restano identici, quindi la misura resta quella della produzione. Puo'
+    solo togliere scritture, quindi non serve alcun privilegio.
+    """
+    valore = ""
+    try:
+        valore = str(
+            (form_data.get("background_learning") if form_data is not None else None)
+            or (body or {}).get("background_learning")
+            or ""
+        ).strip().lower()
+    except Exception:
+        valore = ""
+    if valore not in ("off", "false", "0", "no"):
+        return uprefs
+    return {**(uprefs or {}), "auto_memory": False, "auto_skills": False}
+
+
 def run_post_response_tasks(
     sess,
     session_manager,
