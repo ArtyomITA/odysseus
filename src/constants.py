@@ -122,7 +122,22 @@ CLEANUP_INTERVAL_HOURS = int(os.getenv("CLEANUP_INTERVAL_HOURS", "24"))
 PASSWORD_MIN_LENGTH = max(1, int(os.getenv("ODYSSEUS_PASSWORD_MIN_LENGTH", "8") or 8))
 
 # Default parameters
-DEFAULT_TEMPERATURE = 1.0
+# Vergilius (27 set 2026, fuori scope stanza 1): senza preset la chat manda
+# temperature 1.0 esplicita, che scavalca il --temp 0.1 di llama-swap per LFM
+# (valore raccomandato da Liquid). Vale per la chat senza strumenti e per i
+# giri force-answer del loop (senza schemi il tetto 0.25 non si applica).
+# Leva ODYSSEUS_DEFAULT_TEMPERATURE: vuota = 1.0 come oggi; si cambia solo
+# dopo la misura A-B-B-A del punto 3 (temperatura).
+def _temperatura_predefinita() -> float:
+    grezza = os.getenv("ODYSSEUS_DEFAULT_TEMPERATURE", "").strip().replace(",", ".")
+    try:
+        valore = float(grezza) if grezza else 1.0
+    except ValueError:
+        return 1.0
+    return valore if 0.0 <= valore <= 2.0 else 1.0
+
+
+DEFAULT_TEMPERATURE = _temperatura_predefinita()
 DEFAULT_MAX_TOKENS = 0
 
 
