@@ -15,7 +15,7 @@ def test_playwright_mcp_connection_error_includes_install_hint():
 
     assert "package not found" in msg
     assert "Browser MCP could not start" in msg
-    assert "npx -y @playwright/mcp@0.0.79 --version" in msg
+    assert "npx -y @playwright/mcp@0.0.82 --version" in msg
     assert "restart Odysseus" in msg
 
 
@@ -61,3 +61,29 @@ def test_mcp_v2_snake_case_error_is_not_reported_as_success():
         # tagged untrusted like every other external/error tool result.
         "untrusted_content": True,
     }
+
+
+def test_waitfor_timeout_is_a_normal_negative_result():
+    """Vergilius: WaitFor in timeout e' una risposta, non un guasto."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from src.mcp_manager import McpManager
+
+    testo = "Error executing tool WaitFor: Timed out after 5.00s waiting for 'active_window': active window was 'Blocco note'."
+
+    class _Sessione:
+        def __init__(self, nome_errore):
+            self.nome_errore = nome_errore
+
+        async def call_tool(self, name, arguments):
+            return SimpleNamespace(content=[SimpleNamespace(text=testo)], isError=True)
+
+    mgr = McpManager.__new__(McpManager)
+    esito = asyncio.run(mgr._do_call(_Sessione("x"), "WaitFor", {"condition": "window"}))
+    assert esito["exit_code"] == 0
+    assert "NOT met" in esito["stdout"] and "Blocco note" in esito["stdout"]
+    assert esito["untrusted_content"] is True
+
+    altro = asyncio.run(mgr._do_call(_Sessione("x"), "Click", {}))
+    assert altro["exit_code"] == 1 and altro["stdout"] == ""

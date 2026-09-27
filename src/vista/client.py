@@ -263,9 +263,28 @@ class VistaClient:
     # ------------------------------------------------------------ chiamata
     @staticmethod
     def _b64(im) -> str:
+        # Vergilius (27 set 2026, fuori scope stanza 2): codificare uno
+        # screenshot in PNG costa 100-250 ms a chiamata su questo PC, JPEG q90
+        # 8-9 ms. Leva spenta (vuota = PNG come oggi) finche' il banco
+        # "occhio decide" non misura che la precisione di Holo non cambia.
+        qualita = os.environ.get("ODYSSEUS_VISTA_JPEG_QUALITY", "").strip()
         buf = io.BytesIO()
+        if qualita.isdigit() and 1 <= int(qualita) <= 100:
+            im.convert("RGB").save(buf, format="JPEG", quality=int(qualita))
+            return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
         im.save(buf, format="PNG")
         return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+    @staticmethod
+    def _slot_fisso() -> Optional[int]:
+        """Slot di llama-server su cui tenere Holo (leva spenta = None).
+
+        Vergilius (27 set 2026, fuori scope stanza 2): le chiamate sono gia'
+        serializzate, ma senza `id_slot` il server le distribuisce sui suoi 4
+        slot e il prefisso dell'immagine non viene quasi mai riusato.
+        """
+        valore = os.environ.get("ODYSSEUS_VISTA_ID_SLOT", "").strip()
+        return int(valore) if valore.isdigit() else None
 
     def _chiama(self, immagini: List[Any], prompt: str, max_tokens: int, temp: float,
                 schema: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, Any]]:
@@ -275,6 +294,9 @@ class VistaClient:
                                  "messages": [{"role": "user", "content": content}]}
         if schema:
             corpo["response_format"] = {"type": "json_schema", "json_schema": {"name": "r", "schema": schema}}
+        slot = self._slot_fisso()
+        if slot is not None:
+            corpo["id_slot"] = slot
         req = urllib.request.Request(f"{self.base}/v1/chat/completions", data=json.dumps(corpo).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
