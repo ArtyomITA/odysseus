@@ -1251,10 +1251,12 @@ def _budget_col_turno_vocale(richiesto: Optional[int]) -> Optional[int]:
     """Budget finale del giro, tenuto conto della modalita' voce.
 
     In modalita' voce il budget vale su TUTTI i giri, anche quelli con gli
-    schemi dei tool attaccati: `ODYSSEUS_TOOL_ROUND_REASONING_BUDGET` (256) e'
+    schemi dei tool attaccati: `ODYSSEUS_TOOL_ROUND_REASONING_BUDGET` e'
     tarato per la chat scritta, e in agente copriva il giro di risposta
     lasciando il vocale com'era. Si prende sempre il piu' BASSO dei due: la
-    voce puo' accorciare il pensiero, mai allungarlo.
+    voce puo' accorciare il pensiero, mai allungarlo. Dal 27 set 2026 con LFM
+    valgono entrambi 2048: sono solo una rete contro i ragionamenti infiniti
+    (vergilius-lfm.env), non piu' un taglio.
     """
     voce = budget_ragionamento_voce()
     if voce is None:

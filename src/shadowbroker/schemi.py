@@ -196,11 +196,12 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "function": {
             "name": "osint_mappa",
             "description": (
-                "Drive the map the user is watching. Call it for ANY request "
-                "about what is visible: 'mostrami sulla mappa', 'fammi vedere "
-                "solo X', 'nascondi il resto', 'centra su', 'zooma', 'evidenzia'. "
-                "Also call it on your own initiative while discussing a place, so "
-                "the user sees what you mean.\n"
+                "Drive the map the user is watching: it shows, it returns no "
+                "flight, ship or event data (to read an area, call osint_zona "
+                "or osint_militare). Use for 'mostrami sulla mappa', 'fammi "
+                "vedere solo X', 'nascondi il resto', 'centra su', 'zooma', "
+                "'evidenzia'. Also call it on your own initiative while "
+                "discussing a place, so the user sees what you mean.\n"
                 "azione='centra' moves the view to a point; azione='evidenzia' "
                 "marks specific elements WITHOUT switching anything off; "
                 "azione='preset' turns on a curated set (financial, conflitto, "
@@ -572,6 +573,10 @@ FINANCE_TOOL_SCHEMAS: List[Dict[str, Any]] = [
 # (dove atterrano gli appalti evidenziati) e i datacenter. Voli, navi e
 # centrali elettriche riempivano la mappa di 40.000 punti che non parlavano
 # di finanza — misurato sullo schermo, non a tavolino.
+# Dal 27 set (caso Mar Nero) il chip Financial accende questi livelli SENZA
+# spegnere gli altri (routes/shadowbroker_routes.py, "solo": False): con
+# "solo" si fermavano anche le sorgenti di voli e navi, e osint_zona e
+# osint_militare leggevano dati vecchi. Spegnere resta una scelta esplicita.
 PRESET_MAPPA: Dict[str, List[str]] = {
     "financial": ["gdelt", "news", "finnhub_news"],
     "conflitto": ["frontlines", "military_flights", "gdelt", "telegram_osint",
@@ -739,6 +744,10 @@ REGOLE_FINANCE_LIBERE = (
     "- Background the feeds do not carry (who is the CEO, what a company "
     "makes): `osint_web` with English keywords, and say the source is the "
     "open web.\n"
+    "- Flights, ships and military moves in an area: `osint_zona` or "
+    "`osint_militare` with the place or 'lat,lng'; `osint_geocode` gives the "
+    "coordinates of a place name. `osint_mappa` only shows the map, it "
+    "returns no data.\n"
     "- Map requests ('mostrami sulla mappa', 'evidenzia', 'nascondi tutto "
     "tranne'): first fetch the data (`fin_appalti` returns an `id` per "
     "contract), then `osint_mappa` with azione='evidenzia', ids=[those ids]. "
@@ -772,6 +781,10 @@ REGOLE_OSINT_LIBERE = (
     "- Live data comes from the tools; call them when the question needs "
     "data. Quote numbers and sources. If a briefing declares "
     "`non_osservabile` or `layer_vuoti`, say so.\n"
+    "- Live flights, ships and alerts come from the briefings, not the web: "
+    "what flies or sails in an area, `osint_zona` or `osint_militare` with "
+    "the place or 'lat,lng'; alerts, `osint_allerte`. `osint_mappa` only "
+    "shows the map, it returns no data.\n"
     "- Search keywords in English, one concept per search (tema='war').\n"
     "- News about a company or person: `osint_notizie` with soggetto='X'; "
     "`luogo` is for geographic places. Article body: `osint_notizie` with "

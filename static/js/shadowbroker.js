@@ -249,6 +249,9 @@ export function impostaModo(on) {
 // chiama `osint_militare` — che parla di aerei, non di titoli. Misurato: da
 // 6/10 a 10/10 di scelte corrette restringendo il profilo e riscrivendo le
 // regole (scripts/prova_modello_finanza.py).
+// Dal 27 set (caso Mar Nero) il server aggiunge le letture di Intelligence
+// per voli, navi, zone e coordinate (routes/chat_routes.py,
+// _LETTURE_INTELLIGENCE_IN_FINANCIAL): la misura sopra e' da rifare con LFM.
 //
 // Tiene mappa, notizie e testo perché senza non potrebbe né mostrare né
 // incrociare: "questa commessa dove sta" e "che notizie la spiegano" sono
@@ -265,9 +268,11 @@ function _aggiornaPulsanteFin() {
   if (!b) return;
   const on = financialAttivo();
   b.classList.toggle('active', on);
+  // Caso Mar Nero (27 set): il server da' a Financial anche le letture di
+  // Intelligence per voli, navi, zone e coordinate; il testo lo dice.
   b.title = on
-    ? 'Profilo Financial attivo: mercati, appalti federali, insider, piu\' mappa e notizie'
-    : 'Attiva il profilo Financial: sotto Intelligence, ristretto ai dati economici';
+    ? 'Profilo Financial attivo: mercati, appalti federali, insider, mappa e notizie, piu\' voli, navi e zone da Intelligence'
+    : 'Attiva il profilo Financial: dati economici piu\' le letture di Intelligence (voli, navi, zone, notizie)';
 }
 
 /**
@@ -297,7 +302,7 @@ export function impostaFinancial(on, daUtente) {
       // accendendo Financial si accende anche Intelligence, lo si dice.
       const traino = on && !intelPrima;
       window.uiModule.showToast(
-        on ? ('Financial: mercati, appalti, insider' + (traino ? ' (accende anche Intelligence)' : ''))
+        on ? ('Financial: mercati, appalti, insider, piu\' voli e navi' + (traino ? ' (accende anche Intelligence)' : ''))
            : 'Financial disattivato');
     }
   } catch (_) {}

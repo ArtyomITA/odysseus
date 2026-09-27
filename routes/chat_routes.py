@@ -115,6 +115,45 @@ def _reject_delegated_tool_approval(request: Request) -> None:
         )
 
 
+# Vergilius (revisione del pacchetto A): il giro fermato dal varco entra nella
+# storia con il messaggio tool "Waiting for an exact user approval." (stesso
+# testo di agent_loop._ATTESA_APPROVAZIONE). Quando la scheda si risolve quel
+# testo mentiva: dopo un diniego il modello rileggeva la propria chiamata "in
+# attesa" (spesso nata da un'iniezione) e poteva ripeterla nel turno dopo, dove
+# nessuna richiesta pendente conserva la macchia del varco; dopo "per tutta la
+# chat" una ripetizione eseguiva due volte senza chiedere. Qui il testo diventa
+# l'esito vero, nella coda salvata e nell'evento. Testi per il MODELLO: inglese.
+_ATTESA_APPROVAZIONE = "Waiting for an exact user approval."
+_ESITO_APPROVAZIONE_PER_IL_MODELLO = {
+    "deny": "The user denied this action. Do not call it again unless the user asks for it.",
+    "approve": "Approved by the user; the result follows below.",
+    "approve_task": "Approved by the user; the result follows below.",
+}
+
+
+def _riscrivi_attesa_risolta(metadata: Dict[str, Any], event: Dict[str, Any],
+                             decision: str) -> None:
+    """Sostituisce la frase di attesa con l'esito, in `event` e nell'ultimo
+    messaggio di `llm_tail` che la porta per quello strumento. Un turno si
+    ferma alla prima scheda: nella coda di un messaggio l'attesa e' una sola."""
+    esito = _ESITO_APPROVAZIONE_PER_IL_MODELLO.get(decision)
+    if not esito:
+        return
+    if event.get("output") == _ATTESA_APPROVAZIONE:
+        event["output"] = esito
+    coda = metadata.get("llm_tail")
+    if not isinstance(coda, list):
+        return
+    intestazione = f"{event.get('tool') or ''}: APPROVAL REQUIRED"
+    for messaggio in reversed(coda):
+        if not isinstance(messaggio, dict):
+            continue
+        testo = messaggio.get("content")
+        if isinstance(testo, str) and _ATTESA_APPROVAZIONE in testo and intestazione in testo:
+            messaggio["content"] = testo.replace(_ATTESA_APPROVAZIONE, esito)
+            return
+
+
 def _mark_tool_approval_resolved(sess, approval_id: Any, decision: Any) -> bool:
     """Persist a consumed approval decision on its existing tool event."""
 
@@ -144,6 +183,7 @@ def _mark_tool_approval_resolved(sess, approval_id: Any, decision: Any) -> bool:
                 getattr(sess, "id", ""),
                 normalized_decision,
             )
+            _riscrivi_attesa_risolta(metadata, event, normalized_decision)
             message_id = metadata.get("_db_id")
             resolved_metadata = {
                 key: value for key, value in metadata.items() if key != "_db_id"
@@ -362,6 +402,100 @@ _BROWSER_MCP_TOOLS = set(BROWSER_CORE_TOOL_NAMES) | {"builtin_browser",
     "mcp__builtin_browser__browser_navigate_back",
     "mcp__builtin_browser__browser_close",
 }
+
+
+# ── Vergilius: paniere dei profili Intelligence e Financial (caso Mar Nero) ──
+#
+# Il chip Financial dice "accende anche Intelligence" (shadowbroker.js): dal
+# 27 set il server mantiene la promessa, ma solo con le LETTURE di Intelligence
+# che servono alle domande di confine (voli, navi, zone, notizie, coordinate).
+# Prima Financial vinceva da solo e "cosa vola sopra il Mar Nero" non aveva
+# nessuno strumento adatto (referto instradamento, 2.3). Il resto di
+# Intelligence (situazione, allerte, sorveglianza, SAR...) resta fuori: ogni
+# schema in piu' e' un candidato in piu' su cui il modello puo' sbagliare.
+_LETTURE_INTELLIGENCE_IN_FINANCIAL = frozenset({
+    "osint_militare",   # voli militari e navi, anche per area
+    "osint_zona",       # cio' che vola o naviga attorno a un punto
+    "osint_geocode",    # nome di luogo -> coordinate
+    "osint_notizie",    # gia' nel profilo: notizie e testo di un articolo
+})
+
+
+def _strumenti_del_profilo(financial: bool) -> set:
+    """Strumenti ShadowBroker del profilo acceso (Financial o Intelligence)."""
+    from src.agent_tools import OSINT_TOOL_NAMES, FINANCE_TOOL_NAMES
+    if not financial:
+        return set(OSINT_TOOL_NAMES)
+    if not FINANCE_TOOL_NAMES:
+        return set()
+    return set(FINANCE_TOOL_NAMES) | (
+        set(_LETTURE_INTELLIGENCE_IN_FINANCIAL) & set(OSINT_TOOL_NAMES)
+    )
+
+
+def _nomi_strumenti_noti(mcp_mgr=None) -> set:
+    """Ogni nome di strumento che puo' finire nel paniere di un turno.
+
+    Serve al filtro dei profili, che e' un ELENCO CONSENTITO applicato con la
+    lista dei disattivati (il ciclo agente conosce solo quella): si spegne
+    tutto cio' che e' noto meno cio' che il profilo consente. Prima si spegneva
+    solo cio' che stava in TOOL_HANDLERS, e passavano search_chats,
+    manage_skills, pipeline, manage_tasks, le email, i tool dei modelli e gli
+    MCP come mcp__windows__PowerShell (caso Mar Nero, A6).
+    """
+    nomi: set = set()
+    try:
+        from src.tool_policy import known_tool_names
+        nomi |= set(known_tool_names())
+    except Exception:
+        pass
+    try:
+        from src.agent_tools import TOOL_HANDLERS, TOOL_TAGS
+        nomi |= set(TOOL_HANDLERS) | set(TOOL_TAGS)
+    except Exception:
+        pass
+    try:
+        from src.tool_index import BUILTIN_TOOL_DESCRIPTIONS, ASSISTANT_ALWAYS_AVAILABLE
+        nomi |= set(BUILTIN_TOOL_DESCRIPTIONS) | set(ASSISTANT_ALWAYS_AVAILABLE)
+    except Exception:
+        pass
+    try:
+        from src.agent_loop import _ADMIN_TOOLS, _ADMIN_SCHEMA_NAMES
+        nomi |= set(_ADMIN_TOOLS) | set(_ADMIN_SCHEMA_NAMES)
+    except Exception:
+        pass
+    nomi |= set(_BROWSER_MCP_TOOLS)
+    if mcp_mgr is not None:
+        try:
+            for _t in mcp_mgr.get_all_tools() or []:
+                _qn = str((_t or {}).get("qualified_name") or "")
+                if _qn:
+                    nomi.add(_qn)
+        except Exception:
+            pass
+    # "builtin_browser" non e' uno strumento ma l'interruttore dell'intero
+    # browser: nei disattivati il ciclo lo espande negli adattatori, e Vista
+    # con Browser non riuscirebbe piu' a riaccenderli.
+    nomi.discard("builtin_browser")
+    return nomi
+
+
+def _paniere_profilo(financial: bool, disabled_tools, mcp_mgr=None):
+    """Forzati e disattivati di un turno con Intelligence o Financial acceso.
+
+    Ritorna (forzati, disattivati, spenti_dal_profilo); forzati e' None se il
+    profilo non ha strumenti (import di ShadowBroker fallito). I disattivati
+    del turno restano tali anche se il profilo li consentirebbe: l'elenco
+    consentito toglie, non aggiunge (Piano, privilegi, admin vincono).
+    """
+    profilo = _strumenti_del_profilo(financial)
+    if not profilo:
+        return None, disabled_tools, set()
+    from src.tool_index import ALWAYS_AVAILABLE
+    consentiti = profilo | set(ALWAYS_AVAILABLE)
+    gia_spenti = set(disabled_tools or ())
+    spenti_dal_profilo = _nomi_strumenti_noti(mcp_mgr) - consentiti - gia_spenti
+    return set(consentiti), gia_spenti | spenti_dal_profilo, spenti_dal_profilo
 
 
 def _recent_session_text(sess, limit: int = 8, max_chars: int = 2000) -> str:
@@ -1056,10 +1190,12 @@ def setup_chat_routes(
         osint_mode = str(
             form_data.get("osint_mode") or (body or {}).get("osint_mode") or ""
         ).lower() == "true"
-        # Vergilius: profilo Financial, sottoinsieme di Intelligence. Restringe
-        # ancora di piu': tre strumenti di finanza piu' mappa, notizie e testo.
-        # Con dieci strumenti OSINT davanti, un 9B a cui si chiede "come va la
-        # difesa" chiama `osint_militare` — che parla di aerei, non di titoli.
+        # Vergilius: profilo Financial. Strumenti di finanza, mappa, notizie,
+        # web, piu' (dal 27 set, caso Mar Nero) le letture di Intelligence per
+        # voli, navi, zone e coordinate: vedi _LETTURE_INTELLIGENCE_IN_FINANCIAL.
+        # Prima era piu' stretto perche' un 9B a cui si chiedeva "come va la
+        # difesa" chiamava `osint_militare`; con LFM va rimisurato
+        # (scripts/prova_modello_finanza.py).
         financial_mode = str(
             form_data.get("financial_mode") or (body or {}).get("financial_mode") or ""
         ).lower() == "true"
@@ -1572,9 +1708,11 @@ def setup_chat_routes(
             compare_mode=compare_mode,
             webhook_manager=webhook_manager,
             use_enhanced_message=True,
-            # Skills index only ships when the model can actually call
-            # manage_skills (agent mode). In plain chat or incognito the
-            # index would be useless / unwanted noise.
+            # Indice delle skill: entra in ogni turno agente (non incognito),
+            # anche quando manage_skills NON e' nel paniere; la sua prima riga
+            # dice che sono procedure e non strumenti (chat_processor,
+            # INTESTAZIONE_INDICE_SKILL). Il commento upstream diceva "solo se
+            # il modello puo' chiamare manage_skills" ed era falso.
             agent_mode=(chat_mode == "agent"),
             allow_tool_preprocessing=allow_tool_preprocessing,
             defer_context_shaping=foreground_policy.enabled,
@@ -1810,6 +1948,35 @@ def setup_chat_routes(
             try:
                 from src.agent_tools import VISTA_TOOL_NAMES
                 disabled_tools.update(VISTA_TOOL_NAMES)
+            except Exception:
+                pass
+
+        # Vergilius: nel profilo di avvio "vergilius-chat" ShadowBroker non
+        # esiste. Gli strumenti osint_*/fin_* sono registrati sempre e dal
+        # 27 set stanno anche nell'indice semantico (tool_index.py), quindi il
+        # selettore potrebbe sceglierli senza profilo: qui si spengono, come
+        # gli occhi fuori da Vista.
+        if os.getenv("ODYSSEUS_STARTUP_PROFILE", "").lower() == "vergilius-chat":
+            try:
+                from src.agent_tools.shadowbroker_tools import SHADOWBROKER_TOOL_HANDLERS
+                disabled_tools.update(SHADOWBROKER_TOOL_HANDLERS)
+            except Exception:
+                pass
+        elif not osint_mode:
+            # Revisione del pacchetto B: senza Intelligence ne' Financial il
+            # selettore portava in qualunque chat anche gli strumenti che
+            # scrivono o muovono la mappa (sorveglianze, SAR, storico, rischio,
+            # coda avvisi, mappa) e, con gli alias generici, osint/fin su
+            # "ristoranti in zona" o "prezzo della benzina". Senza profilo
+            # passano solo le tre letture dei voli, e solo quando la domanda
+            # (o lo scambio appena prima, per i seguiti) le chiede.
+            try:
+                from src.agent_tools.shadowbroker_tools import SHADOWBROKER_TOOL_HANDLERS
+                from src.tool_index import strumenti_shadowbroker_senza_profilo
+                disabled_tools.update(strumenti_shadowbroker_senza_profilo(
+                    f"{message or ''} {_recent_session_text(sess, limit=4)}",
+                    SHADOWBROKER_TOOL_HANDLERS,
+                ))
             except Exception:
                 pass
 
@@ -2664,27 +2831,35 @@ def setup_chat_routes(
                     # eseguito — quindi la lettura più sotto sollevava
                     # UnboundLocalError e la chat rispondeva "Error 500".
                     _disabled_finale = disabled_tools
+                    # Nomi spenti SOLO dall'elenco consentito del profilo: la
+                    # Vista qui sotto riaccende da qui il proprio mondo MCP.
+                    _spenti_dal_profilo = set()
                     if osint_mode:
                         try:
-                            from src.agent_tools import (
-                                OSINT_TOOL_NAMES, FINANCE_TOOL_NAMES, TOOL_HANDLERS,
-                            )
                             from src.tool_index import ALWAYS_AVAILABLE
-                            # Il profilo finanziario e' piu' stretto di quello
-                            # OSINT, non un'aggiunta: sette strumenti invece di
-                            # tredici. Meno candidati simili, meno scelte sbagliate.
+                            # Elenco CONSENTITO (caso Mar Nero, A6): passa solo
+                            # cio' che il profilo prevede piu' i sempre
+                            # disponibili; tutto il resto noto, MCP compresi, si
+                            # spegne. Financial porta anche le letture di
+                            # Intelligence (_LETTURE_INTELLIGENCE_IN_FINANCIAL).
                             _etichetta = "financial" if financial_mode else "osint"
-                            _osint = set(FINANCE_TOOL_NAMES if financial_mode else OSINT_TOOL_NAMES)
-                            if _osint:
-                                _forced_tools = _osint | set(ALWAYS_AVAILABLE)
-                                _disabled_finale = set(disabled_tools or set())
-                                _disabled_finale |= (
-                                    set(TOOL_HANDLERS) - _osint - set(ALWAYS_AVAILABLE)
-                                )
+                            try:
+                                from src.tool_utils import get_mcp_manager as _gmm_prof
+                                _mm_prof = _gmm_prof()
+                            except Exception:
+                                _mm_prof = None
+                            _forzati_prof, _disattivati_prof, _spenti_dal_profilo = (
+                                _paniere_profilo(financial_mode, disabled_tools, _mm_prof)
+                            )
+                            if _forzati_prof:
+                                _forced_tools = _forzati_prof
+                                _disabled_finale = _disattivati_prof
                                 logger.info(
                                     "[%s-mode] %d strumenti + %d sempre disponibili; "
                                     "%d disattivati",
-                                    _etichetta, len(_osint), len(ALWAYS_AVAILABLE),
+                                    _etichetta,
+                                    len(_forzati_prof - set(ALWAYS_AVAILABLE)),
+                                    len(ALWAYS_AVAILABLE),
                                     len(_disabled_finale),
                                 )
                         except Exception as _e:
@@ -2724,6 +2899,24 @@ def setup_chat_routes(
                             _forced_tools = set(_forced_tools or ()) | _forzati
                             if _disabled_finale:
                                 _disabled_finale = set(_disabled_finale) - _forzati
+                            # Con un profilo acceso l'elenco consentito spegne
+                            # ogni MCP: qui si riaccende il mondo della Vista
+                            # attiva (tutto Windows-MCP con Computer, il browser
+                            # grezzo che browser_more sblocca con Browser), come
+                            # prima del 27 set. Solo cio' che ha spento il
+                            # profilo: privilegi e admin restano spenti.
+                            if _spenti_dal_profilo and _disabled_finale:
+                                _mondo_vista = set()
+                                if computer_mode:
+                                    _mondo_vista |= _windows_tutti
+                                if browser_mode:
+                                    _mondo_vista |= {
+                                        _n for _n in _spenti_dal_profilo
+                                        if _n.startswith("mcp__builtin_browser__")
+                                    }
+                                _disabled_finale = (
+                                    set(_disabled_finale) - (_mondo_vista & _spenti_dal_profilo)
+                                )
                             # Vergilius: due mondi, mai nello stesso paniere.
                             # Con Computer acceso il modello vedeva anche
                             # `browser_type(ref='e4')` e copiava quella forma su

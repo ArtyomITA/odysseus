@@ -1784,17 +1784,21 @@ function initializeEventListeners() {
     const statusToggle = el('plan-mode-status-toggle');
     if (chk) chk.checked = !!active;
     document.body.classList.toggle('plan-mode-active', !!active);
-    if (status) status.hidden = !active;
+    if (status) {
+      status.hidden = !active;
+      status.title = 'Modo Piano acceso: Vergilius propone un piano e non esegue azioni. '
+        + "Clic sull'interruttore o Tab nella casella per spegnerlo.";
+    }
     if (statusToggle) {
       statusToggle.setAttribute('aria-pressed', String(!!active));
-      statusToggle.setAttribute('aria-label', active ? 'Turn off plan mode' : 'Turn on plan mode');
+      statusToggle.setAttribute('aria-label', active ? 'Spegni il modo Piano' : 'Accendi il modo Piano');
     }
     if (btn) {
       btn.classList.toggle('active', !!active);
       btn.setAttribute('aria-pressed', String(!!active));
       btn.title = active
-        ? 'Plan mode on - next message proposes a plan only'
-        : 'Plan mode';
+        ? 'Modo Piano acceso: il prossimo messaggio chiede solo un piano'
+        : 'Modo Piano';
     }
   }
 
@@ -1808,8 +1812,15 @@ function initializeEventListeners() {
       const resChk = el('research-toggle');
       if (resChk && resChk.checked) _syncResearchIndicator(false);
     }
+    // Vergilius: il Piano si accende anche col Tab nella casella, facile da
+    // premere per sbaglio. L'avviso lo dice per esteso e resta di piu'.
     if (!options.silent && uiModule?.showToast) {
-      uiModule.showToast(on ? 'Plan mode on' : 'Plan mode off', 1600);
+      uiModule.showToast(
+        on
+          ? 'Modo Piano acceso: Vergilius propone un piano e non esegue azioni. Tab per spegnerlo.'
+          : 'Modo Piano spento',
+        on ? 4000 : 1600,
+      );
     }
   }
 
@@ -4127,9 +4138,12 @@ function startOdysseusApp() {
 		      if (modelPickerWrap) {
 		        modelPickerWrap.classList.toggle('model-picker-autohide', hidePicker);
 		      }
+	      // Vergilius: la pillola del modo Piano NON si nasconde mentre si
+	      // scrive (prima spariva dopo 23 caratteri): la casella le lascia spazio
+	      // in style.css (body.plan-mode-active).
 	      const planStatus = el('plan-mode-status');
 	      if (planStatus) {
-	        planStatus.classList.toggle('plan-mode-status-autohide', hidePicker);
+	        planStatus.classList.remove('plan-mode-status-autohide');
 	      }
 	    };
     window._syncModelPickerAutohide = _syncModelPickerAutohide;

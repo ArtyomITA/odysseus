@@ -1,6 +1,6 @@
 # L'harness attorno a LFM2.5-2.6B: cosa è acceso, cosa è spento e perché
 
-Aggiornato al 24 settembre 2026. Questo documento descrive come Vergilius guida il modello
+Aggiornato al 27 settembre 2026. Questo documento descrive come Vergilius guida il modello
 predefinito, LFM2.5-2.6B di Liquid AI, adottato il 19 settembre 2026 al posto di Ling-3.0-tiny.
 Raccoglie in un solo posto ciò che prima stava sparso tra i commenti di `vergilius-lfm.env`, le
 note in cima a [02](02-modello-e-hardware.md) e [10](10-decisioni-e-alternative-scartate.md) e i
@@ -103,6 +103,15 @@ conta è quello della tabella qui sotto.
 | `ODYSSEUS_MEMORY_TAIL` | 1 | le memorie recuperate vanno in fondo al prompt, non in testa, dove cambiavano a ogni turno e rompevano la cache |
 | `ODYSSEUS_TOOL_OUTPUT_CHARS` / `HISTORY_TOOL_CHARS` | 8000 / 8800 | taglio degli output degli strumenti dentro il turno e nella storia. Devono restare allineati (storia leggermente più lunga), altrimenti la cache si rompe. Con Ling era 3000/3300: col prefill di LFM gli output possono restare quasi interi |
 | `ODYSSEUS_AGENT_MAX_TOKENS_CAP` | 4096 | rete di sicurezza contro le generazioni senza fine; in uso normale non scatta |
+| `ODYSSEUS_TOOL_ROUND_REASONING_BUDGET` | 2048 (era 256, prima ancora 128) | dal 27 settembre solo una rete contro i ragionamenti infiniti, non più un taglio. A 256 finivano su «Enough thinking. Act now.» 142 giri su 278 dal riavvio del 26 settembre, e il taglio cadeva proprio sulla scelta dello strumento (caso Mar Nero, `D:\vergilius-lab\qa\mar-nero\`). Tagliare il pensiero fa rispondere in inglese e rifare chiamate (prova ABBA del punto 8). Con il decode a 93,6 tok/s, 2048 token sono circa 22 s nel caso peggiore di un giro. Vale su ogni giro con gli schemi attaccati, compreso quello della risposta finale |
+| `ODYSSEUS_TOOL_ROUND_REASONING_MESSAGE` | `Enough thinking. Act now.` | frase che chiude il ragionamento quando la rete scatta |
+| `ODYSSEUS_VOICE_REASONING_BUDGET` | 2048 (era 96) | solo nei turni vocali, su tutti i giri. Era corto perché il testo dentro il pensiero non viene letto e la voce resta muta finché il pensiero non finisce; dal 27 settembre è anche qui solo una rete, per le stesse misure: la voce aspetta il pensiero intero invece di rispondere tagliata |
+| turno fermo su un'approvazione | nel codice | quando il varco chiede l'approvazione, il giro entra comunque nella storia: la chiamata in attesa con il suo messaggio `tool` («Waiting for an exact user approval.»), senza il pacchetto dell'approvazione. La risposta salvata è una riga in italiano («In attesa della tua approvazione per `x`…»; con il Piano acceso dice che va spento), non più «Done.». La ripresa dopo l'approvazione persiste solo i messaggi nuovi: prima ricopiava la coda del turno precedente. Quando la scheda si risolve, la frase di attesa diventa l'esito, nella coda salvata e nell'evento (`routes/chat_routes.py`, `_riscrivi_attesa_risolta`): «The user denied this action. Do not call it again unless the user asks for it.» oppure «Approved by the user; the result follows below.». Prima, dopo un diniego, il modello rileggeva la propria chiamata «in attesa» (spesso nata da un'iniezione) e poteva ripeterla nel turno dopo, dove nessuna richiesta pendente conserva la macchia del varco |
+| indice delle skill | nel codice | uno solo per prompt, in testa e costante per sessione (cache intatta). La prima riga dice che sono procedure e non strumenti, da aprire con `manage_skills` solo se c'è; ogni voce porta «(procedure)». Prima il modello elencava i nomi delle skill fra i suoi strumenti, e fuori dai turni a basso segnale l'indice entrava due volte |
+| paniere dei profili | nel codice | Intelligence e Financial sono un **elenco consentito** (`routes/chat_routes.py`, `_paniere_profilo`): profilo più `calcola`, `manage_memory`, `ask_user`, `update_plan`, tutto il resto spento, MCP compresi. Prima passava ciò che non stava in `TOOL_HANDLERS` (nel caso Mar Nero `pipeline`, `manage_tasks`, `unsubscribe_email`, `mcp__windows__PowerShell`). Financial porta anche `osint_militare`, `osint_zona`, `osint_geocode`, e il suo preset di mappa non spegne più voli e navi. Con Vista accesa insieme al profilo torna disponibile il mondo MCP della Vista attiva |
+| strumenti ShadowBroker nell'indice | nel codice | i 22 `osint_*`/`fin_*` hanno una voce in `src/tool_index.py` con parole chiave italiane e inglesi (senza parole generiche come zona, mare, prezzo, titolo), più una frase-chiave forzata per «cosa vola / cosa naviga / navi militari…» (`FRASI_VOLI_NAVI`). **Senza Intelligence né Financial** la rotta li spegne tutti, salvo `osint_zona`, `osint_militare` e `osint_geocode` quando la frase c'è nella domanda o nello scambio appena prima (`strumenti_shadowbroker_senza_profilo`): «voli economici per Londra», «ristoranti in zona», «ultime notizie su Apple» restano senza OSINT, e sorveglianze, SAR, storico, rischio, coda avvisi e mappa non entrano mai in una chat senza profilo. Stessa regola nei task pianificati (`src/task_scheduler.py`). Tutti spenti nel profilo di avvio `vergilius-chat`, dove ShadowBroker non c'è. Prima del 27 settembre senza profilo non esistevano per il selettore |
+| Piano e ShadowBroker | nel codice | col Piano acceso restano le letture (`osint_zona`, `osint_militare`, `osint_notizie`, `fin_*`…, `src/tool_security.py`); fuori `osint_mappa`, `osint_sar`, `osint_sorveglianza`, `osint_storico`, `osint_rischio`, `osint_situazione`, che in almeno un'azione muovono la mappa, scrivono o svuotano una coda. Prima Piano più profilo lasciava zero strumenti del profilo |
+| turni dell'utente | nel codice | `_user_turn_count` non conta più i messaggi iniettati (indice skill, memorie, allegati, data/ora, blocchi rigiocati, richiami automatici): il log non dice più «existing conversation» al primo messaggio, e la query delle continuazioni non raccoglie quei blocchi. Il percorso diretto a 128 token resta com'era: non scatta se il turno porta contesto iniettato |
 | `ODYSSEUS_LOCAL_SLOT_PIN` + `ERASE` | 1 + 1 | la chat usa sempre lo slot 0, i servizi (titoli, memorie, skill) lo slot 3, svuotato a fine chiamata. Il pin senza svuotamento peggiora (misurato con Ling: 114 s contro 66) |
 | `ODYSSEUS_LOCAL_TOOLS_NONSTREAM` | 0 | anche i giri con gli strumenti vanno in streaming (pensiero visibile, metriche vere) |
 | `ODYSSEUS_GROUNDING_CHECK` | 1 | solo una riga `[grounding]` nel log a fine turno; non cambia la risposta |
@@ -113,10 +122,7 @@ conta è quello della tabella qui sotto.
 
 | leva | valore | perché |
 |---|---|---|
-| `ODYSSEUS_TOOL_ROUND_REASONING_BUDGET` | 256 (era 128) | limita il ragionamento prima di una chiamata a strumento. Senza limite il turno passa da 30 a 40 s di mediana e arriva a 128 s |
-| `ODYSSEUS_TOOL_ROUND_REASONING_MESSAGE` | `Enough thinking. Act now.` | frase che chiude il ragionamento quando il budget finisce |
-| `ODYSSEUS_VOICE_REASONING_BUDGET` | 96 | solo nei turni vocali: il testo dentro il pensiero non viene letto, quindi la voce resta muta finché il pensiero non finisce |
-| `ODYSSEUS_INTENT_NUDGE_MAX` / `FORCE` / `MAX_CHARS` | 1 / 1 / 1200 | se il modello scrive «chiamo lo strumento» ma non lo chiama, un solo richiamo per turno con chiamata forzata al giro dopo. La soglia a 1200 caratteri copre il caso visto nella suite lunga (risposta di 664 caratteri, soglia vecchia 400) |
+| `ODYSSEUS_INTENT_NUDGE_MAX` / `FORCE` / `MAX_CHARS` / `FUTURO` | 1 / 1 / 1200 / 1 | se il modello scrive «chiamerò lo strumento» ma non lo chiama, un solo richiamo per turno con chiamata forzata al giro dopo. Conta l'ultima promessa del testo, che sopra i 400 caratteri deve stare negli ultimi 300. `FUTURO` riacceso il 27 settembre: le promesse di LFM sono al futuro («Chiamerò `fin_mercati`», suite lunga S2.4 e caso Mar Nero) e la lista frasi non le prende. La regex del futuro ora vuole l'accento o l'apostrofo: su 497 risposte finali salvate 2 scatti, entrambi promesse vere, contro 15 (13 falsi, aggettivi in -ero come «leggero») della versione vecchia. Con la forzatura il testo del richiamo chiede solo la chiamata, perché la grammatica non ammette altro. Un futuro negato nelle 3 parole prima («Non invierò l'email senza la tua conferma», «non», «né», «mai», «nessun…», «senza») o dentro un'offerta («se vuoi», «posso») non è una promessa: prima un rifiuto faceva ripartire il giro con `tool_choice=required`, cioè forzava proprio l'azione rifiutata. Una promessa al futuro si forza solo se nomina uno strumento del paniere entro 60 caratteri dal verbo («Chiamerò `fin_mercati`»); senza nome il richiamo offre le tre uscite e il giro dopo non è forzato |
 | `ODYSSEUS_EMPTY_TOOLCALL_RETRY` | 1 | una chiamata vuota (marcatori senza nome, segnalata dalla comunità dopo molti giri) viene rilanciata una volta invece di chiudere il turno |
 | `ODYSSEUS_BROWSER_AUTO_ESCALATION` | 1 | dopo 2 errori di fila degli strumenti browser semplici, si sblocca per il giro dopo solo la categoria Playwright adatta |
 | `VERGILIUS_REGOLE_PROFILO` | `libere` | regole dei profili Financial e OSINT senza MUST/NEVER/ZERO: stessi fatti, 1957 caratteri invece di 3365, più la riga che dice al modello che fare i conti è compito suo |
@@ -128,7 +134,7 @@ conta è quello della tabella qui sotto.
 | `ODYSSEUS_TOOLSET_FREEZE` | congelava la lista di strumenti per salvare la cache. Col prefill a 1900 tok/s rielaborare il prompt costa pochi secondi, e il congelamento toglieva strumenti utili nei turni successivi |
 | `ODYSSEUS_GROUNDING_RULES` | quattro righe di divieti nel prompt: su LFM producevano rinunce |
 | `ODYSSEUS_GROUNDING_RETRY` | il rilancio automatico sui numeri «non supportati»: faceva ritrattare calcoli giusti (vedi sezione 5) |
-| `ODYSSEUS_STATE_REMINDER`, `ODYSSEUS_TRACE_HINT`, `ODYSSEUS_INTENT_NUDGE_FUTURO` | vincoli nascosti: nella suite lunga costavano il 27% di tempo senza cambiare nessun esito |
+| `ODYSSEUS_STATE_REMINDER`, `ODYSSEUS_TRACE_HINT` | vincoli nascosti: nella suite lunga, insieme alla rete del futuro con la regex vecchia, costavano il 27% di tempo senza cambiare nessun esito |
 | `ODYSSEUS_RIFLESSI_PENSIERO_ROUTINE` (+ `_TOKEN`, vuoto = 32) | riflessi, punto 8: budget di pensiero minimo nel giro che deve solo riportare una lettura (`_giro_di_routine` in `src/agent_loop.py`, criteri stretti, classificazione sempre nel log `[pensiero-routine]`). Misurata il 27 set (ABBA, stessa sessione): circa 4 s in meno per giro di routine, ma 3 risposte in inglese su 60 contro 0 (la scelta della lingua LFM la fa nel pensiero) e un giro che ha rifatto le stesse 5 chiamate dopo `Act now`. Resta spenta |
 
 ### Ancora accesa e in discussione
@@ -196,6 +202,17 @@ I punti che toccano l'harness:
 
 - le correzioni del 19 settembre (rilevatore, quotazione per nome, `calcola`, notizie per titolo,
   soglia del richiamo a 1200) non sono ancora passate da una suite;
+- quelle del 27 settembre dopo il caso Mar Nero (budget di pensiero a 2048 come rete, rete del
+  futuro riaccesa, riga di attesa al posto di «Done.», indice delle skill) sono provate solo con i
+  test senza modello: tempi e lingua delle risposte con il pensiero libero vanno misurati in ABBA;
+- il pacchetto B dello stesso giorno (elenco consentito dei profili, Financial con voli e navi,
+  strumenti ShadowBroker nell'indice, letture nel Piano, descrizione di `osint_mappa` e riga sui
+  dati vivi nelle regole) è provato solo con i test senza modello: la scelta degli strumenti va
+  rimisurata con `scripts/prova_modello_finanza.py` e `scripts/prova_e2e_agente.py` su `lfm`,
+  compresa «come sta messa la difesa» in Financial, che con Ling finiva su `osint_militare`;
+- le correzioni della revisione avversariale dello stesso giorno (rifiuti al futuro mai forzati,
+  esito della scheda nella storia, ShadowBroker spento senza profilo salvo le frasi dei voli,
+  luoghi e raggi) sono provate solo con i test senza modello;
 - apostrofi negli argomenti delle chiamate («l'Italia», «dell'Eni»): la issue llama.cpp #26658
   segnala stringhe corrotte proprio su questo modello;
 - valori booleani `True`/`False` in stile Python negli argomenti;

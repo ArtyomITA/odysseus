@@ -133,6 +133,29 @@ PLAN_MODE_READONLY_TOOLS = {
     "resolve_contact",
     "chat_with_model",
     "ask_teacher",
+    # Vergilius (caso Mar Nero, 2.4): letture di ShadowBroker. Col Piano acceso
+    # insieme a Intelligence o Financial non restava nessuno strumento del
+    # profilo, e nessuno lo diceva. Qui solo gli strumenti che leggono e basta
+    # in OGNI loro azione. Fuori: osint_mappa, osint_sar, osint_sorveglianza
+    # (muovono la mappa o scrivono), osint_storico ('cattura' scrive
+    # un'istantanea), osint_rischio ('ricalcola' rilancia il modello GT),
+    # osint_situazione (svuota la coda degli avvisi delle sorveglianze).
+    "osint_notizie",
+    "osint_militare",
+    "osint_allerte",
+    "osint_zona",
+    "osint_dettaglio",
+    "osint_cerca",
+    "osint_recon",
+    "osint_web",
+    "osint_geocode",
+    "osint_cyber",
+    "osint_radio",
+    "osint_satellite",
+    "fin_mercati",
+    "fin_appalti",
+    "fin_insider",
+    "fin_archivio",
 }
 
 
@@ -175,6 +198,11 @@ _PLAN_MODE_KNOWN_MUTATORS = {
     "manage_bg_jobs",
     "browser_open", "browser_click", "browser_type", "browser_back",
     "browser_more",
+    # Vergilius: gli strumenti ShadowBroker che muovono la mappa o scrivono
+    # (anche in una sola azione). Hanno schema, ma se l'import degli schemi
+    # fallisce restano bloccati lo stesso (fail closed).
+    "osint_mappa", "osint_sar", "osint_sorveglianza", "osint_storico",
+    "osint_rischio", "osint_situazione",
 }
 
 

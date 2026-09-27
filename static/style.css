@@ -2528,6 +2528,31 @@ body.bg-pattern-sparkles {
 	    .plan-mode-status-toggle:hover {
 	      background: color-mix(in srgb, var(--accent, var(--red)) 30%, transparent);
 	    }
+	    /* Vergilius: la pillola del modo Piano resta visibile anche mentre si
+	       scrive (prima spariva dopo 23 caratteri e il proprietario non sapeva
+	       di averlo acceso, caso Mar Nero). La casella e il testo fantasma sopra
+	       di lei lasciano a destra lo spazio della pillola. */
+	    body.plan-mode-active .chat-input-bar textarea#message,
+	    body.plan-mode-active .chat-input-bar .ghost-text-overlay {
+	      padding-right: 116px;
+	    }
+	    /* Bolla dell'utente inviata col modo Piano acceso. */
+	    .msg-user .plan-turn-pill {
+	      display: inline-flex;
+	      align-items: center;
+	      height: 14px;
+	      padding: 0 6px;
+	      margin-left: 6px;
+	      border-radius: 999px;
+	      border: 1px solid color-mix(in srgb, var(--accent, var(--red)) 45%, transparent);
+	      color: var(--accent, var(--red));
+	      background: color-mix(in srgb, var(--accent, var(--red)) 10%, transparent);
+	      font-size: 9px;
+	      font-weight: 700;
+	      letter-spacing: 0.02em;
+	      vertical-align: 1px;
+	      cursor: help;
+	    }
 	    .chat-input-top > .model-picker-wrap {
 	      position: absolute;
 	      top: 0;

@@ -1,8 +1,10 @@
 # Il profilo Financial
 
 Sottoinsieme di Intelligence, non aggiunta. **Otto strumenti invece di
-undici**, più preset di mappa che si accende insieme al profilo e popup
-di configurazione che compare a ogni attivazione.
+undici** (dal 27 set 2026 undici, con tre letture di Intelligence: vedi
+«Aggiornamento 27 set 2026» sotto la tabella), più preset di mappa che si
+accende insieme al profilo e popup di configurazione che compare a ogni
+attivazione.
 
 Per dati grezzi vedi [16-finnhub.md](16-finnhub.md) e
 [17-catalogo-dati.md](17-catalogo-dati.md).
@@ -43,6 +45,30 @@ Tre errori trovati e chiusi, in fondo a questa pagina.
 | `osint_notizie` | per incrociare con geopolitica **e leggere il testo** di un articolo (url/id) |
 | `osint_dettaglio` | scheda intera di qualcosa già citato |
 | `osint_web` | background che wire e archivio non hanno: «chi è il CEO», «cosa produce X» |
+| `osint_militare`, `osint_zona`, `osint_geocode` | dal 27 set 2026: letture di Intelligence per voli, navi, zone e coordinate (vedi sotto) |
+
+**Aggiornamento 27 set 2026 (caso Mar Nero).** Il chip diceva «accende anche
+Intelligence» ma il server dava a Financial solo i suoi otto strumenti: a
+«che cosa vola sopra il Mar Nero?» il modello non aveva nulla di adatto e ha
+evidenziato un attentato in Pakistan. Ora:
+- il profilo porta anche le letture di Intelligence `osint_militare`,
+  `osint_zona`, `osint_geocode` (più `osint_notizie`, già presente); restano
+  fuori situazione, allerte, sorveglianza, SAR e il resto
+  (`routes/chat_routes.py`, `_LETTURE_INTELLIGENCE_IN_FINANCIAL`);
+- il filtro del profilo è un **elenco consentito**: passa solo il profilo più
+  i sempre disponibili (`calcola`, `manage_memory`, `ask_user`,
+  `update_plan`). Prima passava tutto ciò che non stava in `TOOL_HANDLERS`
+  (`search_chats`, `pipeline`, email, tool dei modelli, MCP come
+  `mcp__windows__PowerShell`);
+- il preset della mappa accende i suoi livelli **senza spegnere** gli altri
+  (`"solo": False`): prima fermava anche le sorgenti di voli e navi;
+- le regole libere hanno una riga su voli e navi (`osint_zona`,
+  `osint_militare`, `osint_geocode`; `osint_mappa` mostra e non legge).
+
+La misura 6/10 → 10/10 qui sopra era su un 9B con il profilo stretto: con
+`osint_militare` di nuovo nel paniere «come sta messa la difesa» va
+rimisurato su LFM (`scripts/prova_modello_finanza.py` e
+`scripts/prova_e2e_agente.py`). Non ancora fatto.
 
 **Nuovo (19 set 2026): `calcola`**, strumento generale (non specifico di
 Financial) per aritmetica esatta: utile qui per conti su quotazioni,

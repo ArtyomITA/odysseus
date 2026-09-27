@@ -19,9 +19,14 @@ altrimenti il modello afferma con sicurezza che non succede nulla.
 
 from __future__ import annotations
 
+import json
 import logging
+import re
+import threading
+import time
+import urllib.request
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src.shadowbroker import geo, sagome, testo as mod_testo
 from src.shadowbroker.store import get_store
@@ -148,6 +153,172 @@ def _buchi(conteggi: Dict[str, int], interessanti: List[str]) -> List[str]:
             motivo = BUCHI_NOTI.get(layer)
             fuori.append(f"{layer}: {motivo}" if motivo else f"{layer}: nessun dato ora")
     return fuori
+
+
+# ── luoghi ───────────────────────────────────────────────────────────────
+# Una sola strada per tutti i briefing: `geo.trova_posto` (dizionario, poi
+# geocoder di ShadowBroker). Un luogo che non si trova nemmeno cosi' e' un
+# errore che dice come recuperare, mai il mondo intero spacciato per locale.
+# I testi per il MODELLO sono in inglese.
+
+# Niente coordinate d'esempio: un modello obbediente le copierebbe per
+# qualunque posto.
+AIUTO_LUOGO = (
+    "Call osint_geocode with the English place name, then pass luogo as "
+    "'lat,lng' (decimal degrees)."
+)
+
+
+def _posto(luogo: Any, solo_aree: bool = False) -> Optional[geo.Posto]:
+    return geo.trova_posto(luogo, rango_massimo=geo.RANGO_AREA if solo_aree else geo.RANGO_LUOGO)
+
+
+def _raggio(raggio_km: Optional[float], posto: Optional[geo.Posto],
+            predefinito: float) -> float:
+    """Il raggio chiesto; se manca, quello dell'area (i mari), poi il predefinito."""
+    if raggio_km is not None:
+        return float(raggio_km)
+    if posto is not None and posto.raggio_km:
+        return float(posto.raggio_km)
+    return float(predefinito)
+
+
+def _voce_centro(luogo: Any, posto: geo.Posto, raggio_km: float) -> Dict[str, Any]:
+    voce: Dict[str, Any] = {"nome": luogo, "lat": posto.lat, "lng": posto.lng,
+                            "raggio_km": raggio_km}
+    if posto.fonte == "geocoder" and posto.etichetta:
+        # Nominatim puo' sbagliare posto: il nome completo lo rende visibile.
+        voce["trovato_come"] = posto.etichetta
+    return voce
+
+
+def _luogo_non_trovato(tipo: str, luogo: Any, anche_mondo: bool = False) -> Dict[str, Any]:
+    aiuto = AIUTO_LUOGO + (" Omit luogo for the whole world." if anche_mondo else "")
+    return {"tipo": tipo,
+            "errore": f"place not found, not even by the geocoder: {luogo}",
+            "come_recuperare": aiuto}
+
+
+# ── soggetto: confronto a parola intera ──────────────────────────────────
+# Il confronto per pezzo di testo faceva combaciare "mar" con DENMARK, Mark,
+# Martyred e "market" (caso Mar Nero, 27 set) ed "eni" con Armenia. Ora ogni
+# parola del soggetto deve comparire INTERA, e un soggetto di piu' parole le
+# vuole tutte ("Poste Italiane" non e' ogni testo che dice "italiane").
+
+_VUOTE_SOGGETTO = frozenset({
+    "di", "del", "della", "dello", "dei", "degli", "delle", "da", "dal", "dalla",
+    "in", "nel", "nella", "su", "sul", "sulla", "per", "con", "e", "ed", "il", "lo",
+    "la", "le", "gli", "un", "una", "uno", "the", "of", "and", "an", "on", "for",
+    "to", "news", "notizie", "novita", "ultime", "latest", "oggi", "today",
+})
+
+
+def _parole_soggetto(soggetto: Any) -> List[str]:
+    tutte = re.findall(r"\w+", geo.normalizza(soggetto))
+    parole = [p for p in tutte if len(p) >= 2 and p not in _VUOTE_SOGGETTO]
+    if not parole:
+        parole = [p for p in tutte if len(p) >= 2] or tutte
+    return list(dict.fromkeys(parole))
+
+
+def _filtro_soggetto(parole: List[str]):
+    """Funzione testo -> bool: True se TUTTE le parole compaiono intere."""
+    schemi = [re.compile(rf"(?<!\w){re.escape(p)}(?!\w)") for p in parole]
+
+    def nomina(*testi: Any) -> bool:
+        if not schemi:
+            return False
+        t = geo.normalizza(" ".join(str(x) for x in testi if x))
+        return all(s.search(t) for s in schemi)
+
+    return nomina
+
+
+# ── eta' dei dati dei layer in movimento ─────────────────────────────────
+# Quando un layer si spegne sulla mappa (il preset financial fa `set_layers
+# solo`), ShadowBroker ferma il suo fetcher ma `get_layer_slice` continua a
+# dare l'ultima istantanea, senza data. `ora_utc` del briefing e' l'ora di
+# adesso, non quella dei dati: senza questo controllo voli e navi di mezz'ora
+# prima passavano per attuali. L'ora vera sta in `freshness` di /api/health
+# (source_timestamps, UTC senza fuso).
+
+_SORGENTI_LAYER: Dict[str, Tuple[str, ...]] = {
+    "military_flights": ("military_flights",),
+    # tracked_flights non ha una chiave sua: lo riscrivono i due fetcher dei voli.
+    "tracked_flights": ("military_flights", "commercial_flights"),
+    "ships": ("ships",),
+}
+# I fetcher dei layer in movimento girano ogni 60 s: oltre 10 minuti il dato
+# non e' "adesso".
+ETA_MASSIMA_S = 600.0
+_FRESCHEZZA_TTL_S = 20.0
+_FRESCHEZZA_TIMEOUT_S = 3.0
+_freschezza: Dict[str, Any] = {"quando": 0.0, "dati": None}
+_freschezza_lock = threading.Lock()
+
+
+def _freschezza_sorgenti() -> Optional[Dict[str, Any]]:
+    """`freshness` di /api/health, o None. Un colpo solo, tetto corto: e' un
+    avviso in piu', non deve rallentare ne' far fallire il briefing."""
+    ora = time.time()
+    with _freschezza_lock:
+        if ora - _freschezza["quando"] < _FRESCHEZZA_TTL_S:
+            return _freschezza["dati"]
+    dati = None
+    try:
+        from src.shadowbroker.client import get_client
+        base = str(get_client().base).rstrip("/")
+        with urllib.request.urlopen(f"{base}/api/health",
+                                    timeout=_FRESCHEZZA_TIMEOUT_S) as r:
+            corpo = json.loads(r.read().decode("utf-8"))
+        fr = corpo.get("freshness") if isinstance(corpo, dict) else None
+        dati = fr if isinstance(fr, dict) else None
+    except Exception as e:
+        logger.info("[briefing] eta' dei layer non disponibile: %s", str(e)[:120])
+    with _freschezza_lock:
+        _freschezza["quando"] = ora
+        _freschezza["dati"] = dati
+    return dati
+
+
+def _istante(v: Any) -> Optional[datetime]:
+    if not isinstance(v, str) or not v.strip():
+        return None
+    try:
+        d = datetime.fromisoformat(v.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _dati_vecchi(layer_con_dati: Iterable[str]) -> Optional[Dict[str, Any]]:
+    """{layer: {ora_dati_utc, minuti_fa}} per i layer in movimento fermi da
+    oltre ETA_MASSIMA_S. None se sono freschi o se l'eta' non si puo' sapere."""
+    layer = [x for x in dict.fromkeys(layer_con_dati) if x in _SORGENTI_LAYER]
+    if not layer:
+        return None
+    fr = _freschezza_sorgenti()
+    if fr is None:
+        return None
+    adesso = _ora()
+    vecchi: Dict[str, Any] = {}
+    for nome in layer:
+        istanti = [i for i in (_istante(fr.get(k)) for k in _SORGENTI_LAYER[nome]) if i]
+        if not istanti:
+            vecchi[nome] = {"ora_dati_utc": "unknown"}
+            continue
+        ultimo = max(istanti)
+        eta = (adesso - ultimo).total_seconds()
+        if eta > ETA_MASSIMA_S:
+            vecchi[nome] = {"ora_dati_utc": ultimo.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            "minuti_fa": int(eta // 60)}
+    if not vecchi:
+        return None
+    vecchi["nota"] = (
+        "These layers stopped updating (feed off, e.g. the layer is hidden on the "
+        "map): positions are from that time, not now. Say the time in the answer."
+    )
+    return vecchi
 
 
 # ── briefing 1: situazione globale ───────────────────────────────────────
@@ -277,8 +448,27 @@ def _espandi_tema(tema: str) -> List[str]:
     return fuori or [str(tema).lower()]
 
 
+def _e_un_titolo(luogo: Any) -> bool:
+    """True se `luogo` e' il nome di una societa' che conosciamo ("Leonardo",
+    "Poste Italiane", "Boeing"): va cercata nel testo, non geocodificata
+    (Nominatim troverebbe un paesino omonimo)."""
+    try:
+        from src.shadowbroker import finanza
+    except Exception:
+        return False
+    t = geo.normalizza(luogo)
+    if not t:
+        return False
+    for comparti in finanza.ALBERO_TITOLI.values():
+        for nomi in comparti.values():
+            if t in nomi:
+                return True
+    return any(t == geo.normalizza(n) for n in finanza.NOMI.values()) or (
+        len(t) >= 3 and t.upper() in finanza.NOMI)
+
+
 def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
-            giorni: float = 2, raggio_km: float = 400,
+            giorni: float = 2, raggio_km: Optional[float] = None,
             quante: int = 10, con_testo: bool = True,
             soggetto: Optional[str] = None) -> Dict[str, Any]:
     """"Ultime notizie sull'Ucraina", "cercami news su Boeing".
@@ -307,9 +497,12 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
 
     candidati = gdelt
     centro: Optional[Tuple[float, float]] = None
+    raggio = _raggio(raggio_km, None, 400)
     if luogo:
-        centro = geo.risolvi_posto(luogo)
-        if centro is None:
+        # Solo aree (paesi, regioni, citta', mari): un nome di societa' o un
+        # edificio omonimo trovato dal geocoder non e' il luogo della notizia.
+        posto = None if _e_un_titolo(luogo) else _posto(luogo, solo_aree=True)
+        if posto is None:
             # Non e' un posto: quasi sempre e' il SOGGETTO messo nel campo
             # sbagliato. Convertire in silenzio no: si dichiara.
             soggetto = f"{soggetto} {luogo}".strip() if soggetto else luogo
@@ -319,20 +512,20 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
             )
             luogo = None
         else:
-            fuori["centro"] = {"nome": luogo, "lat": centro[0], "lng": centro[1],
-                               "raggio_km": raggio_km}
-            candidati = geo.entro(candidati, centro[0], centro[1], raggio_km)
+            centro = posto.coordinate
+            raggio = _raggio(raggio_km, posto, 400)
+            fuori["centro"] = _voce_centro(luogo, posto, raggio)
+            candidati = geo.entro(candidati, centro[0], centro[1], raggio)
 
+    nomina = None
     if soggetto:
         fuori["soggetto"] = soggetto
-        parole_sogg = [p for p in str(soggetto).lower().split() if len(p) >= 3]
+        parole_sogg = _parole_soggetto(soggetto)
+        nomina = _filtro_soggetto(parole_sogg)
 
         def _con_soggetto(e: Dict[str, Any]) -> bool:
-            campi = [e.get("name") or ""]
-            campi += [str(x) for x in (e.get("actors") or [])]
-            campi += [str(x) for x in (e.get("_headlines_list") or [])]
-            testo = " ".join(campi).lower()
-            return any(p in testo for p in parole_sogg)
+            return nomina(e.get("name"), *(e.get("actors") or []),
+                          *(e.get("_headlines_list") or []))
 
         candidati = [e for e in candidati if _con_soggetto(e)]
 
@@ -399,7 +592,7 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
                     f"su questo tema: dillo all'utente, NON riprovare con "
                     f"sinonimi. {coda}"
                     f"Alternative valide: `luogo` (sempre indicizzato), o "
-                    f"`osint_situazione` poi `osint_testo` sugli id."
+                    f"`osint_situazione` poi `osint_notizie` con `id`."
                 )
 
     nella_finestra.sort(key=lambda e: -(e.get("num_articles") or 0))
@@ -420,9 +613,7 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
         wire = store.carica("finnhub_news") or []
         fin_trovate = []
         for v in wire:
-            blob = (f"{v.get('title') or ''} {v.get('summary') or ''} "
-                    f"{v.get('ticker') or ''}").lower()
-            if any(p in blob for p in parole_sogg):
+            if nomina(v.get("title"), v.get("summary"), v.get("ticker")):
                 fin_trovate.append({
                     "titolo": v.get("title"),
                     "ticker": v.get("ticker") or None,
@@ -452,7 +643,7 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
                     fuori["web"] = voci_web[:6]
                     fuori["nota_web"] = (
                         "gdelt magro sul soggetto: integrate dal web. Per il "
-                        "testo intero: `osint_testo` sull'url."
+                        "testo intero: `osint_notizie` con l'url."
                     )
             except Exception as e:
                 logger.warning("[briefing] ripiego web fallito: %s", e)
@@ -461,27 +652,35 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
     # puliti e data al minuto: complementare, non alternativo.
     news = dati.get("news") or []
     if centro:
-        vicine = geo.entro(news, centro[0], centro[1], raggio_km, senza_coordinate="escludi")
+        vicine = geo.entro(news, centro[0], centro[1], raggio, senza_coordinate="escludi")
     else:
-        vicine = news
+        vicine = list(news)
     if tema:
         parole_rss = _espandi_tema(tema)
         vicine = [n for n in vicine
                   if any(p in (n.get("title") or "").lower() for p in parole_rss)]
+    if nomina is not None:
+        # Con un soggetto anche l'RSS deve nominarlo: prima usciva la testa
+        # del feed mondiale, qualunque cosa si fosse chiesto.
+        vicine = [n for n in vicine if nomina(n.get("title"), n.get("description"))]
     vicine.sort(key=lambda n: -(n.get("oracle_score") or 0))
     if vicine:
         fuori["notizie_rss"] = [_voce_news(n) for n in vicine[:5]]
     elif centro:
         fuori["nota_rss"] = (
-            f"nessuna notizia RSS geolocalizzata entro {raggio_km:g} km "
+            f"nessuna notizia RSS geolocalizzata entro {raggio:g} km "
             f"(il feed ha {len(news)} articoli, di cui pochi con coordinate)"
         )
 
     # Telegram: l'unica fonte con il testo vero del messaggio.
     tg = dati.get("telegram_osint") or []
     if centro and tg:
-        tg = geo.entro(tg, centro[0], centro[1], raggio_km)
+        tg = geo.entro(tg, centro[0], centro[1], raggio)
+    if nomina is not None and tg:
+        tg = [t for t in tg if nomina(t.get("title"), t.get("description"),
+                                       t.get("summary"))]
     if tg:
+        tg = list(tg)
         tg.sort(key=lambda t: -(t.get("risk_score") or 0))
         fuori["telegram"] = [{
             "id": t.get("_id"),
@@ -492,6 +691,16 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
             "url": t.get("link"),
             "km": t.get("_km"),
         } for t in tg[:4]]
+    # "Nessuna notizia" solo se NESSUNA fonte nomina il soggetto. Prima si
+    # guardava solo GDELT e il testo diceva al modello di dirlo anche con il
+    # wire o il web pieni proprio su quel soggetto (revisione del pacchetto C,
+    # Rheinmetall): LFM obbedisce alla lettera.
+    if soggetto and not nella_finestra and not any(
+            fuori.get(k) for k in ("notizie_finanziarie", "web", "notizie_rss", "telegram")):
+        fuori["soggetto_non_trovato"] = (
+            f"No event in the last {giorni:g} days names '{soggetto}' (every word, "
+            f"as a whole word). Say so; do not present other events as related."
+        )
     return fuori
 
 
@@ -537,13 +746,46 @@ def _tag_lista(v: Any) -> List[str]:
     return []
 
 
-def militare(luogo: Optional[str] = None, raggio_km: float = 1000,
+# Il layer `ships` e' TUTTO l'AIS (petroliere, cargo, passeggeri, diporto)
+# piu' le portaerei stimate dalle notizie: `navi_militari` le elencava tutte.
+# Tipi dal classificatore AIS di ShadowBroker (`ais_stream.classify_vessel`) e
+# dal tracciatore delle portaerei; `plan_force` marca le navi della marina e
+# della guardia costiera cinesi riconosciute per MMSI.
+_TIPI_NAVE_MILITARE = frozenset({"military_vessel", "carrier"})
+
+
+def _nave_militare(n: Dict[str, Any]) -> bool:
+    tipo = str(n.get("type") or "").strip().lower()
+    return tipo in _TIPI_NAVE_MILITARE or bool(n.get("plan_force"))
+
+
+def _voce_nave(n: Dict[str, Any]) -> Dict[str, Any]:
+    voce = {
+        "id": n.get("_id"), "nome": n.get("name"), "tipo": n.get("type"),
+        "forza": n.get("plan_force"), "bandiera": n.get("country"),
+        "dove": n.get("desc"), "lat": n.get("lat"), "lng": n.get("lng"),
+        "affidabilita_posizione": n.get("position_confidence"),
+        "stimata": True if n.get("estimated") else None,
+        "km": n.get("_km"),
+    }
+    return {k: v for k, v in voce.items() if v not in (None, "", [], "UNKNOWN")}
+
+
+def militare(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
              quanti: int = 20) -> Dict[str, Any]:
     """"Quali forze militari si stanno muovendo ora".
 
     `tracked_flights` e' la fonte buona: 113 velivoli su 139 arrivano gia'
     classificati per categoria, operatore e tag.
     """
+    if luogo and geo.e_mondo(luogo):
+        luogo = None
+    posto = _posto(luogo) if luogo else None
+    if luogo and posto is None:
+        # Prima si ripiegava sul mondo intero con un solo campo di avviso: il
+        # modello presentava i voli del mondo come quelli della zona.
+        return _luogo_non_trovato("movimenti_militari", luogo, anche_mondo=True)
+
     store = get_store()
     dati = store.carica_molti(["tracked_flights", "military_flights", "ships"])
 
@@ -553,13 +795,12 @@ def militare(luogo: Optional[str] = None, raggio_km: float = 1000,
     tracciati = dati.get("tracked_flights") or []
     militari = dati.get("military_flights") or []
 
-    centro = geo.risolvi_posto(luogo) if luogo else None
-    if luogo and centro is None:
-        fuori["luogo_non_riconosciuto"] = luogo
-    if centro:
-        fuori["centro"] = {"nome": luogo, "lat": centro[0], "lng": centro[1], "raggio_km": raggio_km}
-        tracciati = geo.entro(tracciati, centro[0], centro[1], raggio_km)
-        militari = geo.entro(militari, centro[0], centro[1], raggio_km)
+    centro = posto.coordinate if posto else None
+    raggio = _raggio(raggio_km, posto, 1000)
+    if posto:
+        fuori["centro"] = _voce_centro(luogo, posto, raggio)
+        tracciati = geo.entro(tracciati, centro[0], centro[1], raggio)
+        militari = geo.entro(militari, centro[0], centro[1], raggio)
 
     con_alert = [t for t in tracciati if t.get("alert_category") or t.get("alert_tags")]
     mil = [t for t in con_alert if _e_militare(t)]
@@ -627,18 +868,31 @@ def militare(luogo: Optional[str] = None, raggio_km: float = 1000,
 
     navi = dati.get("ships") or []
     if centro and navi:
-        navi = geo.entro(navi, centro[0], centro[1], raggio_km)
-    if navi:
-        fuori["navi_militari"] = [{
-            "id": n.get("_id"), "nome": n.get("name"), "tipo": n.get("type"),
-            "dove": n.get("desc"), "lat": n.get("lat"), "lng": n.get("lng"),
-            "affidabilita_posizione": n.get("position_confidence"),
-            "stimata": bool(n.get("estimated")),
-            "km": n.get("_km"),
-        } for n in navi[:8]]
-        fuori["nota_navi"] = (
-            "le posizioni delle portaerei sono STIME ricavate da notizie, non AIS"
-        )
+        navi = geo.entro(navi, centro[0], centro[1], raggio)
+    navi_mil = [n for n in navi if _nave_militare(n)]
+    fuori["totali"]["navi_militari"] = len(navi_mil)
+    if navi_mil:
+        elenco = navi_mil[:8]
+        fuori["navi_militari"] = [_voce_nave(n) for n in elenco]
+        if any(n.get("estimated") or str(n.get("type") or "").lower() == "carrier"
+               for n in elenco):
+            fuori["nota_navi"] = (
+                "le posizioni delle portaerei sono STIME ricavate da notizie, non AIS"
+            )
+    civili = [n for n in navi if not _nave_militare(n)]
+    if civili:
+        from collections import Counter
+        fuori["navi_civili_escluse"] = {
+            "quante": len(civili),
+            "per_tipo": dict(Counter(str(n.get("type") or "?") for n in civili).most_common(6)),
+        }
+
+    usati = [nome for nome, elementi in (("tracked_flights", tracciati),
+                                         ("military_flights", militari),
+                                         ("ships", navi)) if elementi]
+    vecchi = _dati_vecchi(usati)
+    if vecchi:
+        fuori["dati_non_aggiornati"] = vecchi
     return fuori
 
 
@@ -648,13 +902,19 @@ _PESO_GRAVITA = {"extreme": 5, "severe": 4, "high": 4, "moderate": 3,
                  "medium": 3, "minor": 2, "low": 2}
 
 
-def allerte(luogo: Optional[str] = None, raggio_km: float = 1000,
+def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
             quante: int = 15) -> Dict[str, Any]:
     """"Quali sono gli allarmi più importanti adesso".
 
     Mette insieme le fonti che hanno una gravita' dichiarata dal server, e le
     ordina fra loro. Ogni voce dice da dove viene.
     """
+    if luogo and geo.e_mondo(luogo):
+        luogo = None
+    posto = _posto(luogo) if luogo else None
+    if luogo and posto is None:
+        return _luogo_non_trovato("allerte", luogo, anche_mondo=True)
+
     store = get_store()
     dati = store.carica_molti([
         "weather_alerts", "earthquakes", "internet_outages",
@@ -662,13 +922,12 @@ def allerte(luogo: Optional[str] = None, raggio_km: float = 1000,
         "gps_jamming", "ukraine_alerts", "crowdthreat",
     ])
     conteggi = store.riepilogo()
-    centro = geo.risolvi_posto(luogo) if luogo else None
+    centro = posto.coordinate if posto else None
+    raggio_km = _raggio(raggio_km, posto, 1000)
 
     fuori: Dict[str, Any] = {"tipo": "allerte", "ora_utc": _ora().isoformat(timespec="seconds")}
-    if luogo and centro is None:
-        fuori["luogo_non_riconosciuto"] = luogo
-    if centro:
-        fuori["centro"] = {"nome": luogo, "lat": centro[0], "lng": centro[1], "raggio_km": raggio_km}
+    if posto:
+        fuori["centro"] = _voce_centro(luogo, posto, raggio_km)
 
     voci: List[Dict[str, Any]] = []
 
@@ -789,26 +1048,26 @@ LAYER_ZONA = ["gdelt", "news", "military_flights", "tracked_flights", "earthquak
               "gps_jamming", "ukraine_alerts", "crowdthreat"]
 
 
-def zona(luogo: str, raggio_km: float = 200, per_layer: int = 5) -> Dict[str, Any]:
+def zona(luogo: str, raggio_km: Optional[float] = None, per_layer: int = 5) -> Dict[str, Any]:
     """"Cosa c'e' vicino a Odessa" — tutto quello che sta davvero li'.
 
     Non usa il loro `brief_area`: quello restituisce `nearby` (locale) mescolato
     a `context_layers` (i primi N **mondiali**, non filtrati). Chiedendo Kyiv i
     terremoti erano in Indonesia.
     """
-    centro = geo.risolvi_posto(luogo)
-    if centro is None:
-        return {"tipo": "zona", "errore": f"luogo non riconosciuto: {luogo}",
-                "suggerimento": "prova un nome piu' comune, o passa 'lat,lng'"}
+    posto = _posto(luogo)
+    if posto is None:
+        return _luogo_non_trovato("zona", luogo)
 
     store = get_store()
     dati = store.carica_molti(LAYER_ZONA)
-    lat, lng = centro
+    lat, lng = posto.coordinate
+    raggio_km = _raggio(raggio_km, posto, 200)
 
     fuori: Dict[str, Any] = {
         "tipo": "zona",
         "ora_utc": _ora().isoformat(timespec="seconds"),
-        "centro": {"nome": luogo, "lat": lat, "lng": lng, "raggio_km": raggio_km},
+        "centro": _voce_centro(luogo, posto, raggio_km),
         "vicino": {},
     }
     vuoti: List[str] = []
@@ -832,5 +1091,8 @@ def zona(luogo: str, raggio_km: float = 200, per_layer: int = 5) -> Dict[str, An
         fuori["vicino"][layer] = {"quanti": len(dentro), "primi": ridotti}
     if vuoti:
         fuori["layer_vuoti"] = vuoti
+    vecchi = _dati_vecchi(fuori["vicino"])
+    if vecchi:
+        fuori["dati_non_aggiornati"] = vecchi
     fuori["nota"] = "distanze ricalcolate qui, non fornite da ShadowBroker"
     return fuori

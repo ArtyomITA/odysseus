@@ -16,7 +16,8 @@ Misure che giustificano ogni scelta qui dentro:
 
 Quattro strumenti restituiscono **briefing gia' ordinati**: il modello non
 sceglie cosa e' importante, lo riceve. Gli altri sei servono per approfondire
-(`osint_dettaglio`, `osint_testo`), cercare (`osint_cerca`, `osint_recon`) e
+(`osint_dettaglio`, `osint_notizie` con url o id: il vecchio `osint_testo` e'
+fuso li' dal 20 ago), cercare (`osint_cerca`, `osint_recon`) e
 agire sulla mappa (`osint_mappa`).
 """
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -63,6 +65,18 @@ def _numero(v: Any, predefinito: float, minimo: float, massimo: float) -> float:
     return max(minimo, min(massimo, n))
 
 
+def _raggio_chiesto(v: Any, minimo: float, massimo: float) -> Optional[float]:
+    """Il raggio passato dal modello, o None: senza, il briefing usa quello
+    dell'area (i mari hanno il loro) e poi il suo predefinito."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    return max(minimo, min(massimo, n))
+
+
 def _consegna(dati: Any) -> Dict[str, Any]:
     """Serializza e applica il tetto, dichiarando il taglio se avviene."""
     testo = json.dumps(dati, ensure_ascii=False, indent=1, default=str)
@@ -87,6 +101,26 @@ _AIUTO_EVIDENZIA = (
     "names are not map ids. To draw a chart, do not call a tool: answer with a "
     "```chart fenced block."
 )
+
+
+def _sembra_identificativo(testo: str) -> bool:
+    """`gdelt:3aadbe`, `ships:0f12ab`: un elemento gia' citato, non un nome."""
+    return re.fullmatch(r"[A-Za-z0-9_]+:\S+", testo) is not None
+
+
+def _aiuto_centra(bersaglio: str) -> str:
+    """Testo per il MODELLO (inglese) quando `centra` non trova il posto
+    nemmeno col geocoder: dice come uscirne invece di un errore secco."""
+    if not bersaglio:
+        return ("osint_mappa centra: pass lat and lng, a place name in luogo, "
+                "or an element id from an earlier result.")
+    # Niente coordinate d'esempio: un modello obbediente le copierebbe per
+    # qualunque posto.
+    return (
+        f"osint_mappa centra: place '{bersaglio[:80]}' not found, not even by the "
+        f"geocoder. Call osint_geocode with the English place name and pass its "
+        f"lat and lng, or pass lat and lng directly."
+    )
 
 
 def _errore_scrittura(etichetta: str, e: Exception) -> Dict[str, Any]:
@@ -178,7 +212,7 @@ class NotizieTool(_Base):
             soggetto=a.get("soggetto"),
             tema=a.get("tema"),
             giorni=_numero(a.get("giorni"), 2, 0.25, 30),
-            raggio_km=_numero(a.get("raggio_km"), 400, 10, 5000),
+            raggio_km=_raggio_chiesto(a.get("raggio_km"), 10, 5000),
             quante=int(_numero(a.get("quante"), 8, 3, 25)),
             con_testo=bool(a.get("leggi_testo", a.get("con_testo", True))),
         ))
@@ -211,7 +245,7 @@ class MilitareTool(_Base):
         from src.shadowbroker import briefing
         return _consegna(briefing.militare(
             luogo=a.get("luogo") or a.get("_testo"),
-            raggio_km=_numero(a.get("raggio_km"), 1000, 10, 10000),
+            raggio_km=_raggio_chiesto(a.get("raggio_km"), 10, 10000),
             quanti=int(_numero(a.get("quanti"), 15, 3, 40)),
         ))
 
@@ -221,7 +255,7 @@ class AllerteTool(_Base):
         from src.shadowbroker import briefing
         return _consegna(briefing.allerte(
             luogo=a.get("luogo") or a.get("_testo"),
-            raggio_km=_numero(a.get("raggio_km"), 1000, 10, 10000),
+            raggio_km=_raggio_chiesto(a.get("raggio_km"), 10, 10000),
             quante=int(_numero(a.get("quante"), 15, 3, 30)),
         ))
 
@@ -234,7 +268,7 @@ class ZonaTool(_Base):
             return _errore("osint_zona: serve un luogo (nome, oppure 'lat,lng')")
         return _consegna(briefing.zona(
             luogo=luogo,
-            raggio_km=_numero(a.get("raggio_km"), 200, 5, 3000),
+            raggio_km=_raggio_chiesto(a.get("raggio_km"), 5, 3000),
             per_layer=int(_numero(a.get("per_layer"), 5, 1, 15)),
         ))
 
@@ -428,16 +462,24 @@ class MappaTool(_Base):
 
         if azione in ("centra", "focus", "vola"):
             lat, lng = a.get("lat"), a.get("lng")
+            posto = None
             if lat is None or lng is None:
                 # Il modello puo' dare un nome, o l'identificativo di qualcosa
-                # che ha appena citato: entrambi si risolvono qui.
+                # che ha appena citato: entrambi si risolvono qui. Un nome che
+                # il dizionario non conosce passa dal geocoder di ShadowBroker
+                # (caso Mar Nero, 27 set: prima era un errore secco, e il
+                # modello non sapeva come uscirne).
                 bersaglio = a.get("luogo") or a.get("id") or a.get("_testo")
                 punto = None
-                if bersaglio:
-                    e = get_store().dettaglio(str(bersaglio).strip())
-                    punto = geo.coordinate_di(e) if e else geo.risolvi_posto(str(bersaglio))
+                testo = str(bersaglio).strip() if bersaglio else ""
+                if testo and _sembra_identificativo(testo):
+                    e = get_store().dettaglio(testo)
+                    punto = geo.coordinate_di(e) if e else None
+                if punto is None and testo:
+                    posto = geo.trova_posto(testo)
+                    punto = posto.coordinate if posto else None
                 if punto is None:
-                    return _errore("osint_mappa centra: servono lat/lng, un luogo noto, o un identificativo")
+                    return _errore(_aiuto_centra(testo))
                 lat, lng = punto
             try:
                 r = client.comando("map_focus", {
@@ -452,14 +494,22 @@ class MappaTool(_Base):
             # (reverse_geocoder, nessuna chiamata di rete in piu'): quel poco
             # che sa lo diciamo, e diciamo che oltre non c'e' altro.
             fuori = {"azione": "centra", "lat": lat, "lng": lng, "esito": r}
-            nome = geo.nome_del_posto(float(lat), float(lng))
-            if nome:
-                pezzi = [p.strip() for p in nome.split(",") if p.strip()]
-                if len(pezzi) >= 3:
-                    fuori["regione"], fuori["paese"] = pezzi[-2], pezzi[-1]
-                elif len(pezzi) == 2:
-                    fuori["paese"] = pezzi[-1]
-                fuori["luogo_verificato"] = nome
+            if posto is not None and posto.fonte == "geocoder" and posto.etichetta:
+                # Il nome trovato dal geocoder e' gia' verificato, e per un mare
+                # la citta' piu' vicina (geocodifica inversa) sarebbe fuorviante.
+                fuori["luogo_verificato"] = posto.etichetta
+            elif posto is not None and posto.raggio_km:
+                # Un mare o uno stretto del dizionario: stesso motivo.
+                fuori["luogo_verificato"] = geo.nome_leggibile(posto.nome)
+            else:
+                nome = geo.nome_del_posto(float(lat), float(lng))
+                if nome:
+                    pezzi = [p.strip() for p in nome.split(",") if p.strip()]
+                    if len(pezzi) >= 3:
+                        fuori["regione"], fuori["paese"] = pezzi[-2], pezzi[-1]
+                    elif len(pezzi) == 2:
+                        fuori["paese"] = pezzi[-1]
+                    fuori["luogo_verificato"] = nome
             fuori["leggi_cosi"] = (
                 "Only these facts are verified; do not add geography from memory. "
                 "Any clock or time zone inside `esito` belongs to the dashboard "
@@ -517,12 +567,15 @@ class MappaTool(_Base):
             # ragiona per posizione, quindi si traducono in punti.
             store = get_store()
             punti = []
+            non_risolti = []
             for i in ids:
                 e = store.dettaglio(str(i))
                 c = geo.coordinate_di(e) if e else None
                 if c:
                     punti.append({"id": str(i), "lat": c[0], "lng": c[1],
                                   "etichetta": geo.etichetta(e)})
+                else:
+                    non_risolti.append(str(i))
             if not punti:
                 # Difetti 24 e 31: il modello ci passava ticker di borsa
                 # (`AAPL`) per farsi disegnare un grafico. L'errore dice cosa
@@ -536,7 +589,16 @@ class MappaTool(_Base):
                 r = client.comando("highlight", {"punti": punti}, timeout=15)
             except Exception as e:
                 return _errore(f"osint_mappa evidenzia: {str(e)[:180]}")
-            return _consegna({"azione": "evidenzia", "quanti": len(punti), "esito": r})
+            # Le etichette erano gia' calcolate ma non tornavano indietro: il
+            # modello (caso Mar Nero) diceva "evidenziata la situazione sul
+            # Mar Nero" su un attentato in Pakistan. Ora vede cosa ha acceso.
+            fuori = {"azione": "evidenzia", "quanti": len(punti),
+                     "evidenziati": [{"id": p["id"], "etichetta": p["etichetta"]}
+                                     for p in punti]}
+            if non_risolti:
+                fuori["non_trovati"] = non_risolti
+            fuori["esito"] = r
+            return _consegna(fuori)
 
         if azione in ("ripristina", "reset"):
             try:
@@ -698,7 +760,7 @@ class WebTool(_Base):
         return _consegna({
             "risultati": voci[:quanti],
             "nota": "fonte: web aperto, non i feed della piattaforma. "
-                    "Per il testo intero di una pagina: `osint_testo` sull'url.",
+                    "Per il testo intero di una pagina: `osint_notizie` con l'url.",
         })
 
 
@@ -772,9 +834,13 @@ class SorveglianzaTool(_Base):
             bersaglio = a.get("bersaglio") or a.get("_testo")
             if luogo:
                 from src.shadowbroker import geo
-                punto = geo.risolvi_posto(str(luogo))
-                if not punto:
-                    return _errore(f"osint_sorveglianza: luogo '{luogo}' non risolto")
+                posto = geo.trova_posto(str(luogo))
+                if not posto:
+                    return _errore(
+                        f"osint_sorveglianza: place '{str(luogo)[:80]}' not found, not even "
+                        f"by the geocoder. Call osint_geocode with the English place name, "
+                        f"then pass luogo as 'lat,lng'.")
+                punto = posto.coordinate
                 r = c.comando("watch_area", {
                     "lat": punto[0], "lng": punto[1],
                     "radius_km": _numero(a.get("raggio_km"), 100, 5, 3000),
@@ -846,9 +912,10 @@ def _punto_da(a: Dict[str, Any]):
         except ValueError:
             pass
     if s:
-        p = geo.risolvi_posto(s)
+        # Stessa risoluzione di mappa e briefing: dizionario, poi geocoder.
+        p = geo.trova_posto(s)
         if p:
-            return p[0], p[1]
+            return p.lat, p.lng
     return None
 
 

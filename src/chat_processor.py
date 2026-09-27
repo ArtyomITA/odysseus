@@ -14,6 +14,22 @@ from src.prompt_security import UNTRUSTED_CONTEXT_POLICY, untrusted_context_mess
 logger = logging.getLogger(__name__)
 
 
+# Vergilius (A10 e decisione 3 del caso Mar Nero): prima riga dell'indice delle
+# skill. Il modello le aveva elencate fra i suoi strumenti ("The tools I have
+# are: search_chats, file-access-preflight, git-troubleshooter..."), leggendo
+# "aprirle con manage_skills" in un turno in cui manage_skills non c'era. Testo
+# in inglese (lo legge il modello), statico: sta nel prefisso in cache.
+INTESTAZIONE_INDICE_SKILL = (
+    "[Skill library: saved procedures, NOT tools. Never call a skill name as a "
+    "function. To read one, call manage_skills(action='view', name='...'), only "
+    "if manage_skills is among your tools. Internal reference: do not list these "
+    "skills to the user unless asked about them.]"
+)
+# Etichetta del messaggio che porta l'indice: agent_loop la cerca per non
+# aggiungere un secondo indice nello stesso prompt.
+ETICHETTA_INDICE_SKILL = "available skills index"
+
+
 def _clean_search_query(query: str, max_len: int = 200) -> str:
     """Strip fenced code blocks from a search query while preserving inline
     code text.
@@ -517,11 +533,17 @@ class ChatProcessor:
                         f"A linked page was not read: {status}.",
                     ))
 
-        # Skills index — progressive disclosure. Only injected when the
-        # model has the `manage_skills` tool available (agent_mode), and
-        # never in incognito mode (the user has explicitly opted out of
-        # context retention this turn). In plain chat mode the model can't
-        # call the tool anyway, so the index would be noise.
+        # Indice delle skill (A10, caso Mar Nero). Entra in OGNI turno agente
+        # (agent_mode, non incognito, skill attive), anche quando `manage_skills`
+        # NON e' nel paniere: nei turni a basso segnale il loop non lo aggiunge
+        # (agent_loop, blocco "skill-aware tool include"). Il commento upstream
+        # diceva "solo con manage_skills disponibile" ed era falso.
+        # Resta costante per sessione di proposito: sta in testa, prima della
+        # storia, e toglierlo o rimetterlo turno per turno secondo il paniere
+        # romperebbe la cache di tutta la storia a ogni cambio. Per questo la
+        # prima riga dice al modello che sono procedure, non strumenti, e che
+        # manage_skills si usa solo se c'e'. Il loop non aggiunge un secondo
+        # indice quando trova questo (agent_loop._indice_skill_nel_contesto).
         if agent_mode and not incognito and use_skills and self.skills_manager:
             try:
                 idx = self.skills_manager.index_for(owner=owner)
@@ -556,18 +578,22 @@ class ChatProcessor:
                 by_cat: Dict[str, list] = {}
                 for s in _subset:
                     by_cat.setdefault(s.get("category") or "general", []).append(s)
-                # La riga finale dice che l'indice e' un riferimento INTERNO:
+                # La coda della riga dice che l'indice e' un riferimento INTERNO:
                 # finiva elencato nella risposta a "chi sei" (difetto 27).
-                lines = ["[Available skills — call manage_skills(action='view', name='...') to load one when relevant. "
-                         "Internal reference: do not list these skills to the user unless asked about them.]"]
+                # "(procedure)" accanto a ogni nome: un nome in kebab-case in un
+                # elenco puntato sembrava il nome di uno strumento.
+                lines = [INTESTAZIONE_INDICE_SKILL]
                 for cat in sorted(by_cat):
                     lines.append(f"  {cat}:")
                     for s in sorted(by_cat[cat], key=lambda x: x["name"]):
                         desc = s.get("description") or ""
-                        lines.append(f"    - {s['name']}: {desc}" if desc else f"    - {s['name']}")
+                        lines.append(
+                            f"    - {s['name']} (procedure): {desc}" if desc
+                            else f"    - {s['name']} (procedure)"
+                        )
                 preface.append(untrusted_context_message(
-                    "available skills index (local)" if _trusted_half
-                    else "available skills index",
+                    f"{ETICHETTA_INDICE_SKILL} (local)" if _trusted_half
+                    else ETICHETTA_INDICE_SKILL,
                     "\n".join(lines),
                     arm_tool_gate=not _trusted_half,
                 ))
