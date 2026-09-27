@@ -564,6 +564,19 @@ class McpManager:
         # fallback for older SDK objects. Treating an MCP error as success can
         # mask a failed browser action behind the following snapshot.
         is_error = bool(getattr(result, 'is_error', getattr(result, 'isError', False)))
+        # Vergilius (27 set 2026, fuori scope stanza 2): `WaitFor` di
+        # Windows-MCP solleva TimeoutError quando la condizione non arriva.
+        # Non e' un guasto dello strumento ma una risposta ("non e' comparso
+        # entro N s"): si restituisce come esito normale, con la stessa
+        # etichetta di contenuto non fidato (il dettaglio riporta titoli di
+        # finestre del desktop).
+        if is_error and tool_name == "WaitFor" and "Timed out after" in output:
+            return {
+                "stdout": "WaitFor: condition NOT met before the timeout. " + output,
+                "stderr": "",
+                "exit_code": 0,
+                "untrusted_content": True,
+            }
 
         result_dict = {
             "stdout": output if not is_error else "",

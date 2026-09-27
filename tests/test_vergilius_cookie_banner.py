@@ -6,7 +6,7 @@ Due gruppi di prove:
   composizione dell'init script (autoconsent MPL-2.0 + shim nostro), file del
   consenso (SOCS di rifiuto al posto di "accept all"), adattatori con un
   Playwright finto (una sola chiamata browser_evaluate per pagina);
-- con il browser vero: Playwright MCP 0.0.79 dalla cache di npx + Chrome/Edge
+- con il browser vero: Playwright MCP (versione fissata in builtin_mcp) dalla cache di npx + Chrome/Edge
   gia' presenti, headless, UN solo browser per tutto il modulo e chiuso alla
   fine. Pagine HTML fittizie servite in locale: OneTrust, Didomi, Cookiebot,
   iubenda, banner sconosciuto, "solo accetta" (con e senza X), iframe di altra
