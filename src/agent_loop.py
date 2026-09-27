@@ -3113,11 +3113,23 @@ def _build_system_prompt(
     active_email: Optional[Dict[str, str]] = None,
     workspace: Optional[str] = None,
     include_mcp_descriptions: bool = True,
+    selected_skills: Optional[List[Dict]] = None,
+    skills_selector_mode: bool = False,
 ) -> List[Dict]:
-    """Build agent system prompt, inject MCP/document context, merge consecutive system msgs."""
+    """Build agent system prompt, inject MCP/document context, merge consecutive system msgs.
+
+    Stanza 3: con `skills_selector_mode` (leva ODYSSEUS_SKILL_SELETTORE o modo
+    banco) niente indice delle skill e niente Jaccard; le `selected_skills`
+    (scelte dal selettore o nominate dal banco) entrano nello stesso punto del
+    Jaccard con la resa senza nomi `_render_selected_skills_lines`, anche nei
+    turni a basso segnale. Default = comportamento di prima, byte per byte.
+    """
     global _cached_base_prompt, _cached_base_prompt_key
     if suppress_local_context:
         active_document = None
+    # Nel modo selettore l'indice non si costruisce: stesso effetto di
+    # suppress_skills sul prompt di base (che l'indice lo restituisce a parte).
+    _suppress_skill_index = bool(suppress_skills or skills_selector_mode)
 
     # With RAG tools, cache key includes the selected tools
     _rt_key = frozenset(relevant_tools) if relevant_tools else None
@@ -3129,7 +3141,7 @@ def _build_system_prompt(
         _ov_sig = _hl.sha256(_json.dumps(get_builtin_overrides() or {}, sort_keys=True).encode()).hexdigest()
     except Exception:
         _ov_sig = ""
-    cache_key = (frozenset(disabled_tools or []), bool(mcp_mgr), needs_admin, _rt_key, compact, _ov_sig, owner, suppress_local_context, suppress_skills)
+    cache_key = (frozenset(disabled_tools or []), bool(mcp_mgr), needs_admin, _rt_key, compact, _ov_sig, owner, suppress_local_context, _suppress_skill_index)
     if _cached_base_prompt and _cached_base_prompt_key == cache_key and not active_document:
         agent_prompt = _cached_base_prompt
         # Skill index is user-editable (name + description), so it must never
@@ -3142,7 +3154,7 @@ def _build_system_prompt(
             disabled_tools, mcp_mgr, needs_admin, relevant_tools,
             mcp_disabled_map=mcp_disabled_map, compact=compact, owner=owner,
             suppress_local_context=suppress_local_context,
-            suppress_skills=suppress_skills,
+            suppress_skills=_suppress_skill_index,
         )
         _skill_index_block = _base[1]
         _skill_index_trusted_block = _base[2] if len(_base) > 2 else ""
@@ -3156,7 +3168,7 @@ def _build_system_prompt(
             compact=compact,
             owner=owner,
             suppress_local_context=suppress_local_context,
-            suppress_skills=suppress_skills,
+            suppress_skills=_suppress_skill_index,
         )
         agent_prompt = _base[0]
         _skill_index_block = _base[1]
@@ -3515,7 +3527,9 @@ def _build_system_prompt(
     # few. If the teacher wrote a procedure for "open my X chat" last
     # time the student failed, this is where the student finds it
     # before deciding which tool to call.
-    if not suppress_local_context and not suppress_skills:
+    # Stanza 3: nel modo selettore il Jaccard non gira (le skill arrivano gia'
+    # scelte, sotto).
+    if not suppress_local_context and not suppress_skills and not skills_selector_mode:
         try:
             last_user = _extract_last_user_message(messages)
             # Respect the user's skills-enabled toggle (mirrors memory_enabled).
@@ -3623,6 +3637,23 @@ def _build_system_prompt(
                     )
         except Exception as _sk_err:
             logger.debug(f"skill injection failed (non-fatal): {_sk_err}")
+
+    # Stanza 3: le skill scelte dal selettore (o nominate dal banco). Solo
+    # skill scritte in casa (candidati del selettore, controllo del banco),
+    # quindi il blocco non arma il varco; resta role=user, trusted=False.
+    # Stesso posto del Jaccard: davanti all'ultimo messaggio utente, _pre.
+    if skills_selector_mode and not suppress_local_context and selected_skills:
+        try:
+            _sel_lines = _render_selected_skills_lines(selected_skills)
+            if _sel_lines:
+                _skills_message = None
+                _skills_trusted_message = untrusted_context_message(
+                    "skills (local)",
+                    "\n".join(_sel_lines),
+                    arm_tool_gate=False,
+                )
+        except Exception as _sel_err:
+            logger.info("[skill-selettore] resa non riuscita: %s", _sel_err)
 
     # Integration descriptions — user-editable fields, must not be in system role.
     if not suppress_local_context:
@@ -3838,6 +3869,32 @@ def _render_matched_skills_lines(skills) -> list:
             for i, step in enumerate(proc, 1):
                 lines.append(f"  {i}. {step}")
         pitfalls = sk.get("pitfalls") or []
+        if pitfalls:
+            lines.append("Pitfalls: " + "; ".join(pitfalls))
+    return lines
+
+
+def _render_selected_skills_lines(skills) -> list:
+    """Stanza 3: resa delle skill scelte dal selettore (o dal banco).
+
+    Cura del caso Mar Nero: il nome della skill non compare mai (il titolo e'
+    la description), niente backtick aggiunti, niente "call manage_skills
+    view". L'intestazione dice UNA volta che sono indicazioni e non strumenti.
+    Poi When to Use, la procedura numerata e i Pitfalls su una riga, come la
+    resa di oggi. Verification e body_extra non arrivano (come oggi)."""
+    from src.skill_selettore import INTESTAZIONE_RESA, titolo
+    if not skills:
+        return []
+    lines = [INTESTAZIONE_RESA]
+    for sk in skills:
+        lines.append("")
+        lines.append(titolo(sk))
+        when = re.sub(r"\s+", " ", str(sk.get("when_to_use") or "")).strip()
+        if when:
+            lines.append(f"When to use: {when}")
+        for i, step in enumerate(sk.get("procedure") or [], 1):
+            lines.append(f"{i}. {step}")
+        pitfalls = [str(p).strip() for p in (sk.get("pitfalls") or []) if str(p).strip()]
         if pitfalls:
             lines.append("Pitfalls: " + "; ".join(pitfalls))
     return lines
@@ -4715,8 +4772,12 @@ async def stream_agent_loop(
     history_session=None,
     defer_context_shaping: bool = False,
     prefetch: Any = None,
+    skill_scelte: Any = None,
 ) -> AsyncGenerator[str, None]:
     """Streaming agent loop generator.
+
+    `skill_scelte` (stanza 3): il selettore delle skill partito nella rotta
+    (src/skill_selettore.Selettore) o il modo banco (Banco); None = oggi.
 
     Yields SSE events:
       - data: {"delta": "text"}                             (text chunks)
@@ -4741,6 +4802,15 @@ async def stream_agent_loop(
     )
     mcp_mgr = get_mcp_manager()
     prep_timings: Dict[str, float] = {}
+    # Stanza 3: modo selettore = leva ODYSSEUS_SKILL_SELETTORE accesa o modo
+    # banco (campo bench_skills). Niente indice, niente Jaccard, niente
+    # manage_skills automatico ne' requires_toolsets uniti al paniere.
+    from src import skill_selettore as _skill_sel
+    _modo_skill_nuovo = bool(
+        _skill_sel.leva_attiva()
+        or getattr(skill_scelte, "origine", None) == "banco"
+    )
+    _skill_selezionate: List[Dict] = []
     disabled_tools = set(disabled_tools or [])
     if "builtin_browser" in disabled_tools:
         disabled_tools.update(BROWSER_CORE_TOOL_NAMES)
@@ -4872,6 +4942,15 @@ async def stream_agent_loop(
     _mcp_disabled_map = _load_mcp_disabled_map() if mcp_mgr else {}
     if _direct_low_signal:
         logger.info("[agent] direct low-signal reply path for latest=%r", _last_user[:80])
+        if skill_scelte is not None:
+            # Stanza 3: percorso diretto senza strumenti ne' prompt agente:
+            # nessuna skill, ma l'evento del turno parte comunque.
+            _sc_diretto = _skill_sel.Scelta(
+                origine=getattr(skill_scelte, "origine", "selettore"),
+                motivo="percorso diretto",
+            )
+            logger.info(_skill_sel.riga_log(_sc_diretto))
+            yield f"data: {json.dumps(_skill_sel.evento(_sc_diretto))}\n\n"
         direct_messages = (
             _minimal_odysseus_general_messages(
                 messages,
@@ -5334,7 +5413,10 @@ async def stream_agent_loop(
     # (grep, read_file, ...) that aren't in its schema list. Keep the schemas
     # in lockstep: manage_skills is callable whenever any skill is indexed,
     # and a matched skill's declared requires_toolsets ride along with it.
-    if not guide_only and _relevant_tools is not None and not _low_signal_turn:
+    # Stanza 3: nel modo selettore niente di tutto questo (nessun indice che
+    # rimandi a manage_skills, nessuno strumento aggiunto per una skill);
+    # manage_skills resta raggiungibile dal RAG degli strumenti.
+    if not guide_only and _relevant_tools is not None and not _low_signal_turn and not _modo_skill_nuovo:
         try:
             from services.memory.skills import SkillsManager
             from src.constants import DATA_DIR
@@ -5659,6 +5741,8 @@ async def stream_agent_loop(
             active_email=active_email,
             workspace=workspace,
             include_mcp_descriptions=not is_api,
+            **({"selected_skills": _skill_selezionate, "skills_selector_mode": True}
+               if _modo_skill_nuovo else {}),
         )
         if doc_mode and not plan_mode and not approved_plan and not guide_only:
             route_messages = _minimal_odysseus_doc_messages(
@@ -5700,6 +5784,54 @@ async def stream_agent_loop(
             "was_compacted": was_compacted,
         }
 
+    # Stanza 3: esito del selettore (o del banco), atteso col residuo del tetto
+    # partito nella rotta. Poi i controlli a paniere noto: strumenti della
+    # skill tutti nel paniere (mai aggiunti), dedup sulla storia rigiocata.
+    _skill_scelta = None
+    if skill_scelte is not None:
+        _t_sel = time.time()
+        try:
+            _skill_scelta = await skill_scelte.scelte()
+        except Exception as _sel_err:  # noqa: BLE001
+            _skill_scelta = _skill_sel.Scelta(
+                origine=getattr(skill_scelte, "origine", "selettore"),
+                motivo=f"errore {type(_sel_err).__name__}",
+            )
+        if guide_only and _skill_scelta.skills:
+            _skill_scelta = _skill_sel.Scelta(
+                origine=_skill_scelta.origine, candidati=_skill_scelta.candidati,
+                ms=_skill_scelta.ms, motivo="modo guida",
+                distribuzione=_skill_scelta.distribuzione,
+            )
+        # Dedup sui messaggi che il modello vedra' davvero: i blocchi `_pre`
+        # rigiocati dalla storia portano ancora `_agent_injected` e
+        # _strip_agent_injected_messages li toglie prima del prompt; una skill
+        # "gia' vista" solo li' sparirebbe del tutto.
+        _skill_scelta = _skill_sel.rifinisci(
+            _skill_scelta,
+            paniere=(set(_relevant_tools) if _relevant_tools is not None else None),
+            disattivati=disabled_tools,
+            messaggi=_strip_agent_injected_messages(messages),
+        )
+        _skill_selezionate = list(_skill_scelta.skills) if _modo_skill_nuovo else []
+        if _skill_scelta.origine == "selettore" and _skill_selezionate:
+            # Frequenza d'iniezione in produzione (obiettivo 5); il banco no.
+            try:
+                from services.memory.skills import SkillsManager as _SkMSel
+                from src.constants import DATA_DIR as _DDSel
+                _sm_sel = _SkMSel(_DDSel)
+                for _sk_sel in _skill_selezionate:
+                    # Stessa chiave di load_all: il proprietario della skill.
+                    _sm_sel.record_use(
+                        _sk_sel.get("name", ""),
+                        owner=_sk_sel.get("owner") if _sk_sel.get("owner") else owner,
+                    )
+            except Exception:
+                pass
+        prep_timings["skill_selettore"] = time.time() - _t_sel
+        _t2 += prep_timings["skill_selettore"]  # prompt_build resta il solo prompt
+        logger.info(_skill_sel.riga_log(_skill_scelta))
+
     _initial_route_source_messages = messages
     _route_state = await _build_route_request_state(
         endpoint_url,
@@ -5707,6 +5839,9 @@ async def stream_agent_loop(
         headers,
         _initial_route_source_messages,
     )
+    if _skill_scelta is not None:
+        # Una volta per turno, subito dopo il prompt, anche con zero skill.
+        yield f"data: {json.dumps(_skill_sel.evento(_skill_scelta))}\n\n"
     messages = _route_state["messages"]
     mcp_schemas = _route_state["mcp_schemas"]
     _relevant_tools = _route_state["relevant_tools"]
@@ -7594,10 +7729,13 @@ async def stream_agent_loop(
             # frontmatter). Union them into the selection so the NEXT round's
             # schema list includes them — otherwise the model reads "use
             # grep" from the skill it fetched but has no grep schema to call.
+            # Stanza 3: nel modo selettore niente unione (schemi diversi al
+            # giro dopo = cache rotta; mai strumenti aggiunti per una skill).
             if (
                 block.tool_type == "manage_skills"
                 and _relevant_tools is not None
                 and not result.get("error")
+                and not _modo_skill_nuovo
             ):
                 _ms_args = {}
                 _ms_raw = (block.content or "").strip()

@@ -1,0 +1,48 @@
+{
+  "_nota": "Cinque conversazioni registrate per il confronto a leva spenta (stanza 3, obiettivo 2). Storia nella forma di get_llm_messages: coppie tool_call + tool comprese. Il golden in leva_spenta.json e' stato preso col codice di prima delle leve nuove.",
+  "conversazioni": [
+    {
+      "id": "browser-tabella-primo-turno",
+      "messaggio": "apri la pagina di wikipedia su San Marino e trovami il numero di abitanti nella tabella",
+      "storia": [],
+      "relevant_tools": ["browser_open", "browser_read", "browser_find", "browser_click", "browser_type", "browser_back", "browser_more"],
+      "forced_tools": ["browser_open", "browser_read", "browser_find", "browser_click", "browser_type", "browser_back", "browser_more", "calcola", "manage_memory", "ask_user", "update_plan"]
+    },
+    {
+      "id": "domanda-italiana-basso-segnale",
+      "messaggio": "che ore sono adesso a Tokyo?",
+      "storia": [],
+      "relevant_tools": ["calcola"],
+      "forced_tools": null
+    },
+    {
+      "id": "browser-secondo-turno-con-storia",
+      "messaggio": "adesso cerca nel sito la voce Monte Bianco e dimmi quanto e' alto",
+      "storia": [
+        {"role": "user", "content": "apri it.wikipedia.org"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "browser_open", "arguments": "{\"url\":\"https://it.wikipedia.org\"}"}}]},
+        {"role": "tool", "tool_call_id": "c1", "content": "cookie_banner: none\n--- page text ---\nWikipedia, l'enciclopedia libera."},
+        {"role": "assistant", "content": "Ho aperto la pagina principale di Wikipedia in italiano."}
+      ],
+      "relevant_tools": ["browser_open", "browser_read", "browser_find", "browser_click", "browser_type", "browser_back", "browser_more"],
+      "forced_tools": ["browser_open", "browser_read", "browser_find", "browser_click", "browser_type", "browser_back", "browser_more", "calcola", "manage_memory", "ask_user", "update_plan"]
+    },
+    {
+      "id": "finanza-quotazione",
+      "messaggio": "quanto sta Apple oggi in borsa?",
+      "storia": [],
+      "relevant_tools": ["fin_mercati", "calcola"],
+      "forced_tools": null
+    },
+    {
+      "id": "procedura-salvata-esplicita",
+      "messaggio": "usa la procedura per trovare un dato in un articolo lungo o in una tabella della pagina",
+      "storia": [
+        {"role": "user", "content": "ciao"},
+        {"role": "assistant", "content": "Ciao! Come posso aiutarti?"}
+      ],
+      "relevant_tools": ["browser_open", "browser_read", "browser_find"],
+      "forced_tools": null
+    }
+  ]
+}

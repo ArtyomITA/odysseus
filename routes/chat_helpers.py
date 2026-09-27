@@ -616,6 +616,7 @@ async def build_chat_context(
     defer_context_shaping: bool = False,
     continuation_context_message: str | None = None,
     persist_user_message: bool = True,
+    indice_skill: bool = True,
 ) -> ChatContext:
     """Build the full context (preface + messages) for an LLM call.
 
@@ -724,6 +725,10 @@ async def build_chat_context(
     )
     if use_rag is not None or is_research_spinoff or casual_low_signal:
         _preface_kwargs["use_rag"] = use_rag_val
+    # Stanza 3, modo banco (campo bench_skills): l'indice delle skill non entra
+    # in testa. Solo quando serve, cosi' la chiamata di oggi resta identica.
+    if not indice_skill:
+        _preface_kwargs["indice_skill"] = False
     preface, rag_sources, web_sources = chat_processor.build_context_preface(**_preface_kwargs)
 
     # Capture used memories immediately

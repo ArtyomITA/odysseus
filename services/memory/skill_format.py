@@ -365,6 +365,10 @@ class Skill:
     platforms: List[str] = field(default_factory=list)
     requires_toolsets: List[str] = field(default_factory=list)
     fallback_for_toolsets: List[str] = field(default_factory=list)
+    # Vergilius, stanza 3 (obiettivo 1): i nomi esatti degli strumenti che la
+    # procedura cita. Lo legge solo il selettore delle skill (src/skill_selettore.py);
+    # vuoto = nessuna riga `tools:` nel file, come prima.
+    tools: List[str] = field(default_factory=list)
     status: str = "draft"                              # draft | published
     confidence: float = 0.8
     source: str = "learned"
@@ -397,6 +401,7 @@ class Skill:
         if self.platforms:             fm["platforms"] = list(self.platforms)
         if self.requires_toolsets:     fm["requires_toolsets"] = list(self.requires_toolsets)
         if self.fallback_for_toolsets: fm["fallback_for_toolsets"] = list(self.fallback_for_toolsets)
+        if self.tools:                 fm["tools"] = list(self.tools)
         fm["status"] = self.status
         fm["confidence"] = round(float(self.confidence), 3)
         fm["source"] = self.source
@@ -416,6 +421,7 @@ class Skill:
             "platforms": list(self.platforms),
             "requires_toolsets": list(self.requires_toolsets),
             "fallback_for_toolsets": list(self.fallback_for_toolsets),
+            "tools": list(self.tools),
             "status": self.status,
             "confidence": round(float(self.confidence), 3),
             "source": self.source,
@@ -453,6 +459,7 @@ class Skill:
             platforms=_as_list(fm.get("platforms")),
             requires_toolsets=_as_list(fm.get("requires_toolsets")),
             fallback_for_toolsets=_as_list(fm.get("fallback_for_toolsets")),
+            tools=_as_list(fm.get("tools")),
             status=str(fm.get("status", "draft") or "draft"),
             confidence=_as_float(fm.get("confidence", 0.8), 0.8),
             source=str(fm.get("source", "learned") or "learned"),

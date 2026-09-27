@@ -30,6 +30,15 @@ INTESTAZIONE_INDICE_SKILL = (
 ETICHETTA_INDICE_SKILL = "available skills index"
 
 
+def _selettore_skill_acceso() -> bool:
+    """Stanza 3: leva ODYSSEUS_SKILL_SELETTORE (vedi src/skill_selettore.py)."""
+    try:
+        from src.skill_selettore import leva_attiva
+    except Exception:  # pragma: no cover - import difensivo
+        return False
+    return leva_attiva()
+
+
 # Vergilius, stanza 1 punto 1a: la memoria smette di armare il varco solo se
 # nasce dal testo dell'utente. ODYSSEUS_MEMORY_GATE_TRUSTED_SOURCES = elenco di
 # source fidate separate da virgola (casefold); vuota = ogni blocco memoria arma
@@ -318,6 +327,7 @@ class ChatProcessor:
         agent_mode: bool = False,
         incognito: bool = False,
         use_skills: bool = True,
+        indice_skill: bool = True,
     ) -> Tuple[List[Dict[str, str]], List[Dict[str, Any]], List[Dict[str, str]]]:
         """Build the context preface for LLM calls.
 
@@ -573,7 +583,12 @@ class ChatProcessor:
         # prima riga dice al modello che sono procedure, non strumenti, e che
         # manage_skills si usa solo se c'e'. Il loop non aggiunge un secondo
         # indice quando trova questo (agent_loop._indice_skill_nel_contesto).
-        if agent_mode and not incognito and use_skills and self.skills_manager:
+        # Stanza 3: con il selettore acceso (ODYSSEUS_SKILL_SELETTORE=1) o nel
+        # modo banco (`indice_skill=False`, campo bench_skills) l'indice NON
+        # entra: il modello non vede mai i nomi delle skill. Cache persa una
+        # volta al cambio della leva, poi costante.
+        if (agent_mode and not incognito and use_skills and self.skills_manager
+                and indice_skill and not _selettore_skill_acceso()):
             try:
                 idx = self.skills_manager.index_for(owner=owner)
             except Exception as e:

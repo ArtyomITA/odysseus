@@ -143,6 +143,25 @@ conta è quello della tabella qui sotto.
 |---|---|
 | `ODYSSEUS_FRESH_REQUIRED` | 1 (da `vergilius.env`). Obbliga una chiamata al primo giro quando la domanda chiede un dato di attualità. Con LFM le domande con entità o di attualità hanno sempre chiamato uno strumento anche senza, ma in un turno della suite lunga il modello ha promesso la chiamata senza farla, e questa leva lo avrebbe coperto. Decisione aperta |
 
+### Nuove, spente in attesa di misura (stanza 3, biblioteca di skill, 27 settembre)
+
+Piano: `D:\vergilius-lab\chatroom\stanza3-biblioteca-skill\materiale\SELETTORE\PLAN.md`. Tutte nascono a 0: con le
+leve spente prompt, schemi e comportamento sono quelli di prima byte per byte (`tests/test_skill_selettore.py`,
+golden su 5 conversazioni registrate).
+
+| leva | valore | cosa fa quando si accende |
+|---|---|---|
+| `ODYSSEUS_SKILL_SELETTORE` | 0 | selettore delle skill a inizio turno (`src/skill_selettore.py`). Candidati solo skill scritte in casa (`source: user`, campo `tools:` non vuoto, pubblicate, del dominio dei modi accesi, strumenti tutti nel paniere; oltre 8 un prefiltro lessicale); una sola domanda a opzioni a System One (le `description`, più «nessuna»); la skill scelta entra davanti all'ultimo messaggio utente con una resa senza nome («### Procedure: <description>»). Accesa toglie l'indice delle skill dalla testa, spegne il Jaccard, non mette più `manage_skills` nel paniere da solo e non unisce i `requires_toolsets`. Ogni turno agente manda l'evento SSE `skills_injected` (anche vuoto) e scrive una riga `[skill-selettore]` nel log. Si accende solo dopo il banco del selettore e la scoperta S1 contro S0 |
+| `ODYSSEUS_SKILL_SELETTORE_SOGLIA` / `_MAX` | 0.8 / 2 | regola sulla distribuzione: prefisso minimo con massa almeno 0,8, iniettato solo se ha 1 o 2 skill e non contiene «nessuna» |
+| `ODYSSEUS_SKILL_SELETTORE_SLOT` | 2 | slot di llama-server della domanda, svuotato dopo l'uso; mai 0 (chat), 3 (servizi) o lo slot del decisore del prefetch |
+| `ODYSSEUS_SKILL_SELETTORE_TETTO` | 0.8 | secondi dall'avvio nella rotta; oltre, zero skill e il turno va |
+| `ODYSSEUS_SKILL_SELETTORE_NESSUNA_PRIMA` | 0 | 1 = «nessuna» come opzione A invece che ultima (braccio S' del banco) |
+| `ODYSSEUS_BENCH_SKILL_FIELD` | 0 | solo per il banco A/B: con 1 la presenza del campo `bench_skills` nella richiesta accende il modo banco (skill nominate per nome o `categoria/nome`, stessa resa e stesso punto del selettore, indice, Jaccard e selettore spenti; `bench_skills=nessuna` = zero skill con lo stesso prompt). A leva spenta il campo è ignorato |
+| `ODYSSEUS_BROWSER_TESTO_MAX` | vuota = 9000 | caratteri di pagina mostrati da `browser_read`. Con 9000 il taglio del turno a 8000 (`ODYSSEUS_TOOL_OUTPUT_CHARS`) si mangiava la riga «Use browser_find ...»; da misurare 7400 prima di cambiarla |
+
+Il formato delle skill ha il campo nuovo `tools:` (nomi esatti degli strumenti citati): una skill senza il campo
+si salva identica a prima.
+
 ---
 
 ## 5. Cosa hanno mostrato le prove (19 settembre 2026)
