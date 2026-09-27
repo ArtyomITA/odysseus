@@ -8,9 +8,21 @@ we ask the LLM to distill the approach into a reusable skill.
 
 import json
 import logging
+import os
 from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+# Stanza 4, A2 (ii), decisione del proprietario: il modello piccolo non si
+# costruisce skill da solo. ODYSSEUS_SKILL_ESTRAZIONE_AUTO vuota o 1 = come oggi
+# (decidono le preferenze dell'utente). 0 (o false/no/off) = l'estrattore
+# automatico di skill in background non gira MAI, qualunque sia la preferenza.
+SKILL_ESTRAZIONE_AUTO_ENV = "ODYSSEUS_SKILL_ESTRAZIONE_AUTO"
+
+
+def estrazione_auto_attiva() -> bool:
+    valore = str(os.getenv(SKILL_ESTRAZIONE_AUTO_ENV, "") or "").strip().casefold()
+    return valore not in {"0", "false", "no", "off"}
 
 SKILL_EXTRACT_PROMPT = (
     "You are analyzing an AI agent's work session. The agent took {rounds} rounds "
@@ -130,6 +142,9 @@ async def maybe_extract_skill(
     owner: Optional[str] = None,
 ):
     """Extract a skill if the agent run was complex enough."""
+    if not estrazione_auto_attiva():
+        logger.debug("[skill-extract] off (ODYSSEUS_SKILL_ESTRAZIONE_AUTO=0)")
+        return None
     if not model:
         logger.debug("[skill-extract] No model provided, skipping")
         return None

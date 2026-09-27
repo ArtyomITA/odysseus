@@ -35,8 +35,16 @@ SESSIONE = "chat-r0"
 
 @pytest.fixture(autouse=True)
 def _pulito(monkeypatch):
-    for nome in (PC_IRREVERSIBILI_ENV, "ODYSSEUS_CHAT_GRANT_SCOPE", "ODYSSEUS_GATE_REPLAY_TAINT"):
+    for nome in (PC_IRREVERSIBILI_ENV, "ODYSSEUS_CHAT_GRANT_SCOPE", "ODYSSEUS_GATE_REPLAY_TAINT",
+                 "ODYSSEUS_PC_MAPPA_ETA_MAX_S"):
         monkeypatch.delenv(nome, raising=False)
+    # Stanza 4, A3: le etichette contano solo dentro un'app nativa fidata. Qui
+    # il bersaglio e' sempre in un'app in lista, cosi' questi test fissano che
+    # con il processo fidato il classificatore resta quello di prima (i casi
+    # fuori lista sono in tests/test_stanza4_r0_desktop.py). Mai il desktop vero.
+    monkeypatch.setenv("ODYSSEUS_PC_APP_FIDATE", "calculatorapp")
+    monkeypatch.setattr(te, "_finestra_in_primo_piano", lambda: ("calculatorapp", "Calcolatrice"))
+    monkeypatch.setattr(te, "_processo_al_punto", lambda x, y: "calculatorapp")
     te._MAPPA_PC.clear()
     te._BERSAGLIO_PC.clear()
     yield
@@ -107,7 +115,8 @@ def test_tasto_destro_e_passaggio_non_contano_doppio_clic_su_eseguibile_si():
     assert classifica("Click", {"loc": [5, 5], "clicks": 0}, None) is None
     assert classifica("Click", {"loc": [5, 5], "clicks": 2}, "setup.exe", "Download", in_dialogo=False)
     assert classifica("Click", {"loc": [5, 5], "clicks": 1}, "setup.exe", "Download", in_dialogo=False) is None
-    assert classifica("Click", {"loc": [5, 5], "clicks": 2}, "note.txt", "Download", in_dialogo=False) is None
+    # Stanza 4, R4: ogni doppio clic chiede (l'estensione vera puo' essere nascosta).
+    assert classifica("Click", {"loc": [5, 5], "clicks": 2}, "note.txt", "Download", in_dialogo=False)
 
 
 # ── A2: Type con Invio o con a capo ─────────────────────────────────────

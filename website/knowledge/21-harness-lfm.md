@@ -173,6 +173,50 @@ elemento, o una mappa scaduta (dopo ogni azione sul desktop o dopo 120 s), conta
 sicurezza, non un vincolo sulla risposta (sezione 1): la stanza 2 raccomanda di accenderlo. Accesa sempre, anche a leva
 spenta: la guardia della finestra in primo piano vale ora anche per MultiSelect e MultiEdit.
 
+### Correzioni di sicurezza della stanza 4 (revisione della notte, 27 settembre)
+
+Piano: `D:\vergilius-lab\chatroom\stanza4-revisione-sicurezza\materiale\revisore\PLAN-v2.md`, avanzamento in
+`AVANZAMENTO-correzioni.md` nella stessa cartella. A leve spente nessun byte del prompt e nessuna decisione del varco
+cambia: lo fissano `tests/test_stanza4_non_regressione.py` (payload completo del giro 1 su 5 conversazioni e storia
+rigiocata con 6 decisioni del varco) contro un golden identico all'albero e94ead37, prima della notte.
+
+Sempre accese (neutre a leve spente):
+- la coda e il preambolo rigiocati (`llm_tail`, `llm_pre`) tengono solo le chiavi di provenienza; il marcatore di
+  concessione non si legge mai da un messaggio rigiocato; le rotte che scrivono messaggi per conto del client tolgono
+  `llm_tail`, `llm_pre`, `llm_user_sent`, `datetime_ctx` (un messaggio iniettato via API torna prosa nel rigioco);
+- `manage_skills` decide la provenienza sul server: una skill scritta o modificata dal modello è `learned`, mai
+  `user`; una fonte non fidata (`imported`, `teacher-escalation`) non viene promossa da una modifica.
+
+Dietro leve che esistevano già:
+- `ODYSSEUS_PC_IRREVERSIBILI_SCHEDA=1`: lo Shortcut si legge come lo preme Windows-MCP (i modificatori valgono solo
+  per il tasto che segue: «enter+shift» è Invio); ogni doppio clic chiede (estensioni nascoste); un Type in un dialogo,
+  o dove non si sa, chiede salvo su un campo di testo (la mappa tiene il tipo di controllo dello Snapshot); Click,
+  Type e trascinamenti chiedono sempre fuori dalle app native fidate. Due leve nuove:
+  `ODYSSEUS_PC_APP_FIDATE` (nomi di processo separati da virgole, senza .exe; vuota = nessuna app fidata, quindi ogni
+  Click, Type e trascinamento chiede; conta sia il processo in primo piano sia quello sotto il punto) e
+  `ODYSSEUS_PC_MAPPA_ETA_MAX_S` (età massima della mappa etichetta-coordinate al momento dell'azione, vuota = 30 s,
+  mai oltre 120: il valore va misurato, un giro di LFM dura decine di secondi e un valore piccolo vuol dire sempre
+  scheda). Fuori dalle app fidate anche lo Shortcut tratta la finestra come un dialogo ignoto;
+- `ODYSSEUS_CHAT_GRANT_SCOPE=effetti`: un URL conta come «già visto» solo dopo una chiamata di uno strumento noto che
+  va in rete verso quell'URL, senza errore; la concessione di chat non copre mai le scritture di `manage_skills`,
+  `manage_tasks` e `manage_memory` (diventano istruzioni dei turni futuri) né `browser_type` (il dato esce col
+  modulo della pagina), e la loro scheda non offre «per tutta la chat»;
+- `ODYSSEUS_GATE_REPLAY_TAINT=1`: il riassunto della compattazione di una parte con contenuto esterno porta
+  `trusted: false` e `tool_gate_untrusted: true` (solo metadata);
+- `ODYSSEUS_BENCH_SKILL_FIELD=1`: il banco prende solo skill `source: user` pubblicate, come il selettore.
+
+Nuove, spente (decisione del proprietario: il modello piccolo non si costruisce skill da solo; fidate solo quelle
+messe da noi dopo `verifica-skill` e banco). Vuote o 1 = come oggi, 0 = accese:
+
+| leva | con 0 |
+|---|---|
+| `ODYSSEUS_SKILL_LEARNED_FIDATA` | una skill `learned` o in bozza non è locale: non entra nel blocco fidato e, se entra nel prompt, arma il varco |
+| `ODYSSEUS_SKILL_ESTRAZIONE_AUTO` | l'estrattore automatico di skill in background non gira mai, qualunque sia la preferenza dell'utente |
+| `ODYSSEUS_SKILL_MODELLO_SCRIVE` | `manage_skills` in sola lettura per il modello (list, view, search); add, edit, patch, delete e publish rifiutati con un messaggio breve in inglese, anche la skill del maestro |
+
+Prima di accendere `ODYSSEUS_GATE_REPLAY_TAINT` o `ODYSSEUS_CHAT_GRANT_SCOPE` servivano queste correzioni (la tabella
+dei rischi è nel piano); `ODYSSEUS_SKILLS_INDEX_TRUSTED` resta com'è.
+
 ---
 
 ## 5. Cosa hanno mostrato le prove (19 settembre 2026)

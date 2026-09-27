@@ -413,6 +413,12 @@ async def maybe_compact(
         "role": "system",
         "content": f"[Conversation summary — earlier messages were compacted]\n{summary}",
     }
+    # Stanza 4, C4 (leva ODYSSEUS_GATE_REPLAY_TAINT=1): il riassunto di una
+    # parte con contenuto esterno lo porta con se' come provenienza (solo
+    # metadata: nessun byte del prompt cambia). Leva spenta: come prima.
+    esterno = _riassunto_da_contenuto_esterno(older)
+    if esterno:
+        summary_msg["metadata"] = dict(_METADATA_RIASSUNTO_ESTERNO)
 
     compacted = system_msgs + [summary_msg] + recent
 
@@ -428,8 +434,13 @@ async def maybe_compact(
             "system_msg_count": len(system_msgs),
             "applied": False,
         })
+        if esterno:
+            compaction_state["esterno"] = True  # stanza 4, C4 (solo a leva accesa)
     if persist:
-        _update_session_history(session, split_point, summary, system_msg_count=len(system_msgs))
+        # Stanza 4, C4: l'argomento in piu' solo quando serve (leva spenta: la
+        # chiamata resta quella di prima).
+        extra = {"esterno": True} if esterno else {}
+        _update_session_history(session, split_point, summary, system_msg_count=len(system_msgs), **extra)
         if compaction_state is not None:
             compaction_state["applied"] = True
 
@@ -464,6 +475,7 @@ def apply_compaction_state(session, compaction_state: Optional[Dict[str, Any]]) 
         split_point,
         summary,
         system_msg_count=system_msg_count if isinstance(system_msg_count, int) else 0,
+        **({"esterno": True} if state.get("esterno") is True else {}),
     )
     state["applied"] = True
     return True
@@ -487,8 +499,30 @@ def apply_compaction_state_for_session(
     return apply_compaction_state(session, compaction_state) if session else False
 
 
+# Stanza 4, C4: metadata del riassunto di una parte con contenuto esterno.
+_METADATA_RIASSUNTO_ESTERNO = {"trusted": False, "tool_gate_untrusted": True}
+
+
+def _leva_taint() -> bool:
+    from src.tool_capabilities import provenienza_fra_i_turni
+    return provenienza_fra_i_turni()
+
+
+def _riassunto_da_contenuto_esterno(messaggi) -> bool:
+    """C4, solo a leva ODYSSEUS_GATE_REPLAY_TAINT=1: la parte compattata ha
+    provenienza esterna (stessa regola del rigioco, core/models)?"""
+    try:
+        if not _leva_taint():
+            return False
+        from core.models import provenienza_esterna
+        return provenienza_esterna(list(messaggi or []))
+    except Exception:
+        logger.debug("C4: provenienza della parte compattata illeggibile", exc_info=True)
+        return True
+
+
 def _update_session_history(session, split_point: int, summary: str,
-                            system_msg_count: int = 0):
+                            system_msg_count: int = 0, esterno: bool = False):
     """Update the in-memory session history after compaction.
 
     `split_point` is the index in `convo_msgs` (system-stripped). The
@@ -497,6 +531,10 @@ def _update_session_history(session, split_point: int, summary: str,
     Prepending `session.history[:system_msg_count]` to the new history
     preserves persona, preset, and RAG system messages that would
     otherwise be dropped.
+
+    Stanza 4, C4: `esterno` (deciso sui messaggi riassunti) o la storia
+    compattata con provenienza esterna mettono sul riassunto trusted False e
+    tool_gate_untrusted True, solo a leva ODYSSEUS_GATE_REPLAY_TAINT=1.
     """
     if not session or not hasattr(session, "history"):
         return
@@ -510,10 +548,15 @@ def _update_session_history(session, split_point: int, summary: str,
     system_prefix = list(session.history[:system_msg_count])
     recent_history = session.history[effective_split:]
     summary = normalize_compaction_summary(summary)
+    metadata = {"compacted": True, "summarized_count": split_point}
+    if _leva_taint() and (
+        esterno or _riassunto_da_contenuto_esterno(session.history[system_msg_count:effective_split])
+    ):
+        metadata.update(_METADATA_RIASSUNTO_ESTERNO)
     summary_msg = ChatMessage(
         role="system",
         content=f"[Conversation summary]\n{summary}",
-        metadata={"compacted": True, "summarized_count": split_point},
+        metadata=metadata,
     )
     new_history = system_prefix + [summary_msg] + recent_history
     try:

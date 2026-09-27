@@ -29,6 +29,7 @@ from src.tool_approval_scopes import (
 from src.tool_capabilities import (
     POST_EXTERNAL_BLOCKED_EFFECTS,
     ToolCapabilities,
+    azione_mai_per_chat,
     capabilities_for_action,
 )
 
@@ -40,6 +41,9 @@ def concedibile_per_chat(tool_name: Any, content: Any, effects: Any) -> bool:
     (capabilities.known False). Gli effetti sono quelli sigillati dal server.
     """
     if {str(e) for e in (effects or ())} & MAI_PER_CHAT:
+        return False
+    if azione_mai_per_chat(tool_name, content):
+        # Stanza 4, C3 e C6: skill, compiti, memorie (scritture) e browser_type.
         return False
     return bool(capabilities_for_action(tool_name, content).known)
 

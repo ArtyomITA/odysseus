@@ -1192,6 +1192,14 @@ def senza_apprendimento(uprefs, form_data=None, body=None) -> dict:
     return {**(uprefs or {}), "auto_memory": False, "auto_skills": False}
 
 
+def _estrazione_skill_auto_attiva() -> bool:
+    """Stanza 4, A2 (ii): stessa regola di
+    services.memory.skill_extractor.estrazione_auto_attiva (letta qui senza
+    importare l'estrattore). Vuota o 1 = come oggi; 0/false/no/off = mai."""
+    valore = str(os.getenv("ODYSSEUS_SKILL_ESTRAZIONE_AUTO", "") or "").strip().casefold()
+    return valore not in {"0", "false", "no", "off"}
+
+
 def run_post_response_tasks(
     sess,
     session_manager,
@@ -1261,6 +1269,8 @@ def run_post_response_tasks(
     if (
         extract_skills
         and allow_background_extraction
+        # Stanza 4, A2 (ii): ODYSSEUS_SKILL_ESTRAZIONE_AUTO=0 vince sulle preferenze.
+        and _estrazione_skill_auto_attiva()
         and auto_skills_enabled
         and not incognito
         and not compare_mode

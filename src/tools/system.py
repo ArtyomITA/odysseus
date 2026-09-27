@@ -21,6 +21,62 @@ logger = logging.getLogger(__name__)
 # Skills management tool
 # ---------------------------------------------------------------------------
 
+# Stanza 4, C1 a) (sempre): la provenienza (`source`) di una skill scritta da
+# questo strumento la decide il server, mai gli argomenti ne' la frontmatter
+# scritti dal modello. "user" resta delle sole rotte umane (skills_routes).
+# L'unico valore che si onora dagli argomenti e' "teacher-escalation": lo mette
+# il ciclo del maestro (src/teacher_escalation.py) sulla skill che passa dalla
+# scheda esatta, ed e' MENO fidato di "learned" (arma il varco, ha il suo tag).
+_SOURCE_DEL_MODELLO = "learned"
+_SOURCE_DAGLI_ARGOMENTI = frozenset({"teacher-escalation"})
+
+
+# Stanza 4, A2, decisione del proprietario: le skill del modello non devono
+# esistere. ODYSSEUS_SKILL_MODELLO_SCRIVE vuota o 1 = come oggi. 0 (o
+# false/no/off) = per il modello manage_skills e' in sola lettura
+# (list/index/view/view_ref/search); le scritture si rifiutano con un messaggio
+# breve in inglese. Vale anche per la skill del maestro, che passa di qui.
+SKILL_MODELLO_SCRIVE_ENV = "ODYSSEUS_SKILL_MODELLO_SCRIVE"
+_AZIONI_SKILL_SCRITTURA = frozenset({"add", "edit", "patch", "delete", "publish"})
+_RIFIUTO_SKILL_SOLA_LETTURA = (
+    "Skills are read-only for the assistant: only the owner adds, edits, publishes "
+    "or deletes them. You can still list, view and search skills."
+)
+
+
+def _modello_scrive_skill() -> bool:
+    valore = str(os.getenv(SKILL_MODELLO_SCRIVE_ENV, "") or "").strip().casefold()
+    return valore not in {"0", "false", "no", "off"}
+
+
+def _source_per_add(richiesta: Any) -> str:
+    if isinstance(richiesta, str) and richiesta.strip() in _SOURCE_DAGLI_ARGOMENTI:
+        return richiesta.strip()
+    return _SOURCE_DEL_MODELLO
+
+
+def _source_dopo_modifica(esistente: Any) -> str:
+    """edit/patch: il corpo ora e' del modello, la fiducia puo' solo scendere.
+
+    Una skill di fonte fidata (user, learned, o fra le fonti che il proprietario
+    dichiara fidate con ODYSSEUS_SKILLS_TRUSTED_SOURCES) diventa "learned";
+    una di fonte non fidata (imported, teacher-escalation, ...) tiene la sua,
+    cosi' una modifica non la promuove. A leve spente varco e byte invariati:
+    user e learned sono entrambe locali e la source non entra nel testo
+    dell'indice (solo teacher-escalation ha un tag, e resta).
+    """
+    valore = str(esistente or "").strip()
+    fidate = {"user", "learned"}
+    try:
+        from src.agent_loop import _LOCAL_SKILL_SOURCES
+        fidate |= set(_LOCAL_SKILL_SOURCES)
+    except Exception:  # pragma: no cover - import difensivo
+        pass
+    if not valore or valore.casefold() in fidate:
+        return _SOURCE_DEL_MODELLO
+    return valore
+
+
 async def do_manage_skills(content: str, owner: Optional[str] = None) -> Dict:
     """Handle manage_skills tool calls.
 
@@ -49,6 +105,8 @@ async def do_manage_skills(content: str, owner: Optional[str] = None) -> Dict:
     action = (args.get("action") or "").strip().lower()
     if not action:
         return {"error": "action is required (list|view|view_ref|add|edit|patch|publish|delete|search)", "exit_code": 1}
+    if action in _AZIONI_SKILL_SCRITTURA and not _modello_scrive_skill():
+        return {"error": _RIFIUTO_SKILL_SOLA_LETTURA, "exit_code": 1}  # stanza 4, A2
     from services.memory.skills import SkillsManager
     from services.memory.skill_format import Skill, slugify
     from src.constants import DATA_DIR
@@ -131,7 +189,7 @@ async def do_manage_skills(content: str, owner: Optional[str] = None) -> Dict:
             status=_status_arg,
             version=args.get("version") or "1.0.0",
             confidence=args.get("confidence", 0.8),
-            source=args.get("source", "learned"),
+            source=_source_per_add(args.get("source")),  # stanza 4, C1 a)
             teacher_model=args.get("teacher_model"),
             owner=owner,
             title=args.get("title", ""),
@@ -174,6 +232,8 @@ async def do_manage_skills(content: str, owner: Optional[str] = None) -> Dict:
             return {"error": f"Skill {name!r} not found", "exit_code": 1}
         if not sk_new.owner:
             sk_new.owner = match.get("owner") or owner
+        # Stanza 4, C1 a): mai la source della frontmatter scritta dal modello.
+        sk_new.source = _source_dopo_modifica(match.get("source"))
         ok = sm.update_skill(name, _skill_dump(sk_new), owner=owner)
         return {"results": f"Edited skill `{sk_new.name}`."} if ok else {"error": "Update failed", "exit_code": 1}
 
@@ -198,6 +258,14 @@ async def do_manage_skills(content: str, owner: Optional[str] = None) -> Dict:
         except Exception as e:
             return {"error": f"Patched content is not valid SKILL.md: {e}", "exit_code": 1}
         sk_new.name = slugify(sk_new.name or name)
+        # Stanza 4, C1 a): la source si decide dal record prima della patch
+        # (la patch puo' riscrivere anche la riga `source:` della frontmatter).
+        try:
+            sk_prima = Skill.from_markdown(md)
+            source_prima = sk_prima.source
+        except Exception:
+            source_prima = None
+        sk_new.source = _source_dopo_modifica(source_prima)
         ok = sm.update_skill(name, _skill_dump(sk_new), owner=owner)
         return {"results": f"Patched skill `{sk_new.name}`."} if ok else {"error": "Patch update failed", "exit_code": 1}
 

@@ -166,13 +166,23 @@ def _rigiocato(message: Dict[str, Any], taint: bool) -> Dict[str, Any]:
     Leva ODYSSEUS_GATE_REPLAY_TAINT spenta: nessuna metadata, come prima (anche
     se il turno fu salvato a leva accesa). Accesa: la metadata di provenienza
     resta, e la marca interna dice che il messaggio viene dalla storia.
+
+    Stanza 4, C5 (sempre): della metadata si tengono SOLO le chiavi di
+    provenienza (CHIAVI_PROVENIENZA, le stesse del salvataggio). La coda e il
+    preambolo stanno nella metadata del messaggio, che piu' rotte scrivono per
+    conto del client: un marcatore di concessione messo li' dentro non deve
+    tornare come autorita'. Leva spenta: invariato (metadata tolta tutta).
     """
     copia = copy.deepcopy(message)
+    metadata = copia.pop("metadata", None)
     if not taint:
-        copia.pop("metadata", None)
         return copia
-    from src.tool_capabilities import MARCA_STORIA_RIGIOCATA
+    from src.tool_capabilities import CHIAVI_PROVENIENZA, MARCA_STORIA_RIGIOCATA
 
+    if isinstance(metadata, dict):
+        tenuta = {k: metadata[k] for k in CHIAVI_PROVENIENZA if k in metadata}
+        if tenuta:
+            copia["metadata"] = tenuta
     copia[MARCA_STORIA_RIGIOCATA] = True
     return copia
 
@@ -229,6 +239,28 @@ def _marca_provenienza_rigiocata(out: List[Dict[str, Any]]) -> None:
                 "tool_gate_untrusted": True,
                 "source": etichetta,
             }
+
+
+def provenienza_esterna(messaggi: List[Any]) -> bool:
+    """Stanza 4, C4: questi messaggi portano contenuto esterno?
+
+    Accetta messaggi nel formato del modello (dict) o della storia
+    (ChatMessage). La storia passa dal rigioco (get_llm_messages, con la stessa
+    regola di _marca_provenienza_rigiocata); i dict si copiano e si marcano
+    allo stesso modo. Solo lettura: niente si modifica. Nel dubbio True.
+    """
+    from src.tool_capabilities import messages_contain_external_untrusted_context
+
+    try:
+        storia = [m for m in messaggi or [] if isinstance(m, ChatMessage)]
+        dicts = [copy.deepcopy(m) for m in messaggi or [] if isinstance(m, dict)]
+        if storia:
+            temporanea = Session(id="", name="", endpoint_url="", model="", history=list(storia))
+            dicts.extend(temporanea.get_llm_messages())
+        _marca_provenienza_rigiocata(dicts)
+        return messages_contain_external_untrusted_context(dicts)
+    except Exception:
+        return True
 
 
 @dataclass
