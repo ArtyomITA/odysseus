@@ -5,7 +5,8 @@
 // Sostituisce il giro precedente — registra tutto, carica il file, ffmpeg,
 // trascrivi — che non produceva una parola finche' non premevi stop. Qui il
 // testo comincia ad arrivare dopo circa un secondo di parlato, e il turno si
-// chiude da solo dopo ~800 ms di silenzio.
+// chiude da solo dopo il silenzio deciso dal ponte (voce/asr_streaming.py):
+// 0,45 s se il parziale finisce con la punteggiatura, altrimenti 1,2 s.
 //
 // Uso:
 //   const asr = new AsrStreaming({
