@@ -4,10 +4,46 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
 from enum import Enum
 from hashlib import sha256
 
 logger = logging.getLogger(__name__)
+
+
+# Vergilius, stanza 1 punto 2: con ODYSSEUS_CHAT_GRANT_SCOPE=effetti la
+# concessione "per tutta la chat" copre solo gli effetti dell'azione approvata
+# (firmati dal server insieme alla concessione), mai quelli qui sotto, e la
+# rete solo verso URL gia' visti alla lettera (src/tool_capabilities.py).
+# Leva vuota = comportamento di prima: la concessione spegne il varco intero.
+CHAT_GRANT_SCOPE_ENV = "ODYSSEUS_CHAT_GRANT_SCOPE"
+
+
+def concessione_per_effetti() -> bool:
+    """True quando la concessione di chat vale solo per effetti (leva accesa)."""
+    return str(os.getenv(CHAT_GRANT_SCOPE_ENV, "") or "").strip().casefold() == "effetti"
+
+
+# Effetti che non si concedono mai per tutta la chat: chiedono a ogni richiesta
+# dopo un contenuto esterno. Valori stringa di ToolEffect (qui non si importa
+# tool_capabilities, che importa questo modulo). Gli strumenti ignoti
+# (capabilities.known False) sono esclusi a parte, in tool_approvals.
+MAI_PER_CHAT = frozenset(
+    {"execute_code", "destructive", "external_side_effect", "admin_change"}
+)
+
+# Elenco ordinato degli effetti concessi, scritto dal server sulla scheda
+# risolta accanto alla firma che lo copre.
+CHAT_SESSION_GRANT_EFFECTS_FIELD = "_grant_effects"
+
+
+def _effetti_normalizzati(effects) -> tuple:
+    valori = set()
+    for effetto in effects or ():
+        valore = str(getattr(effetto, "value", effetto) or "").strip()
+        if valore:
+            valori.add(valore)
+    return tuple(sorted(valori))
 
 
 # Keep the existing wire values so the current route and no-build frontend do
@@ -46,19 +82,26 @@ def sign_chat_session_grant(
     session_id: object,
     approval_id: object,
     decision: object,
+    effects=None,
 ) -> str | None:
-    """Return the server's signature for one resolved chat-session grant."""
+    """Return the server's signature for one resolved chat-session grant.
+
+    Con ``effects`` (leva ODYSSEUS_CHAT_GRANT_SCOPE=effetti) la firma copre anche
+    l'elenco ordinato degli effetti concessi (forma v2): toccarne uno nella
+    storia rende la firma non valida. Senza, la firma e' quella di prima (v1).
+    """
 
     key = _grant_key()
     if key is None:
         return None
-    payload = "\x00".join(
-        (
-            str(session_id or ""),
-            str(approval_id or ""),
-            str(decision or "").strip().lower(),
-        )
-    )
+    parts = [
+        str(session_id or ""),
+        str(approval_id or ""),
+        str(decision or "").strip().lower(),
+    ]
+    if effects is not None:
+        parts.extend(("v2", ",".join(_effetti_normalizzati(effects))))
+    payload = "\x00".join(parts)
     return hmac.new(key, payload.encode("utf-8"), sha256).hexdigest()
 
 
@@ -68,6 +111,8 @@ def sign_chat_session_grant(
 _SERVER_OWNED_METADATA_KEYS = (
     "tool_events",
     CHAT_SESSION_APPROVAL_CONTEXT_MARKER,
+    # Vergilius, punto 2a: gli effetti concessi li scrive solo il server.
+    CHAT_SESSION_GRANT_EFFECTS_FIELD,
 )
 
 
@@ -95,14 +140,45 @@ def stamp_chat_session_grant(
     ask_user: dict,
     session_id: object,
     decision: object,
+    effects=None,
 ) -> None:
     """Record the server's grant on a card it has just resolved.
 
     Call this only from the server-side resolve path. A decision that does not
     grant chat-session scope leaves no signature behind, so downgrading a
     ``deny`` to an ``approve`` in the transcript does not carry a usable one.
+
+    Vergilius, punto 2a (leva accesa): ``effects`` sono gli effetti della scheda
+    presi dal server (``exact.pending.effects``), mai dalla copia nel browser.
+    Si firmano solo quelli che il varco blocca; senza effetti, o con un effetto
+    mai concedibile per la chat, non si firma niente.
     """
     if not isinstance(ask_user, dict):
+        return
+    if concessione_per_effetti():
+        ask_user.pop(CHAT_SESSION_APPROVAL_SIGNATURE_FIELD, None)
+        ask_user.pop(CHAT_SESSION_GRANT_EFFECTS_FIELD, None)
+        if (
+            str(decision or "").strip().lower() != CHAT_SESSION_APPROVAL_DECISION
+            or effects is None
+        ):
+            return
+        from src.tool_capabilities import POST_EXTERNAL_BLOCKED_EFFECTS
+
+        bloccati = {effetto.value for effetto in POST_EXTERNAL_BLOCKED_EFFECTS}
+        concessi = [e for e in _effetti_normalizzati(effects) if e in bloccati]
+        if set(concessi) & MAI_PER_CHAT:
+            # consume() ha gia' declassato questa scheda: difesa in profondita'.
+            return
+        signature = sign_chat_session_grant(
+            session_id,
+            ask_user.get("approval_id"),
+            CHAT_SESSION_APPROVAL_DECISION,
+            effects=concessi,
+        )
+        if signature:
+            ask_user[CHAT_SESSION_GRANT_EFFECTS_FIELD] = concessi
+            ask_user[CHAT_SESSION_APPROVAL_SIGNATURE_FIELD] = signature
         return
     if str(decision or "").strip().lower() != CHAT_SESSION_APPROVAL_DECISION:
         ask_user.pop(CHAT_SESSION_APPROVAL_SIGNATURE_FIELD, None)
@@ -121,12 +197,14 @@ def verify_chat_session_grant(
     session_id: object,
     approval_id: object,
     decision: object,
+    effects=None,
 ) -> bool:
     """Whether *signature* is this server's grant for that exact approval.
 
     Fails CLOSED: an absent, malformed, or unverifiable signature is not a
     grant. Binding the session and approval ids into the payload means a
     signature lifted from one chat cannot be replayed into another.
+    Con ``effects`` si verifica la forma v2 (effetti inclusi nella firma).
     """
     # compare_digest accepts only ASCII strings. Treat arbitrary persisted
     # metadata as untrusted and require the exact representation we sign.
@@ -136,7 +214,7 @@ def verify_chat_session_grant(
         or any(character not in "0123456789abcdef" for character in signature)
     ):
         return False
-    expected = sign_chat_session_grant(session_id, approval_id, decision)
+    expected = sign_chat_session_grant(session_id, approval_id, decision, effects=effects)
     if expected is None:
         return False
     return hmac.compare_digest(signature, expected)

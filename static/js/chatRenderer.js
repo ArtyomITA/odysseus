@@ -2424,7 +2424,28 @@ const APPROVAZIONE_IT = {
     "Esegue l'azione e consente tutte le azioni normalmente bloccate che servono a finire questa richiesta. Restano validi i limiti di strumenti, conto, cartella di lavoro e recinto.",
   'Execute the sealed action and stop asking at this gate for later requests in this chat. Current tool, account, workspace, and sandbox restrictions still apply.':
     "Esegue l'azione e smette di chiedere a questo varco per le richieste seguenti di questa chat. Restano validi i limiti di strumenti, conto, cartella di lavoro e recinto.",
+  // Vergilius, varco punto 2e (leva ODYSSEUS_CHAT_GRANT_SCOPE=effetti).
+  'Execute the sealed action and, later in this chat, stop asking only for the effects listed here. Code execution, external side effects, destructive or admin actions and unknown tools always ask again; web pages open without asking only at links already seen.':
+    "Esegue l'azione e, per il resto di questa chat, smette di chiedere solo per gli effetti elencati qui. Esecuzione di codice, azioni verso l'esterno, cancellazioni, modifiche di amministrazione e strumenti sconosciuti chiedono sempre; le pagine web si aprono senza chiedere solo sui link gia' visti.",
 };
+
+/**
+ * Vergilius, varco punto 2e: nomi leggibili degli effetti che la concessione
+ * "per tutta questa chat" copre (campo `grant_effects` dell'opzione, solo a
+ * leva accesa). Solo testo per la scheda: la firma usa gli effetti del server.
+ */
+const EFFETTI_CONCESSI_IT = {
+  read_private: 'letture dei tuoi dati (chat, email, memorie, schermo)',
+  write_workspace: 'scritture nella cartella di lavoro',
+  write_private: 'scritture nei tuoi dati (memorie, note, documenti)',
+  network_egress: "apertura di pagine web, solo su link gia' visti",
+  ui_side_effect: "azioni sull'interfaccia",
+};
+
+function effettiConcessiInItaliano(effetti) {
+  const nomi = effetti.map((e) => EFFETTI_CONCESSI_IT[e] || String(e));
+  return nomi.length ? `Copre solo: ${nomi.join('; ')}.` : 'Non copre altre azioni.';
+}
 
 function inItaliano(testo) {
   const chiave = String(testo == null ? '' : testo).trim();
@@ -2540,6 +2561,13 @@ export function renderAskUserCard(payload, options) {
       descriptionText.className = 'ask-user-option-desc';
       descriptionText.innerHTML = emojiText(inItaliano(description));
       row.appendChild(descriptionText);
+    }
+    if (isToolApproval && opt && Array.isArray(opt.grant_effects)) {
+      // Riga con gli effetti coperti dalla concessione di chat (punto 2e).
+      const coperti = document.createElement('span');
+      coperti.className = 'ask-user-option-desc';
+      coperti.textContent = effettiConcessiInItaliano(opt.grant_effects);
+      row.appendChild(coperti);
     }
     if (!multi) {
       row.type = 'button';

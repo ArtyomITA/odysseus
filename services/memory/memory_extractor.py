@@ -90,6 +90,57 @@ EXTRACT_SYSTEM_PROMPT = (
 # How many recent messages to include for extraction
 CONTEXT_WINDOW = 6
 
+# ── Vergilius, stanza 1 punto 1b ───────────────────────────────────────────
+# Con ODYSSEUS_MEMORY_EXTRACT_USER_ONLY=1 la finestra dell'estrattore contiene
+# SOLO i messaggi dell'utente (definizione E8: niente prosa dell'assistente,
+# niente blocchi guardati di memorie, documenti, pagine). Caso che l'ha
+# motivato: "l'AD di Unicredit e' Andrea Orcel dal 2021" stava solo nella prosa
+# che riassumeva sei osint_web ed e' finito in memoria, quindi in ogni chat.
+# La sicurezza la da' la finestra; l'ancoraggio sotto e' un filtro di qualita'.
+# Le memorie tenute hanno source "auto_user". Leva spenta: come prima ("auto").
+EXTRACT_USER_ONLY_ENV = "ODYSSEUS_MEMORY_EXTRACT_USER_ONLY"
+
+_PAROLA_RE = re.compile(r"[^\W\d_]+")
+_CIFRE_RE = re.compile(r"\d+")
+_FINE_FRASE_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+def _estrazione_solo_utente() -> bool:
+    return str(os.getenv(EXTRACT_USER_ONLY_ENV, "") or "").strip() == "1"
+
+
+def _senza_accenti(testo: str) -> str:
+    import unicodedata
+
+    scomposto = unicodedata.normalize("NFKD", testo or "")
+    return "".join(c for c in scomposto if not unicodedata.combining(c)).casefold()
+
+
+def _parole_non_ancorate(fatto: str, testi_utente: list) -> list:
+    """Parti del fatto che non stanno nel testo dell'utente.
+
+    Cifre: esatte (2021 non e' 2020). Parole con maiuscola non in testa alla
+    frase: radice di 5 lettere (casefold, senza accenti) presente fra le parole
+    dell'utente ("Italian" ~ "italiano"); se piu' corte di 5 lettere (Eni, Roma)
+    la parola intera.
+    """
+    corpo = _senza_accenti(" ".join(testi_utente))
+    parole_utente = set(_PAROLA_RE.findall(corpo))
+    radici = {p[:5] for p in parole_utente if len(p) >= 5}
+    cifre_utente = set(_CIFRE_RE.findall(corpo))
+    mancanti = [c for c in _CIFRE_RE.findall(fatto or "") if c not in cifre_utente]
+    for frase in _FINE_FRASE_RE.split((fatto or "").strip()):
+        for posizione, parola in enumerate(_PAROLA_RE.findall(frase)):
+            if posizione == 0 or not parola[:1].isupper():
+                continue
+            normale = _senza_accenti(parola)
+            if len(normale) >= 5:
+                if normale[:5] not in radici:
+                    mancanti.append(parola)
+            elif normale not in parole_utente:
+                mancanti.append(parola)
+    return mancanti
+
 AUDIT_SYSTEM_PROMPT = (
     "You are a memory database curator. Be CONSERVATIVE: remove only TRUE "
     "duplicates and clearly useless entries. Every distinct fact must survive. "
@@ -297,9 +348,15 @@ async def extract_and_store(
 
         # Get last N messages from session
         messages = session.get_context_messages()
+        solo_utente = _estrazione_solo_utente()
+        if solo_utente:
+            # Punto 1b: solo i messaggi dell'utente (E8), ne basta uno.
+            from src.prompt_security import e_messaggio_utente
+
+            messages = [m for m in messages if e_messaggio_utente(m)]
         recent = messages[-CONTEXT_WINDOW:] if len(messages) > CONTEXT_WINDOW else messages
 
-        if len(recent) < 2:
+        if len(recent) < (1 if solo_utente else 2):
             return  # Need at least a user message and assistant response
 
         # Strip media (images/audio) from messages — background memory extraction
@@ -383,6 +440,25 @@ async def extract_and_store(
         if fallback_facts:
             facts = list(facts) + fallback_facts
 
+        if solo_utente and facts:
+            # Punto 1b, ancoraggio (qualita', non sicurezza): anche i candidati
+            # di _fallback_memory_candidates, che nascono gia' dal testo utente.
+            testi_utente = [_message_text(m) for m in stripped_recent]
+            tenuti = []
+            for fact in facts:
+                testo = fact if isinstance(fact, str) else (
+                    fact.get("text", "") if isinstance(fact, dict) else ""
+                )
+                mancanti = _parole_non_ancorate(str(testo or ""), testi_utente)
+                if mancanti:
+                    logger.info(
+                        "[memory-extract] scartata non ancorata: %s",
+                        ", ".join(mancanti),
+                    )
+                    continue
+                tenuti.append(fact)
+            facts = tenuti
+
         if not facts:
             logger.info("Auto memory extraction ran: 0 candidates")
             return
@@ -446,7 +522,12 @@ async def extract_and_store(
                 logger.debug(f"Memory dedup (fuzzy): '{fact_text[:50]}' too similar to existing")
                 continue
 
-            entry = memory_manager.add_entry(fact_text, source="auto", category=category, owner=_owner)
+            entry = memory_manager.add_entry(
+                fact_text,
+                source="auto_user" if solo_utente else "auto",
+                category=category,
+                owner=_owner,
+            )
             # Auto-pin identity facts (name, job, location) — core context
             if category == "identity":
                 entry["pinned"] = True

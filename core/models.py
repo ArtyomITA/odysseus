@@ -8,6 +8,7 @@ These are simple datacontainers. All persistence is handled by SessionManager.
 import copy
 import json
 import os
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Any, Optional, TYPE_CHECKING
 
@@ -15,6 +16,9 @@ from src.tool_approval_scopes import (
     CHAT_SESSION_APPROVAL_CONTEXT_MARKER,
     CHAT_SESSION_APPROVAL_DECISION,
     CHAT_SESSION_APPROVAL_SIGNATURE_FIELD,
+    CHAT_SESSION_GRANT_EFFECTS_FIELD,
+    MAI_PER_CHAT,
+    concessione_per_effetti,
     verify_chat_session_grant,
 )
 
@@ -76,6 +80,155 @@ def _history_grants_chat_session_approval(
             ):
                 return True
     return False
+
+
+_EFFETTO_CONCESSO_RE = re.compile(r"[a-z_]{1,40}")
+
+
+def _history_chat_session_grant_effects(
+    history: List["ChatMessage"],
+    session_id: str,
+) -> List[str]:
+    """Vergilius, punto 2c (leva ODYSSEUS_CHAT_GRANT_SCOPE=effetti).
+
+    Unione ordinata degli effetti delle concessioni v2 di questa chat con firma
+    verificata sugli effetti stessi. Le concessioni v1 (senza effetti firmati)
+    non valgono: si richiede una volta. Gli effetti mai concedibili per la chat
+    non entrano comunque.
+    """
+    expected_session = str(session_id or "")
+    if not expected_session:
+        return []
+    effetti = set()
+    for message in history or []:
+        metadata = getattr(message, "metadata", None)
+        if not isinstance(metadata, dict):
+            continue
+        tool_events = metadata.get("tool_events")
+        if not isinstance(tool_events, list):
+            continue
+        for event in tool_events:
+            ask_user = event.get("ask_user") if isinstance(event, dict) else None
+            if not isinstance(ask_user, dict):
+                continue
+            if (
+                ask_user.get("kind") != "tool_approval"
+                or ask_user.get("resolved") != CHAT_SESSION_APPROVAL_DECISION
+                or str(ask_user.get("session_id") or "") != expected_session
+            ):
+                continue
+            concessi = ask_user.get(CHAT_SESSION_GRANT_EFFECTS_FIELD)
+            if not isinstance(concessi, list) or not all(
+                isinstance(e, str) and _EFFETTO_CONCESSO_RE.fullmatch(e) for e in concessi
+            ):
+                continue
+            if verify_chat_session_grant(
+                ask_user.get(CHAT_SESSION_APPROVAL_SIGNATURE_FIELD),
+                expected_session,
+                ask_user.get("approval_id"),
+                CHAT_SESSION_APPROVAL_DECISION,
+                effects=concessi,
+            ):
+                effetti.update(concessi)
+    return sorted(effetti - MAI_PER_CHAT)
+
+
+def _con_marcatore_sull_ultimo_utente(messages: List[Dict[str, Any]], marcatore) -> None:
+    """Mette il marcatore della concessione sull'ultimo messaggio user (copia)."""
+    for index in range(len(messages) - 1, -1, -1):
+        if messages[index].get("role") != "user":
+            continue
+        message = dict(messages[index])
+        metadata = dict(message.get("metadata") or {})
+        metadata[CHAT_SESSION_APPROVAL_CONTEXT_MARKER] = marcatore
+        message["metadata"] = metadata
+        messages[index] = message
+        break
+
+
+# Vergilius, punto 2bis: etichette dei blocchi legacy (salvati senza metadata)
+# che rigiocati non armano il varco, come le tratta oggi il riconoscimento per
+# etichetta (tool_capabilities.messages_contain_external_untrusted_context):
+# memorie salvate e indice delle skill.
+_ETICHETTE_INDICE_SKILL = frozenset({
+    "available skills index", "available skills index (local)", "skills", "skills (local)",
+})
+
+
+def _etichetta_legacy_non_arma(etichetta: str) -> bool:
+    e = str(etichetta or "").strip().casefold()
+    return e.startswith("saved memory:") or e in _ETICHETTE_INDICE_SKILL
+
+
+def _rigiocato(message: Dict[str, Any], taint: bool) -> Dict[str, Any]:
+    """Copia di un messaggio della coda o del preambolo salvati.
+
+    Leva ODYSSEUS_GATE_REPLAY_TAINT spenta: nessuna metadata, come prima (anche
+    se il turno fu salvato a leva accesa). Accesa: la metadata di provenienza
+    resta, e la marca interna dice che il messaggio viene dalla storia.
+    """
+    copia = copy.deepcopy(message)
+    if not taint:
+        copia.pop("metadata", None)
+        return copia
+    from src.tool_capabilities import MARCA_STORIA_RIGIOCATA
+
+    copia[MARCA_STORIA_RIGIOCATA] = True
+    return copia
+
+
+def _marca_provenienza_rigiocata(out: List[Dict[str, Any]]) -> None:
+    """Punto 2bis: rimette il marcatore sui messaggi rigiocati che non lo hanno.
+
+    - tool senza metadata (ricostruiti da tool_events o coda legacy): nome dalla
+      tool_call dell'assistant prima; se l'esito non e' di sistema arma;
+    - blocchi guardati legacy (UNTRUSTED_CONTEXT_HEADER, senza metadata): armano,
+      salvo memorie salvate e indice delle skill.
+    Solo metadata: nessun byte del prompt cambia.
+    """
+    from src.prompt_security import (
+        GUARD_OPEN,
+        UNTRUSTED_CONTEXT_HEADER,
+        etichetta_blocco_guardato,
+        testo_del_messaggio,
+    )
+    from src.tool_capabilities import ResultIntegrity, capabilities_for_action
+
+    # In ordine: ogni esito prende la chiamata con lo stesso id nell'assistant
+    # piu' vicino prima di lui (gli id possono ripetersi fra turni).
+    chiamate: Dict[str, tuple] = {}
+    for message in out:
+        if not isinstance(message, dict):
+            continue
+        ruolo = message.get("role")
+        if ruolo == "assistant":
+            for chiamata in message.get("tool_calls") or ():
+                if isinstance(chiamata, dict):
+                    funzione = chiamata.get("function")
+                    funzione = funzione if isinstance(funzione, dict) else {}
+                    chiamate[str(chiamata.get("id") or "")] = (
+                        funzione.get("name"), funzione.get("arguments"),
+                    )
+            continue
+        if isinstance(message.get("metadata"), dict):
+            continue
+        if ruolo == "tool":
+            nome, argomenti = chiamate.get(str(message.get("tool_call_id") or ""), (None, None))
+            integrita = capabilities_for_action(nome, argomenti).result_integrity
+            if integrita is not ResultIntegrity.SYSTEM:
+                message["metadata"] = {"trusted": False, "tool_gate_untrusted": True}
+        elif ruolo == "user":
+            testo = testo_del_messaggio(message.get("content"))
+            if UNTRUSTED_CONTEXT_HEADER not in testo or GUARD_OPEN not in testo:
+                continue
+            etichetta = etichetta_blocco_guardato(testo) or ""
+            if _etichetta_legacy_non_arma(etichetta):
+                continue
+            message["metadata"] = {
+                "trusted": False,
+                "tool_gate_untrusted": True,
+                "source": etichetta,
+            }
 
 
 @dataclass
@@ -168,21 +321,21 @@ class Session:
             for msg in self.history
             if (msg.metadata or {}).get("source") != "slash"
         ]
-        if not _history_grants_chat_session_approval(self.history, self.id):
-            return messages
+        if concessione_per_effetti():
+            # Vergilius, punto 2c: il marcatore e' l'elenco ordinato degli
+            # effetti concessi (v2), solo metadata. Le concessioni v1 non valgono.
+            marcatore = _history_chat_session_grant_effects(self.history, self.id)
+            if not marcatore:
+                return messages
+        else:
+            if not _history_grants_chat_session_approval(self.history, self.id):
+                return messages
+            marcatore = True
 
         # Keep the grant close to the latest user request so route-neutral
         # compaction/trimming preserves it. Copy the metadata instead of
         # mutating the durable transcript object.
-        for index in range(len(messages) - 1, -1, -1):
-            if messages[index].get("role") != "user":
-                continue
-            message = dict(messages[index])
-            metadata = dict(message.get("metadata") or {})
-            metadata[CHAT_SESSION_APPROVAL_CONTEXT_MARKER] = True
-            message["metadata"] = metadata
-            messages[index] = message
-            break
+        _con_marcatore_sull_ultimo_utente(messages, marcatore)
         return messages
 
     def get_llm_messages(
@@ -233,6 +386,8 @@ class Session:
         # contesto data/ora "si sposta" davanti all'ultimo messaggio utente e la storia
         # ricostruita non coincide con quella in cache.
         replay = os.getenv("ODYSSEUS_HISTORY_REPLAY", "0") == "1"
+        # Vergilius, punto 2bis: leva ODYSSEUS_GATE_REPLAY_TAINT (vedi _rigiocato).
+        taint = os.getenv("ODYSSEUS_GATE_REPLAY_TAINT", "").strip() == "1"
         out: List[Dict[str, Any]] = []
         for i, msg in enumerate(visible):
             meta = msg.metadata or {}
@@ -241,7 +396,7 @@ class Session:
                 nmeta = (nxt.metadata or {}) if (nxt is not None and nxt.role == "assistant") else {}
                 pre = nmeta.get("llm_pre")
                 if isinstance(pre, list) and pre:
-                    out.extend(copy.deepcopy(m) for m in pre if isinstance(m, dict) and m.get("role"))
+                    out.extend(_rigiocato(m, taint) for m in pre if isinstance(m, dict) and m.get("role"))
                 elif isinstance(nmeta.get("datetime_ctx"), str) and nmeta.get("datetime_ctx"):
                     out.append({"role": "user", "content": nmeta["datetime_ctx"]})
                 um = msg.to_dict()
@@ -251,7 +406,7 @@ class Session:
                 continue
             if replay and msg.role == "assistant" and isinstance(meta.get("llm_tail"), list) and meta.get("llm_tail"):
                 tail = copy.deepcopy(meta["llm_tail"])
-                out.extend(m for m in tail if isinstance(m, dict) and m.get("role"))
+                out.extend(_rigiocato(m, taint) for m in tail if isinstance(m, dict) and m.get("role"))
                 last = tail[-1] if isinstance(tail[-1], dict) else {}
                 gia = (last.get("role") == "assistant" and not last.get("tool_calls")
                        and str(last.get("content") or "").strip())
@@ -313,6 +468,16 @@ class Session:
                         "content": output,
                     })
             out.append(msg.to_dict())
+        if taint:
+            _marca_provenienza_rigiocata(out)
+        if concessione_per_effetti():
+            # Vergilius, punto 2c: la chat vera passa da qui, non da
+            # get_context_messages. Il marcatore v1 (True) qui non c'e' mai
+            # stato; quello per effetti si proietta allo stesso modo, solo
+            # metadata sull'ultimo messaggio user.
+            marcatore = _history_chat_session_grant_effects(self.history, self.id)
+            if marcatore:
+                _con_marcatore_sull_ultimo_utente(out, marcatore)
         return out
 
     def get(self, key: str, default=None):
