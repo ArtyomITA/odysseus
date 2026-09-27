@@ -48,6 +48,7 @@ from src.tool_security import (
 )
 from src.tool_policy import GUIDE_ONLY_DIRECTIVE, WEB_TOOL_NAMES, ToolPolicy
 from src.tool_capabilities import (
+    MARCA_STORIA_RIGIOCATA,
     ResultIntegrity,
     ToolEffect,
     ToolRunSecurityContext,
@@ -55,6 +56,7 @@ from src.tool_capabilities import (
     capabilities_for_action,
     capabilities_for_tool,
     messages_contain_external_untrusted_context,
+    provenienza_fra_i_turni,
     tool_result_is_successful,
     tool_result_should_arm_gate,
 )
@@ -1095,6 +1097,42 @@ def _grounding_check(text: str, raw_outputs: list, question: str = None) -> dict
 _MARCA_STORIA_PREC = "_storia_turno_prec"
 
 
+# Vergilius, stanza 1 punto 2bis (E7): con ODYSSEUS_GATE_REPLAY_TAINT=1 i
+# messaggi del preambolo e della coda si salvano con la SOLA metadata di
+# provenienza, cosi' al turno dopo il contenuto esterno rigiocato arma ancora il
+# varco (tool_capabilities.messages_contain_external_untrusted_context). Prima
+# la metadata si toglieva tutta e il varco proteggeva solo il turno in cui il
+# contenuto entrava. Zero byte di prompt: _sanitize_llm_messages non la passa.
+_CHIAVI_PROVENIENZA = ("trusted", "tool_gate_untrusted", "provenance_origin", "source")
+
+
+def _metadata_di_provenienza(message) -> Optional[Dict]:
+    if not provenienza_fra_i_turni():
+        return None
+    meta = message.get("metadata") if isinstance(message, dict) else None
+    if not isinstance(meta, dict):
+        return None
+    tenuta = {k: meta[k] for k in _CHIAVI_PROVENIENZA if k in meta}
+    return tenuta or None
+
+
+def _varco_armato_all_avvio(messages, external_untrusted_context_seen, exact_approval) -> bool:
+    """Stato iniziale del varco per stream_agent_loop.
+
+    A leva ODYSSEUS_GATE_REPLAY_TAINT accesa non si guarda la lista NON potata:
+    ci pensa run_security.observe_messages sulla lista dopo
+    _trim_route_request_messages, cosi' un esito rigiocato ma gia' potato fuori
+    dal prompt inviato non arma. A leva spenta: come prima.
+    """
+    if bool(external_untrusted_context_seen) or bool(
+        exact_approval and exact_approval.pending.external_untrusted_context_seen
+    ):
+        return True
+    if provenienza_fra_i_turni():
+        return False
+    return messages_contain_external_untrusted_context(messages)
+
+
 # Onda 4 / E08c: coda del turno da persistire per il replay fedele (vedi
 # core/models.py get_llm_messages). Output tool troncati a
 # ODYSSEUS_HISTORY_TOOL_CHARS (1500) come faceva la storia ricostruita.
@@ -1124,8 +1162,12 @@ def _history_tail_for_persist(messages) -> tuple:
     pre = []
     for m in messages[start:idx + 1]:
         c = _copy.deepcopy(m)
+        tenuta = _metadata_di_provenienza(c)
         c.pop("metadata", None)
+        if tenuta:
+            c["metadata"] = tenuta
         c.pop(_MARCA_STORIA_PREC, None)
+        c.pop(MARCA_STORIA_RIGIOCATA, None)
         pre.append(c)
     tail = []
     for m in messages[idx + 2:]:
@@ -1135,7 +1177,11 @@ def _history_tail_for_persist(messages) -> tuple:
             # ripresa dopo un'approvazione: gia' persistito col turno prima
             continue
         c = _copy.deepcopy(m)
+        tenuta = _metadata_di_provenienza(c)
         c.pop("metadata", None)
+        if tenuta:
+            c["metadata"] = tenuta
+        c.pop(MARCA_STORIA_RIGIOCATA, None)
         if c.get("role") == "tool" and isinstance(c.get("content"), str) and len(c["content"]) > limit:
             c["content"] = c["content"][:limit] + "\n…[output troncato]"
         tail.append(c)
@@ -2393,6 +2439,11 @@ def _minimal_saved_memory_message(messages: List[Dict]) -> Optional[Dict]:
     seen = set()
     for message in messages:
         if not isinstance(message, dict):
+            continue
+        if message.get(MARCA_STORIA_RIGIOCATA):
+            # Vergilius, punto 2bis: blocchi memoria di turni passati, rigiocati
+            # con la metadata tenuta per il varco. Prima arrivavano senza
+            # metadata e qui non si contavano: resta cosi' (prompt identico).
             continue
         metadata = message.get("metadata") if isinstance(message, dict) else None
         source = str((metadata or {}).get("source") or "")
@@ -3832,7 +3883,9 @@ def _indice_skill_nel_contesto(messages) -> bool:
     except Exception:  # pragma: no cover - import difensivo
         _etichetta = "available skills index"
     for m in messages or []:
-        if not isinstance(m, dict):
+        if not isinstance(m, dict) or m.get(MARCA_STORIA_RIGIOCATA):
+            # Vergilius, punto 2bis: la metadata rigiocata per il varco non
+            # cambia la scelta dell'indice (prompt identico a leva spenta).
             continue
         meta = m.get("metadata")
         if isinstance(meta, dict) and str(meta.get("source") or "").startswith(_etichetta):
@@ -4675,13 +4728,11 @@ async def stream_agent_loop(
     """
 
     run_security = ToolRunSecurityContext(
-        external_untrusted_context_seen=(
-            bool(external_untrusted_context_seen)
-            or bool(
-                exact_approval
-                and exact_approval.pending.external_untrusted_context_seen
-            )
-            or messages_contain_external_untrusted_context(messages)
+        # Vergilius, punto 2bis: a leva accesa decide la lista potata (sotto).
+        external_untrusted_context_seen=_varco_armato_all_avvio(
+            messages,
+            external_untrusted_context_seen,
+            exact_approval,
         ),
         approval_gate_bypassed=bool(
             exact_approval and exact_approval.allow_remaining_actions

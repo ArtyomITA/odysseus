@@ -8,13 +8,24 @@ run-local integrity gates before dispatch.
 from __future__ import annotations
 
 import json
+import os
+import re
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping
 
-from src.tool_approval_scopes import CHAT_SESSION_APPROVAL_CONTEXT_MARKER
+from src.prompt_security import (
+    e_messaggio_utente,
+    etichetta_blocco_guardato,
+    testo_del_messaggio,
+)
+from src.tool_approval_scopes import (
+    CHAT_SESSION_APPROVAL_CONTEXT_MARKER,
+    MAI_PER_CHAT,
+    concessione_per_effetti,
+)
 from src.tool_security import BUILTIN_EMAIL_TOOLS, is_public_blocked_tool
 
 
@@ -729,6 +740,104 @@ def messages_contain_external_untrusted_context(messages: Iterable[dict]) -> boo
     return False
 
 
+# ── Vergilius, stanza 1 punto 2bis (E7) ────────────────────────────────────
+# Con ODYSSEUS_GATE_REPLAY_TAINT=1 la provenienza esterna resta come metadata
+# sui messaggi rigiocati dalla storia (core/models.get_llm_messages e
+# agent_loop._history_tail_for_persist) e arma il varco finche' quei messaggi
+# stanno nel prompt inviato. Vuota = come prima: fra i turni la provenienza si
+# perdeva. Nessun byte del prompt cambia: la metadata non passa
+# llm_core._sanitize_llm_messages.
+GATE_REPLAY_TAINT_ENV = "ODYSSEUS_GATE_REPLAY_TAINT"
+
+# Chiave interna sui messaggi rigiocati dalla storia (leva accesa): i percorsi
+# che raccolgono dati dalla metadata dei messaggi la usano per non vedere quella
+# tenuta per il varco. Le chiavi con "_" non arrivano al modello.
+MARCA_STORIA_RIGIOCATA = "_storia_rigiocata"
+
+
+def provenienza_fra_i_turni() -> bool:
+    return str(os.getenv(GATE_REPLAY_TAINT_ENV, "") or "").strip() == "1"
+
+
+# ── Vergilius, stanza 1 punto 2d: URL gia' visti alla lettera ──────────────
+# A leva ODYSSEUS_CHAT_GRANT_SCOPE=effetti una concessione di chat sulla rete
+# vale solo per un URL gia' visto identico. Fonti ammesse: messaggi utente
+# (E8), esiti di ricerca (web_search, osint_web), blocchi guardati con elenchi
+# di ricerca, URL gia' richiesti da chiamate eseguite. MAI i corpi di pagina
+# (web_fetch, browser_open, browser_read, browser_find...): una pagina ostile
+# con cento link varianti farebbe esfiltrare con la sola scelta del link.
+STRUMENTI_DI_RICERCA = frozenset({"web_search", "osint_web"})
+FONTI_ELENCHI_DI_RICERCA = frozenset({"web search results", "prefetched search context"})
+_URL_RE = re.compile(r"https?://\S+")
+# Punteggiatura di prosa in coda ("(https://x.it/p)."). Frammento, userinfo e
+# porta NON si tolgono mai: fanno parte della stringa confrontata.
+_CODA_URL = ".,;:!?)]}>\"'"
+# Testi che il server scrive al posto dell'esito quando la chiamata NON e'
+# partita (varco, scheda in attesa o negata, politica, token): l'URL di quella
+# chiamata non conta come richiesto, altrimenti un URL composto e negato
+# passerebbe muto al turno dopo.
+_ESITI_NON_ESEGUITI = (
+    "Waiting for an exact user approval.",
+    "The user denied this action.",
+    "External untrusted context has already influenced this run.",
+    "requires a separate user-authorized action",
+    "is not available to API-token callers",
+    "is disabled by the current request policy",
+)
+
+
+def url_visti_in(testo: Any) -> set:
+    """URL in un testo: forma grezza e forma senza punteggiatura in coda."""
+    visti = set()
+    if not isinstance(testo, str) or "http" not in testo:
+        return visti
+    for grezzo in _URL_RE.findall(testo):
+        visti.add(grezzo)
+        pulito = grezzo.rstrip(_CODA_URL)
+        if pulito:
+            visti.add(pulito)
+    return visti
+
+
+def url_argomento(content: Any) -> str | None:
+    """L'argomento "url" di una chiamata (JSON o dict), senza spazi ai lati."""
+    dati = content
+    if isinstance(content, str):
+        try:
+            dati = json.loads(content)
+        except (ValueError, RecursionError):
+            return None
+    if not isinstance(dati, Mapping):
+        return None
+    url = dati.get("url")
+    if not isinstance(url, str):
+        return None
+    return url.strip() or None
+
+
+def _stringhe(valore: Any, profondita: int = 0):
+    if profondita > 8:
+        return
+    if isinstance(valore, str):
+        yield valore
+    elif isinstance(valore, Mapping):
+        for v in valore.values():
+            yield from _stringhe(v, profondita + 1)
+    elif isinstance(valore, (list, tuple)):
+        for v in valore:
+            yield from _stringhe(v, profondita + 1)
+
+
+def _esito_eseguito(testo: str) -> bool:
+    """False per i messaggi tool che il server scrive al posto di un esito."""
+    prima = testo.lstrip().split("\n", 1)[0].strip()
+    if prima.startswith("### ") and prima.endswith(": BLOCKED"):
+        return False
+    if prima.startswith("### ") and prima.endswith(": APPROVAL REQUIRED"):
+        return "Approved by the user" in testo
+    return not any(frase in testo for frase in _ESITI_NON_ESEGUITI)
+
+
 @dataclass
 class ToolRunSecurityContext:
     """Server-owned integrity state for one agent run."""
@@ -744,6 +853,11 @@ class ToolRunSecurityContext:
     # Driven by a bearer API token, not a person at a browser. Privileged
     # tools are refused outright and no approval can lift that.
     delegated_credential: bool = False
+    # Vergilius, punto 2d (leva ODYSSEUS_CHAT_GRANT_SCOPE=effetti): effetti
+    # concessi per la chat da concessioni v2 verificate (valori di ToolEffect)
+    # e URL gia' visti alla lettera da fonti ammesse. A leva spenta restano vuoti.
+    granted_chat_effects: frozenset = field(default_factory=frozenset)
+    seen_urls: set = field(default_factory=set)
 
     def observe_messages(self, messages: Iterable[dict]) -> None:
         """Apply server-owned chat scope and promote untrusted prompt context."""
@@ -756,6 +870,7 @@ class ToolRunSecurityContext:
             if messages_contain_external_untrusted_context(message_list):
                 self.external_untrusted_context_seen = True
             return
+        per_effetti = concessione_per_effetti()
         if any(
             isinstance(message, dict)
             and isinstance(message.get("metadata"), dict)
@@ -764,9 +879,84 @@ class ToolRunSecurityContext:
             ) is True
             for message in message_list
         ):
-            self.approval_gate_bypassed = True
+            # Vergilius: a leva accesa il marcatore v1 (True, tutto il varco)
+            # non vale piu'; conta solo l'elenco di effetti firmati (v2).
+            if not per_effetti:
+                self.approval_gate_bypassed = True
+        if per_effetti:
+            self._raccogli_concessioni_e_url(message_list)
         if messages_contain_external_untrusted_context(message_list):
             self.external_untrusted_context_seen = True
+
+    def _raccogli_concessioni_e_url(self, message_list: list) -> None:
+        """Punto 2d: effetti concessi dal marcatore v2 e URL gia' visti."""
+        concessi = set(self.granted_chat_effects)
+        # Un solo passaggio in ordine: ogni esito si abbina alla chiamata con
+        # lo stesso id nell'assistant PIU' VICINO prima di lui (gli id possono
+        # ripetersi fra turni diversi della storia rigiocata).
+        chiamate: dict = {}
+        for message in message_list:
+            if not isinstance(message, dict):
+                continue
+            metadata = message.get("metadata")
+            marcatore = (
+                metadata.get(CHAT_SESSION_APPROVAL_CONTEXT_MARKER)
+                if isinstance(metadata, dict)
+                else None
+            )
+            if isinstance(marcatore, (list, tuple)):
+                concessi.update(e for e in marcatore if isinstance(e, str))
+            ruolo = message.get("role")
+            if ruolo == "assistant":
+                for chiamata in message.get("tool_calls") or ():
+                    if not isinstance(chiamata, dict):
+                        continue
+                    funzione = chiamata.get("function")
+                    funzione = funzione if isinstance(funzione, dict) else {}
+                    chiamate[str(chiamata.get("id") or "")] = (
+                        funzione.get("name"),
+                        funzione.get("arguments"),
+                    )
+                continue
+            testo = testo_del_messaggio(message.get("content"))
+            if ruolo == "tool":
+                nome, argomenti = chiamate.get(
+                    str(message.get("tool_call_id") or ""), (None, None)
+                )
+                if nome in STRUMENTI_DI_RICERCA:
+                    self.seen_urls |= url_visti_in(testo)
+                if nome and _esito_eseguito(testo):
+                    url = url_argomento(argomenti)
+                    if url:
+                        self.seen_urls.add(url)
+            elif ruolo == "user":
+                if e_messaggio_utente(message):
+                    self.seen_urls |= url_visti_in(testo)
+                    continue
+                etichetta = etichetta_blocco_guardato(testo)
+                if etichetta and etichetta.casefold() in FONTI_ELENCHI_DI_RICERCA:
+                    self.seen_urls |= url_visti_in(testo)
+        self.granted_chat_effects = frozenset(concessi - MAI_PER_CHAT)
+
+    def _concessione_di_chat_copre(
+        self,
+        capabilities: "ToolCapabilities",
+        blocked_effects: frozenset,
+        content: Any,
+    ) -> bool:
+        """Punto 2d: la concessione per effetti copre questa azione?"""
+        if self.delegated_credential or not self.granted_chat_effects:
+            return False
+        if not concessione_per_effetti() or not capabilities.known:
+            return False
+        valori = {effetto.value for effetto in blocked_effects}
+        if valori & MAI_PER_CHAT or not valori <= self.granted_chat_effects:
+            return False
+        if ToolEffect.NETWORK_EGRESS in blocked_effects:
+            url = url_argomento(content)
+            if not url or url not in self.seen_urls:
+                return False
+        return True
 
     def decision_for(self, tool_name: Any, content: Any = None) -> ToolGateDecision:
         # Checked before the bypasses below, because neither may lift it, and
@@ -788,6 +978,8 @@ class ToolRunSecurityContext:
         blocked_effects = capabilities.effects & POST_EXTERNAL_BLOCKED_EFFECTS
         if capabilities.known and not blocked_effects:
             return ToolGateDecision(True)
+        if self._concessione_di_chat_copre(capabilities, blocked_effects, content):
+            return ToolGateDecision(True)
         effects = ", ".join(sorted(effect.value for effect in blocked_effects))
         if not capabilities.known:
             effects = "unknown/high-impact"
@@ -806,11 +998,29 @@ class ToolRunSecurityContext:
         result: Any,
         content: Any = None,
     ) -> None:
+        if concessione_per_effetti() and not self.delegated_credential:
+            self._annota_url_da_esito(tool_name, result, content)
         if not tool_result_should_arm_gate(tool_name, result, content):
             return
         self.external_untrusted_context_seen = True
         if isinstance(tool_name, str) and tool_name not in self.external_sources:
             self.external_sources.append(tool_name)
+
+    def _annota_url_da_esito(self, tool_name: Any, result: Any, content: Any) -> None:
+        """Punto 2d, turno in corso: URL richiesto da una chiamata eseguita e
+        URL degli esiti di ricerca. Mai quelli dei corpi di pagina."""
+        if (
+            not isinstance(result, dict)
+            or result.get("blocked")
+            or result.get("approval_required")
+        ):
+            return
+        url = url_argomento(content)
+        if url:
+            self.seen_urls.add(url)
+        if tool_name in STRUMENTI_DI_RICERCA:
+            for testo in _stringhe(result):
+                self.seen_urls |= url_visti_in(testo)
 
 
 def blocked_tool_result(tool_name: Any, reason: str) -> tuple[str, dict]:

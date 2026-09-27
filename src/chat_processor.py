@@ -30,6 +30,33 @@ INTESTAZIONE_INDICE_SKILL = (
 ETICHETTA_INDICE_SKILL = "available skills index"
 
 
+# Vergilius, stanza 1 punto 1a: la memoria smette di armare il varco solo se
+# nasce dal testo dell'utente. ODYSSEUS_MEMORY_GATE_TRUSTED_SOURCES = elenco di
+# source fidate separate da virgola (casefold); vuota = ogni blocco memoria arma
+# il varco, come prima. Un blocco arma se ALMENO UNA memoria ha una source
+# fuori elenco (o nessuna source). Cambia solo metadata.tool_gate_untrusted:
+# testo, etichetta e ordine del blocco restano identici (cache intatta).
+MEMORY_GATE_TRUSTED_SOURCES_ENV = "ODYSSEUS_MEMORY_GATE_TRUSTED_SOURCES"
+
+
+def _memorie_armano_varco(entries) -> bool:
+    fidate = {
+        parte.strip().casefold()
+        for parte in (os.getenv(MEMORY_GATE_TRUSTED_SOURCES_ENV, "") or "").split(",")
+        if parte.strip()
+    }
+    if not fidate:
+        return True
+    memorie = list(entries or [])
+    if not memorie:
+        return True
+    for memoria in memorie:
+        fonte = memoria.get("source") if isinstance(memoria, dict) else None
+        if str(fonte or "").strip().casefold() not in fidate:
+            return True
+    return False
+
+
 def _clean_search_query(query: str, max_len: int = 200) -> str:
     """Strip fenced code blocks from a search query while preserving inline
     code text.
@@ -362,6 +389,7 @@ class ChatProcessor:
                         "Pinned memory context. Some pinned memories are only "
                         f"included when relevant:\n- {pinned_text}"
                     ),
+                    arm_tool_gate=_memorie_armano_varco(selected_pinned),
                 ))
                 for m in selected_pinned:
                     self._last_used_memories.append({"text": m["text"], "category": m.get("category", "fact"), "type": "pinned"})
@@ -379,6 +407,7 @@ class ChatProcessor:
                             "Memory context. Do not reference unless the user asks "
                             f"about these topics.\n{ext_text}"
                         ),
+                        arm_tool_gate=_memorie_armano_varco(relevant),
                     ))
                     for m in relevant:
                         self._last_used_memories.append({"text": m["text"], "category": m.get("category", "fact"), "type": "recalled"})

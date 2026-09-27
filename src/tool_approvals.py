@@ -20,11 +20,34 @@ from typing import Any
 from src.tool_approval_scopes import (
     CHAT_SESSION_APPROVAL_DECISION,
     DENY_APPROVAL_DECISION,
+    MAI_PER_CHAT,
     TASK_APPROVAL_DECISION,
     ToolApprovalScope,
+    concessione_per_effetti,
     scope_for_decision,
 )
-from src.tool_capabilities import ToolCapabilities, capabilities_for_action
+from src.tool_capabilities import (
+    POST_EXTERNAL_BLOCKED_EFFECTS,
+    ToolCapabilities,
+    capabilities_for_action,
+)
+
+
+def concedibile_per_chat(tool_name: Any, content: Any, effects: Any) -> bool:
+    """Vergilius, punto 2b: questa azione si puo' concedere per tutta la chat?
+
+    No se tocca un effetto di MAI_PER_CHAT o se lo strumento e' ignoto
+    (capabilities.known False). Gli effetti sono quelli sigillati dal server.
+    """
+    if {str(e) for e in (effects or ())} & MAI_PER_CHAT:
+        return False
+    return bool(capabilities_for_action(tool_name, content).known)
+
+
+def effetti_concessi_per_chat(effects: Any) -> list[str]:
+    """Gli effetti che una concessione di chat su questa azione coprirebbe."""
+    bloccati = {effetto.value for effetto in POST_EXTERNAL_BLOCKED_EFFECTS}
+    return sorted({str(e) for e in (effects or ())} & bloccati)
 
 
 DEFAULT_APPROVAL_TTL_SECONDS = 10 * 60
@@ -164,6 +187,33 @@ class PendingToolApproval:
     continuation_query: str = ""
 
     def public_payload(self, *, reason: str | None = None) -> dict[str, Any]:
+        payload = self._public_payload(reason=reason)
+        if concessione_per_effetti():
+            # Vergilius, punto 2b/2e: a leva accesa l'opzione "per tutta la
+            # chat" c'e' solo se l'azione e' concedibile, e dice quali effetti
+            # copre. Solo copia per la scheda: la firma usa gli effetti del
+            # server, e consume() declassa comunque un "approve" mandato a mano.
+            opzioni = []
+            for opzione in payload["options"]:
+                if opzione.get("value") == CHAT_SESSION_APPROVAL_DECISION:
+                    if not concedibile_per_chat(self.tool_name, self.content, self.effects):
+                        continue
+                    opzione = dict(
+                        opzione,
+                        description=(
+                            "Execute the sealed action and, later in this chat, stop "
+                            "asking only for the effects listed here. Code execution, "
+                            "external side effects, destructive or admin actions and "
+                            "unknown tools always ask again; web pages open without "
+                            "asking only at links already seen."
+                        ),
+                        grant_effects=effetti_concessi_per_chat(self.effects),
+                    )
+                opzioni.append(opzione)
+            payload["options"] = opzioni
+        return payload
+
+    def _public_payload(self, *, reason: str | None = None) -> dict[str, Any]:
         return {
             "kind": "tool_approval",
             "approval_id": self.approval_id,
@@ -467,6 +517,16 @@ class ToolApprovalStore:
                 scope=ToolApprovalScope.SINGLE_ACTION,
                 allow_remaining_actions=False,
             )
+        if (
+            scope is ToolApprovalScope.CHAT_SESSION
+            and concessione_per_effetti()
+            and not concedibile_per_chat(
+                pending.tool_name, pending.content, pending.effects
+            )
+        ):
+            # Vergilius, punto 2b: il declassamento sta nel server, non solo
+            # nella scheda: "approve" si puo' mandare anche a mano.
+            scope = ToolApprovalScope.TASK
         return ExactToolApproval(
             pending,
             scope=scope,

@@ -27,7 +27,7 @@ from src.request_models import MemoryAddRequest
 from core.database import SessionLocal
 from src.llm_core import llm_call_async
 from services.memory.memory_extractor import audit_memories
-from src.auth_helpers import get_current_user, require_user
+from src.auth_helpers import get_current_user, is_delegated_credential, require_user
 from src.endpoint_resolver import resolve_endpoint
 from src.task_endpoint import resolve_task_endpoint
 from src.upload_limits import read_upload_limited, MEMORY_IMPORT_MAX_BYTES
@@ -49,6 +49,23 @@ def _load_for_update(memory_manager) -> List[Dict[str, Any]]:
         raise HTTPException(
             503, "Memory store is temporarily unreadable — no changes were made."
         )
+
+
+def _fonte_decisa_dal_server(request: Request, fonte_client: Optional[str]) -> str:
+    """Vergilius, stanza 1 punto 1c: la source di /api/memory/add la decide il server.
+
+    Sempre, senza leva (correzione di integrita'): la source dice al varco da
+    dove viene una memoria (ODYSSEUS_MEMORY_GATE_TRUSTED_SOURCES), quindi un
+    client non puo' dichiararsi "user" o "auto_user" a piacere. Token API ->
+    "api"; dal browser "user" (o niente) -> "user"; qualunque altro valore,
+    "import" compreso -> "import".
+    """
+    if is_delegated_credential(request):
+        return "api"
+    fonte = str(fonte_client or "").strip().casefold()
+    if not fonte or fonte == "user":
+        return "user"
+    return "import"
 
 
 def setup_memory_routes(memory_manager: MemoryManager, session_manager: SessionManager, memory_vector=None):
@@ -129,7 +146,8 @@ def setup_memory_routes(memory_manager: MemoryManager, session_manager: SessionM
                 raise HTTPException(404, "Session not found")
             _assert_session_owner(session_obj, user)
 
-        new_entry = memory_manager.add_entry(text, memory_data.source, memory_data.category, owner=user)
+        fonte = _fonte_decisa_dal_server(request, memory_data.source)
+        new_entry = memory_manager.add_entry(text, fonte, memory_data.category, owner=user)
         if memory_data.session_id:
             new_entry["session_id"] = memory_data.session_id
         all_mem = _load_for_update(memory_manager)

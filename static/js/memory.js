@@ -1246,7 +1246,9 @@ export async function extractMemory(sessionId) {
         await fetch(`${window.location.origin}/api/memory/add`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: s })
+          // Vergilius (varco, punto 1c): suggerimento estratto, non scritto
+          // dall'utente: il server lo salva come "import".
+          body: JSON.stringify({ text: s, source: 'import' })
         });
         btn.disabled = true;
         btn.textContent = 'saved';
@@ -1374,7 +1376,7 @@ async function handleImportFile(file) {
             await fetch(`${window.location.origin}/api/memory/add`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ text: s.text, category: s.category })
+              body: JSON.stringify({ text: s.text, category: s.category, source: 'import' })
             });
             saved++;
           } catch (e) { /* skip */ }
@@ -1416,7 +1418,7 @@ async function handleImportFile(file) {
           await fetch(`${window.location.origin}/api/memory/add`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: item.text, category: item.category })
+            body: JSON.stringify({ text: item.text, category: item.category, source: 'import' })
           });
           item.active = false;
           div.remove();

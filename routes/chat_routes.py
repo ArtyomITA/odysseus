@@ -75,7 +75,7 @@ from src.tool_policy import (
     web_search_enabled_for_turn,
 )
 from src.tool_approvals import tool_approval_store
-from src.tool_approval_scopes import stamp_chat_session_grant
+from src.tool_approval_scopes import concessione_per_effetti, stamp_chat_session_grant
 from src.tool_security import delegated_credential_blocked_tools
 
 logger = logging.getLogger(__name__)
@@ -154,13 +154,23 @@ def _riscrivi_attesa_risolta(metadata: Dict[str, Any], event: Dict[str, Any],
             return
 
 
-def _mark_tool_approval_resolved(sess, approval_id: Any, decision: Any) -> bool:
+def _mark_tool_approval_resolved(sess, approval_id: Any, decision: Any, exact: Any = None) -> bool:
     """Persist a consumed approval decision on its existing tool event."""
 
     approval_key = str(approval_id or "")
     normalized_decision = str(decision or "").strip().lower()
     if not approval_key or normalized_decision not in {"approve", "approve_task", "deny"}:
         return False
+    # Vergilius, punto 2b (leva ODYSSEUS_CHAT_GRANT_SCOPE=effetti): si firma per
+    # la chat solo se consume() ha dato davvero CHAT_SESSION, con gli effetti
+    # della scheda sigillata sul server (exact.pending), mai con quelli della
+    # copia nel browser. Un "approve" declassato a TASK si registra come tale.
+    grant_effects = None
+    if concessione_per_effetti() and normalized_decision == "approve":
+        if exact is not None and getattr(exact, "grants_chat_session", False):
+            grant_effects = tuple(exact.pending.effects)
+        else:
+            normalized_decision = "approve_task"
 
     message_id = None
     resolved_metadata = None
@@ -182,6 +192,7 @@ def _mark_tool_approval_resolved(sess, approval_id: Any, decision: Any) -> bool:
                 ask_user,
                 getattr(sess, "id", ""),
                 normalized_decision,
+                effects=grant_effects,
             )
             _riscrivi_attesa_risolta(metadata, event, normalized_decision)
             message_id = metadata.get("_db_id")
@@ -1470,6 +1481,7 @@ def setup_chat_routes(
                     sess,
                     tool_approval_id,
                     decision,
+                    exact=exact_tool_approval,
                 ):
                     logger.warning(
                         "Tool approval %s was consumed but its persisted card could not be marked resolved",
