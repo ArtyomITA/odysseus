@@ -697,6 +697,11 @@ POST_EXTERNAL_BLOCKED_EFFECTS = frozenset(
 class ToolGateDecision:
     allowed: bool
     reason: str | None = None
+    # Vergilius, stanza 2 voce R0: True quando il rifiuto viene dal controllo
+    # degli irreversibili sul desktop. Chi crea la scheda la sigilla come
+    # "varco armato", cosi' l'approvazione si puo' eseguire anche in una corsa
+    # dove il varco esterno non era ancora scattato.
+    irreversibile: bool = False
 
 
 _EXTERNAL_MESSAGE_SOURCES = frozenset(
@@ -757,6 +762,19 @@ MARCA_STORIA_RIGIOCATA = "_storia_rigiocata"
 
 def provenienza_fra_i_turni() -> bool:
     return str(os.getenv(GATE_REPLAY_TAINT_ENV, "") or "").strip() == "1"
+
+
+# ── Vergilius, stanza 2 voce R0: irreversibili sul desktop ─────────────────
+# Con ODYSSEUS_PC_IRREVERSIBILI_SCHEDA=1 un'azione irreversibile sul PC (clic su
+# Invia/Elimina, alt+f4, Type con Invio, PowerShell...) chiede SEMPRE una scheda
+# nuova, anche dentro un compito o una chat gia' approvati. Vuota o 0 = come
+# prima. La decide il proprietario; il classificatore sta in
+# src/tool_execution.py (azione_desktop_irreversibile).
+PC_IRREVERSIBILI_ENV = "ODYSSEUS_PC_IRREVERSIBILI_SCHEDA"
+
+
+def pc_irreversibili_scheda() -> bool:
+    return str(os.getenv(PC_IRREVERSIBILI_ENV, "") or "").strip() == "1"
 
 
 # ── Vergilius, stanza 1 punto 2d: URL gia' visti alla lettera ──────────────
@@ -858,6 +876,10 @@ class ToolRunSecurityContext:
     # e URL gia' visti alla lettera da fonti ammesse. A leva spenta restano vuoti.
     granted_chat_effects: frozenset = field(default_factory=frozenset)
     seen_urls: set = field(default_factory=set)
+    # Vergilius, stanza 2 voce R0: la chat della corsa, per leggere le
+    # etichette dell'ultimo Snapshot di QUESTA chat. Vuota = nessuna mappa
+    # (ogni clic a coordinate conta come irreversibile, a leva accesa).
+    session_id: str = ""
 
     def observe_messages(self, messages: Iterable[dict]) -> None:
         """Apply server-owned chat scope and promote untrusted prompt context."""
@@ -958,6 +980,23 @@ class ToolRunSecurityContext:
                 return False
         return True
 
+    def _irreversibile_sul_desktop(self, tool_name: Any, content: Any) -> str | None:
+        """R0: motivo se l'azione e' irreversibile sul desktop, altrimenti None."""
+        if not pc_irreversibili_scheda():
+            return None
+        if not isinstance(tool_name, str) or not tool_name.startswith("mcp__"):
+            return None
+        try:
+            # Import tardivo: tool_execution importa gia' questo modulo.
+            from src.tool_execution import irreversibile_nella_sessione
+
+            return irreversibile_nella_sessione(tool_name, content, self.session_id)
+        except Exception as exc:  # nel dubbio e' irreversibile
+            return (
+                f"the irreversible-action check could not run "
+                f"({type(exc).__name__}), so the action is treated as irreversible"
+            )
+
     def decision_for(self, tool_name: Any, content: Any = None) -> ToolGateDecision:
         # Checked before the bypasses below, because neither may lift it, and
         # kept independent of external_untrusted_context_seen so it holds on a
@@ -969,6 +1008,21 @@ class ToolRunSecurityContext:
                     f"Tool '{tool_name}' is not available to API-token callers. "
                     "It requires an interactive session."
                 ),
+            )
+        # Vergilius, stanza 2 voce R0: anche questo prima dei bypass ("Allow
+        # for this task", "Allow for this chat session", concessione di chat
+        # per effetti) e indipendente dal varco esterno: un'azione irreversibile
+        # sul desktop chiede sempre la sua scheda. Leva spenta = nessun effetto.
+        motivo = self._irreversibile_sul_desktop(tool_name, content)
+        if motivo:
+            return ToolGateDecision(
+                False,
+                (
+                    f"Irreversible action on the PC: {motivo}. Every irreversible "
+                    "desktop action needs its own approval, even inside a task or "
+                    "chat that was already approved."
+                ),
+                irreversibile=True,
             )
         if self.approval_gate_bypassed:
             return ToolGateDecision(True)

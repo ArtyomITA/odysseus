@@ -162,6 +162,17 @@ golden su 5 conversazioni registrate).
 Il formato delle skill ha il campo nuovo `tools:` (nomi esatti degli strumenti citati): una skill senza il campo
 si salva identica a prima.
 
+### Varco sulle azioni irreversibili del desktop, spento: decide il proprietario (stanza 2, 27 settembre)
+
+`ODYSSEUS_PC_IRREVERSIBILI_SCHEDA` (vuota = 0, come prima). Con 1 ogni azione irreversibile sul PC chiede una scheda
+nuova anche dopo «Allow for this task» o «Allow for this chat session»: clic su Invia, Elimina, Conferma, Acquista,
+Pubblica, Esci o su OK e Sì dentro un dialogo, alt+f4, Canc, Invio, ctrl+s, Type con Invio, a capo o tab, PowerShell,
+FileSystem in scrittura, Registry, Process kill. Il classificatore (`azione_desktop_irreversibile` in
+`src/tool_execution.py`) legge l'etichetta dall'ultimo Snapshot della chat: coordinate che non combaciano con nessun
+elemento, o una mappa scaduta (dopo ogni azione sul desktop o dopo 120 s), contano come irreversibili. È un varco di
+sicurezza, non un vincolo sulla risposta (sezione 1): la stanza 2 raccomanda di accenderlo. Accesa sempre, anche a leva
+spenta: la guardia della finestra in primo piano vale ora anche per MultiSelect e MultiEdit.
+
 ---
 
 ## 5. Cosa hanno mostrato le prove (19 settembre 2026)

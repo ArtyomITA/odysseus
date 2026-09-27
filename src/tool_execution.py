@@ -18,6 +18,7 @@ import re
 import stat
 import sys
 import time
+import unicodedata
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
 
@@ -28,7 +29,11 @@ from src.tool_security import (
     is_public_blocked_tool,
     owner_is_admin_or_single_user,
 )
-from src.tool_capabilities import ToolRunSecurityContext, blocked_tool_result
+from src.tool_capabilities import (
+    ToolRunSecurityContext,
+    blocked_tool_result,
+    pc_irreversibili_scheda,
+)
 from src.tool_approvals import ExactToolApproval
 from src.tool_policy import ToolPolicy
 from src.constants import (
@@ -604,6 +609,10 @@ def _parse_qualified_mcp_args(tool: str, content: str) -> tuple[Dict, Optional[s
 # illeggibile e il modello riprovava all'infinito (QA 20 set, turni PC-2b/PC-4).
 _WINDOWS_MCP_POINT_ARGS = ("loc", "from_loc", "to_loc")
 _WINDOWS_MCP_POINT_TOOLS = ("Click", "Type", "Scroll", "Move", "Drag")
+# Stanza 2, emendamento A1: anche MultiSelect/MultiEdit (`locs`) cliccano e
+# scrivono sul desktop. Oggi il server li esclude (--exclude-tools), ma se
+# tornassero raggiungibili non devono saltare guardia e normalizzazione.
+_WINDOWS_MCP_MULTI_TOOLS = ("MultiSelect", "MultiEdit")
 
 
 def _coerce_point(value: Any) -> Optional[list]:
@@ -642,9 +651,54 @@ def _coerce_point(value: Any) -> Optional[list]:
     return punto
 
 
+def _normalize_windows_multi_locs(bare: str, args: Dict) -> tuple[Dict, Optional[str]]:
+    """Stanza 2, A1: `locs` di MultiSelect ([[x, y], ...]) e MultiEdit
+    ([[x, y, testo], ...]), anche passati come stringa JSON."""
+    grezzo = args.get("locs")
+    if grezzo is None:
+        return args, None
+    if isinstance(grezzo, str):
+        try:
+            grezzo = json.loads(grezzo)
+        except (json.JSONDecodeError, TypeError):
+            grezzo = None
+    esempio = (
+        '"locs": [[742, 318], [742, 350]]'
+        if bare == "MultiSelect"
+        else '"locs": [[742, 318, "text"], [742, 350, "text"]]'
+    )
+    errore = (
+        f"{bare}: `locs` must be a list of SCREEN PIXEL points, like {esempio}. "
+        "Browser refs, element names or window titles cannot be used on a desktop "
+        "tool. Get the numbers first: call `vista_schermo` and copy the (x, y) "
+        "shown at the start of the `albero_ui` line for each element."
+    )
+    if not isinstance(grezzo, list):
+        return args, errore
+    fissi = []
+    for voce in grezzo:
+        if bare == "MultiSelect":
+            punto = _coerce_point(voce)
+            if punto is None:
+                return args, errore
+            fissi.append(punto)
+            continue
+        if not isinstance(voce, (list, tuple)) or len(voce) != 3:
+            return args, errore
+        punto = _coerce_point(list(voce[:2]))
+        if punto is None:
+            return args, errore
+        fissi.append([punto[0], punto[1], voce[2]])
+    fixed = dict(args)
+    fixed["locs"] = fissi
+    return fixed, None
+
+
 def _normalize_windows_point_args(tool: str, args: Dict) -> tuple[Dict, Optional[str]]:
     """Normalizza `loc` per i tool Windows-MCP, o spiega in inglese che cosa serve."""
     bare = tool.rsplit("__", 1)[-1]
+    if bare in _WINDOWS_MCP_MULTI_TOOLS and isinstance(args, dict):
+        return _normalize_windows_multi_locs(bare, args)
     if bare not in _WINDOWS_MCP_POINT_TOOLS or not isinstance(args, dict):
         return args, None
     fixed = dict(args)
@@ -697,7 +751,11 @@ _ALIAS_FINESTRE = {
     "wordpad": ("wordpad",),
 }
 
-_WINDOWS_MCP_INPUT_TOOLS = ("Click", "Type", "Scroll", "Shortcut", "Drag", "Move")
+_WINDOWS_MCP_INPUT_TOOLS = (
+    "Click", "Type", "Scroll", "Shortcut", "Drag", "Move",
+    # Stanza 2, emendamento A1: sempre acceso (guardia di sicurezza che mancava).
+    "MultiSelect", "MultiEdit",
+)
 
 # Ultimo bersaglio dichiarato dal modello, per sessione: lo scrive un `App`
 # riuscito. Senza un bersaglio dichiarato non si scrive da nessuna parte.
@@ -810,6 +868,648 @@ def _ricorda_bersaglio_pc(tool: str, args: Dict, session_id: Optional[str], resu
     modo = str((args or {}).get("mode") or "").strip().lower()
     if nome and modo in {"launch", "switch"}:
         _BERSAGLIO_PC[str(session_id or "")] = nome
+
+
+# ---------------------------------------------------------------------------
+# Vergilius, stanza 2 voce R0: azioni irreversibili sul desktop (27 set 2026)
+# ---------------------------------------------------------------------------
+# Con ODYSSEUS_PC_IRREVERSIBILI_SCHEDA=1 (la decide il proprietario) ogni azione
+# irreversibile sul PC chiede una scheda nuova anche dentro un compito o una
+# chat gia' approvati: il controllo sta in ToolRunSecurityContext.decision_for
+# (src/tool_capabilities.py), prima dei bypass. Qui c'e' il classificatore
+# unico, lo stesso che usera' pc_sequenza sull'etichetta RISOLTA, e la mappa
+# etichetta-coordinate dell'ultimo Snapshot di ogni chat.
+# Principio: nel dubbio e' irreversibile. Coordinate che non combaciano con un
+# elemento dell'ultimo Snapshot, elementi indicati per id (`label`), mappa
+# scaduta, strumenti Windows-MCP sconosciuti e tasti non riconosciuti contano
+# come irreversibili.
+
+# Server MCP del desktop: i suoi strumenti sconosciuti sono irreversibili.
+_PC_SERVER_DESKTOP = "windows"
+# Strumenti Windows-MCP che non cambiano il desktop (o lo leggono soltanto):
+# non sono irreversibili e non fanno scadere la mappa delle etichette.
+_PC_SOLA_LETTURA = frozenset({
+    "Snapshot", "Screenshot", "Wait", "WaitFor", "Scrape", "Clipboard",
+    "DisplayInventory",
+})
+# Strumenti con effetto che il classificatore conosce per nome (anche su un
+# server MCP con un altro nome, come fanno la guardia e la normalizzazione).
+_PC_CLASSIFICATI = frozenset({
+    "Click", "Type", "Scroll", "Move", "Drag", "Shortcut", "MultiSelect",
+    "MultiEdit", "App", "Notification", "PowerShell", "FileSystem", "Registry",
+    "Process",
+})
+
+# Verbi che rendono irreversibile un clic OVUNQUE (parola intera, minuscole,
+# senza accenti). Italiano e inglese.
+_RE_VERBI_IRREVERSIBILI = re.compile(
+    r"(?:"
+    r"invia(?:re|lo|la|li|le|rlo|rla|rli|rle)?|spedisci|inoltra(?:re)?"
+    r"|elimina(?:re|lo|la|li|le|rlo|rla|rli|rle)?"
+    r"|cancella(?:re|lo|la|li|le|rlo|rla|rli|rle)?"
+    r"|rimuovi(?:lo|la|li|le)?|rimuovere|cestina(?:re)?|cestino|svuota(?:re)?"
+    r"|paga(?:re)?|acquista(?:re)?|compra(?:re)?"
+    r"|conferma(?:re)?|confermo"
+    r"|sovrascrivi|sovrascrivere|sostituisci|sostituire"
+    r"|scarta(?:re)?"
+    r"|installa(?:re)?|disinstalla(?:re)?"
+    r"|pubblica(?:re)?"
+    r"|esci|uscire|disconnetti(?:ti)?"
+    r"|formatta(?:re)?|reimposta(?:re)?|riavvia(?:re)?|spegni|arresta"
+    r"|termina(?:re)?|esegui(?:re)?"
+    r"|send|forward|submit|post|publish"
+    r"|delete|remove|trash|recycle|erase|wipe|empty|clear|discard"
+    r"|pay|buy|purchase|checkout|confirm|overwrite|replace"
+    r"|install|uninstall|format|reset|restart|shutdown|terminate|kill|run"
+    r"|exit|quit|logout|logoff|signout"
+    r")"
+)
+# Frasi di piu' parole con lo stesso valore.
+_FRASI_IRREVERSIBILI = (
+    ("non", "salvare"), ("don", "t", "save"), ("dont", "save"),
+    ("do", "not", "save"), ("sign", "out"), ("log", "out"), ("log", "off"),
+    ("shut", "down"), ("end", "task"), ("place", "order"), ("order", "now"),
+    ("ordina", "ora"),
+)
+# Conferme che sono irreversibili solo dentro un dialogo (o se non si sa):
+# contano come prima parola dell'etichetta.
+_CONFERME_DI_DIALOGO = frozenset({
+    "ok", "si", "yes", "continua", "continuare", "continue", "procedi",
+    "proceed", "accetta", "accept", "consenti", "allow", "applica", "apply",
+})
+# Pulsanti che fanno di una finestra un dialogo di conferma.
+_ANNULLA_DI_DIALOGO = frozenset({("annulla",), ("cancel",), ("no",)})
+# Parole del titolo che indicano un dialogo di conferma o di avviso.
+_TITOLI_DI_DIALOGO = frozenset({
+    "conferma", "confermare", "confirm", "confirmation", "elimina", "eliminare",
+    "delete", "sostituisci", "sostituire", "replace", "sovrascrivi", "overwrite",
+    "avviso", "warning", "attenzione", "salvare", "vuoi", "dialog", "dialogo",
+})
+_FRASI_TITOLI_DI_DIALOGO = (
+    ("salva", "con", "nome"), ("save", "as"), ("save", "changes"),
+    ("do", "you", "want"), ("sei", "sicuro"), ("are", "you", "sure"),
+    ("controllo", "account", "utente"), ("user", "account", "control"),
+)
+# Doppio clic su un file che si esegue.
+_RE_ESEGUIBILE = re.compile(
+    r"\.(?:exe|msi|msix|appx|bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|scr|com|pif"
+    r"|lnk|reg|hta|cpl|msc|jar)\s*$",
+    re.IGNORECASE,
+)
+# Caratteri che Windows-MCP trasforma in Invio (\n) o salta (\r); gli altri
+# separatori di riga per prudenza.
+_RIGHE_A_CAPO = "\n\r\x0b\x0c\x1c\x1d\x1e\x85  "
+
+# Tasti come li capisce Windows-MCP (uia.SpecialKeyNames + i suoi alias).
+_TASTI_MODIFICATORI = {
+    "ctrl": "ctrl", "control": "ctrl", "lctrl": "ctrl", "rctrl": "ctrl",
+    "lcontrol": "ctrl", "rcontrol": "ctrl",
+    "alt": "alt", "lalt": "alt", "ralt": "alt", "option": "alt",
+    "shift": "shift", "lshift": "shift", "rshift": "shift",
+    "win": "win", "lwin": "win", "rwin": "win", "windows": "win", "command": "win",
+}
+_TASTI_NOMINATI = {
+    "return": "enter", "enter": "enter", "delete": "delete", "del": "delete",
+    "esc": "escape", "escape": "escape", "space": "space", "back": "backspace",
+    "backspace": "backspace", "tab": "tab", "clear": "clear", "pause": "pause",
+    "capital": "capslock", "capslock": "capslock", "prior": "pageup",
+    "pageup": "pageup", "next": "pagedown", "pagedown": "pagedown", "end": "end",
+    "home": "home", "left": "left", "up": "up", "right": "right", "down": "down",
+    "print": "print", "snapshot": "printscreen", "printscreen": "printscreen",
+    "insert": "insert", "ins": "insert", "help": "help", "apps": "apps",
+    "numlock": "numlock", "scroll": "scrolllock", "scrolllock": "scrolllock",
+    "multiply": "multiply", "add": "add", "separator": "separator",
+    "subtract": "subtract", "decimal": "decimal", "divide": "divide",
+    "volume_mute": "volume", "volume_down": "volume", "volume_up": "volume",
+    "media_next_track": "media", "media_prev_track": "media",
+    "media_stop": "media", "media_play_pause": "media",
+    "browser_back": "browser", "browser_forward": "browser",
+    "browser_refresh": "browser", "browser_stop": "browser",
+    "browser_search": "browser", "browser_favorites": "browser",
+    "browser_home": "browser",
+    # Tasti che eseguono, accettano o sospendono: irreversibili sotto.
+    "execute": "execute", "accept": "accept", "select": "select",
+    "sleep": "sleep", "launch_mail": "launch", "launch_media_select": "launch",
+    "launch_app1": "launch", "launch_app2": "launch",
+}
+_TASTI_NOMINATI.update({f"f{i}": f"f{i}" for i in range(1, 25)})
+_TASTI_NOMINATI.update({f"numpad{i}": f"numpad{i}" for i in range(10)})
+_TASTI_SEMPRE_IRREVERSIBILI = frozenset({"delete", "execute", "accept", "sleep", "launch"})
+_COMBINAZIONI_IRREVERSIBILI = frozenset({
+    (frozenset({"alt"}), "f4"), (frozenset({"ctrl"}), "f4"),
+    (frozenset({"ctrl"}), "w"), (frozenset({"ctrl", "shift"}), "w"),
+    (frozenset({"ctrl"}), "q"), (frozenset({"ctrl", "shift"}), "q"),
+    (frozenset({"ctrl"}), "s"), (frozenset({"ctrl"}), "d"),
+    (frozenset({"alt"}), "s"),
+})
+# Invio che NON conferma: a capo nei campi (shift) e proprieta' (alt).
+_INVIO_INNOCUO = frozenset({frozenset({"shift"}), frozenset({"alt"})})
+
+# Mappa etichetta-coordinate dell'ultimo Snapshot, per chat. La scrive chi
+# legge lo Snapshot (vista_schermo, mcp__windows__Snapshot, domani
+# pc_sequenza), solo a leva accesa. Scade dopo ogni azione sul desktop
+# eseguita e dopo _MAPPA_PC_DURATA_S secondi: dopo un'azione alle stesse
+# coordinate puo' esserci un altro pulsante (un dialogo appena aperto).
+_MAPPA_PC: "collections.OrderedDict[str, Dict[str, Any]]" = collections.OrderedDict()
+_MAPPA_PC_DURATA_S = 120.0
+_MAPPA_PC_MAX_SESSIONI = 64
+_adesso = time.monotonic
+
+_RE_NODO_PC = re.compile(r"^[ \t│]*[├└]── (.*)$")
+_RE_ELEMENTO_PC = re.compile(r"^\((-?\d+),\s*(-?\d+)\) (.*)$")
+_RE_RIGA_FINESTRA_PC = re.compile(
+    r"^(.*\S)\s{2,}-?\d+\s{2,}\S+\s{2,}-?\d+\s{2,}-?\d+\s{2,}-?\d+\s*$"
+)
+
+
+def _parole_pc(testo: Any) -> list:
+    """Minuscole, senza accenti ne' mnemonici (&), solo lettere e cifre."""
+    t = unicodedata.normalize("NFKD", str(testo or "").casefold())
+    t = "".join(c for c in t if not unicodedata.combining(c)).replace("&", "")
+    return re.findall(r"[a-z0-9]+", t)
+
+
+def _contiene_frase(parole: list, frasi) -> bool:
+    for frase in frasi:
+        n = len(frase)
+        for i in range(len(parole) - n + 1):
+            if tuple(parole[i:i + n]) == frase:
+                return True
+    return False
+
+
+def titolo_da_dialogo(titolo: Any) -> Optional[bool]:
+    """True se il titolo e' di un dialogo di conferma, None se non si sa."""
+    if not isinstance(titolo, str) or not titolo.strip():
+        return None
+    parole = _parole_pc(titolo)
+    if set(parole) & _TITOLI_DI_DIALOGO or _contiene_frase(parole, _FRASI_TITOLI_DI_DIALOGO):
+        return True
+    return False
+
+
+def _etichetta_irreversibile(etichetta: str, in_dialogo: Optional[bool]) -> bool:
+    parole = _parole_pc(etichetta)
+    if any(_RE_VERBI_IRREVERSIBILI.fullmatch(p) for p in parole):
+        return True
+    if _contiene_frase(parole, _FRASI_IRREVERSIBILI):
+        return True
+    # "OK", "Si'", "Yes"...: irreversibili dentro un dialogo, o se non si sa.
+    return bool(parole) and parole[0] in _CONFERME_DI_DIALOGO and in_dialogo is not False
+
+
+def _vero(valore: Any) -> bool:
+    """Booleano letto con prudenza: tutto cio' che non e' chiaramente falso."""
+    if valore is None or valore is False:
+        return False
+    if isinstance(valore, (int, float)) and not isinstance(valore, bool):
+        return valore != 0
+    if isinstance(valore, str):
+        return valore.strip().lower() not in {"", "false", "0", "no", "off", "none", "null"}
+    return True
+
+
+def _clic_n(valore: Any) -> int:
+    try:
+        return int(valore)
+    except (TypeError, ValueError):
+        return 1
+
+
+def _descrivi_bersaglio(etichetta: str, titolo: Any) -> str:
+    testo = f'"{str(etichetta)[:80]}"'
+    if isinstance(titolo, str) and titolo.strip():
+        testo += f' in window "{titolo.strip()[:60]}"'
+    return testo
+
+
+def _dialogo(in_dialogo: Any, titolo: Any) -> Optional[bool]:
+    if in_dialogo is not None:
+        return bool(in_dialogo)
+    return titolo_da_dialogo(titolo)
+
+
+def _tasti_shortcut(testo: Any) -> Optional[list]:
+    """[(modificatori, tasto)] come li premera' Windows-MCP, None se illeggibile."""
+    if not isinstance(testo, str) or not testo.strip():
+        return None
+    mods: set = set()
+    tasti: list = []
+    for grezzo in testo.split("+"):
+        k = grezzo.strip()
+        if not k:
+            return None
+        if len(k) == 1:
+            # Un carattere entra nella stringa di SendKeys cosi' com'e': le
+            # parentesi aprono gruppi e sequenze, quindi non si leggono.
+            if k in "{}()":
+                return None
+            tasti.append(k.lower())
+            continue
+        nome = k.lower()
+        if nome in _TASTI_MODIFICATORI:
+            mods.add(_TASTI_MODIFICATORI[nome])
+            continue
+        if nome in _TASTI_NOMINATI:
+            tasti.append(_TASTI_NOMINATI[nome])
+            continue
+        # Nome sconosciuto, spazi, graffe o ripetizioni ("Enter 3"): finisce
+        # dentro `{...}` di SendKeys e potrebbe premere qualunque cosa.
+        return None
+    if not tasti:
+        tasti.append("")  # solo modificatori (es. "win")
+    return [(frozenset(mods), tasto) for tasto in tasti]
+
+
+def _shortcut_irreversibile(testo: Any, in_dialogo: Optional[bool]) -> Optional[str]:
+    mostrato = str(testo)[:40]
+    combinazioni = _tasti_shortcut(testo)
+    if combinazioni is None:
+        return f'Shortcut "{mostrato}" with keys that cannot be checked'
+    for mods, tasto in combinazioni:
+        if tasto in _TASTI_SEMPRE_IRREVERSIBILI:
+            return f'Shortcut "{mostrato}"'
+        if tasto == "enter" and mods not in _INVIO_INNOCUO:
+            return f'Shortcut "{mostrato}" (Enter confirms or sends)'
+        if (mods, tasto) in _COMBINAZIONI_IRREVERSIBILI:
+            return f'Shortcut "{mostrato}"'
+        # Dentro un dialogo (o se non si sa) spazio, lettere e alt+lettera
+        # premono il pulsante col fuoco o con quel mnemonico.
+        if in_dialogo is not False and (
+            (tasto == "space" and not mods)
+            or (len(tasto) == 1 and tasto.isalnum() and mods <= {"alt"})
+        ):
+            stato = "inside a dialog" if in_dialogo else "with no fresh UI snapshot"
+            return f'Shortcut "{mostrato}" {stato} (it can press a dialog button)'
+    return None
+
+
+def azione_desktop_irreversibile(
+    tool: Any,
+    args: Any,
+    etichetta: Any = None,
+    titolo_finestra: Any = None,
+    *,
+    in_dialogo: Any = None,
+) -> Optional[str]:
+    """Classificatore unico degli irreversibili sul desktop (stanza 2, R0).
+
+    `tool`: nome qualificato o nudo di Windows-MCP; `args`: argomenti gia'
+    normalizzati; `etichetta`: etichetta dell'elemento alle coordinate (None =
+    non nota); `titolo_finestra`: finestra o dialogo che la contiene;
+    `in_dialogo` (True/False/None) vince sul titolo. Per MultiSelect/MultiEdit
+    `etichetta`, `titolo_finestra` e `in_dialogo` possono essere liste
+    allineate a `locs`.
+
+    Ritorna un motivo corto in inglese (per la scheda) se l'azione e'
+    irreversibile, altrimenti None. Nel dubbio e' irreversibile.
+    """
+    nudo = str(tool or "").rsplit("__", 1)[-1]
+    a = args if isinstance(args, dict) else {}
+
+    # A3: irreversibili per natura.
+    if nudo == "PowerShell":
+        return "PowerShell command"
+    if nudo in ("FileSystem", "Registry", "Process"):
+        modo = str(a.get("mode") or "").strip().lower()
+        sicuri = {
+            "FileSystem": {"read", "list", "search", "info"},
+            "Registry": {"get", "list"},
+            "Process": {"list"},
+        }[nudo]
+        if modo in sicuri:
+            return None
+        return f'{nudo} mode "{modo or "?"}"'
+    if nudo == "App":
+        modo = str(a.get("mode") or "launch").strip().lower()
+        if modo in {"launch", "switch", "resize"}:
+            return None
+        return f'App mode "{modo[:30]}" (runs an executable)'
+
+    if nudo == "Shortcut":
+        return _shortcut_irreversibile(a.get("shortcut"), _dialogo(in_dialogo, titolo_finestra))
+
+    if nudo in ("Click", "Type"):
+        if nudo == "Click":
+            if str(a.get("button") or "left").strip().lower() == "right":
+                return None  # apre solo un menu: conta la voce cliccata dopo
+            if _clic_n(a.get("clicks", 1)) == 0:
+                return None  # solo passaggio del mouse
+        else:
+            testo = a.get("text")
+            testo = testo if isinstance(testo, str) else str(testo or "")
+            if _vero(a.get("press_enter")):
+                return "Type with press_enter"
+            if any(c in testo for c in _RIGHE_A_CAPO):
+                return "Type text with a line break (it presses Enter)"
+            # Oltre A2: Windows-MCP manda "\t" come Tab. Il fuoco esce dal campo
+            # e i tasti dopo (uno spazio) possono premere il pulsante col fuoco.
+            if "\t" in testo:
+                return "Type text with a tab (the focus leaves the field and the next keys can press a button)"
+        # Type clicca sul punto prima di scrivere: il bersaglio conta come
+        # quello di un Click.
+        if a.get("label") is not None:
+            return (
+                f"{nudo} on an element id (label={str(a.get('label'))[:20]}), "
+                "which cannot be checked"
+            )
+        if a.get("loc") is None:
+            return f"{nudo} without coordinates"
+        if not isinstance(etichetta, str):
+            return f"{nudo} at {a.get('loc')} on an element that is not in the last UI snapshot"
+        if _etichetta_irreversibile(etichetta, _dialogo(in_dialogo, titolo_finestra)):
+            return f"{nudo} on {_descrivi_bersaglio(etichetta, titolo_finestra)}"
+        if nudo == "Click" and _clic_n(a.get("clicks", 1)) >= 2 and _RE_ESEGUIBILE.search(etichetta):
+            return f"double click on the executable file {_descrivi_bersaglio(etichetta, titolo_finestra)}"
+        return None
+
+    if nudo in ("MultiSelect", "MultiEdit"):
+        if a.get("labels") not in (None, [], ""):
+            return f"{nudo} on element ids (labels), which cannot be checked"
+        locs = a.get("locs")
+        if not isinstance(locs, list) or not locs:
+            return f"{nudo} without coordinates"
+
+        def _alla(valore: Any, i: int) -> Any:
+            if isinstance(valore, (list, tuple)):
+                return valore[i] if i < len(valore) else None
+            return valore
+
+        for i, voce in enumerate(locs):
+            if not isinstance(voce, (list, tuple)) or len(voce) < 2:
+                return f"{nudo} step {i + 1} without coordinates"
+            if nudo == "MultiSelect":
+                passo, sotto = "Click", {"loc": list(voce[:2])}
+            else:
+                testo = voce[2] if len(voce) > 2 else ""
+                passo, sotto = "Type", {"loc": list(voce[:2]), "text": testo, "clear": True}
+            motivo = azione_desktop_irreversibile(
+                passo, sotto, _alla(etichetta, i), _alla(titolo_finestra, i),
+                in_dialogo=_alla(in_dialogo, i),
+            )
+            if motivo:
+                return f"{nudo} step {i + 1}: {motivo}"
+        return None
+
+    if nudo in ("Move", "Drag"):
+        if nudo == "Move" and not _vero(a.get("drag")):
+            return None  # solo spostamento del puntatore
+        if a.get("label") is not None:
+            return (
+                f"drag onto an element id (label={str(a.get('label'))[:20]}), "
+                "which cannot be checked"
+            )
+        punto = a.get("to_loc") if nudo == "Drag" else a.get("loc")
+        if punto is None or not isinstance(etichetta, str):
+            return "drag and drop onto an element that is not in the last UI snapshot"
+        if _etichetta_irreversibile(etichetta, _dialogo(in_dialogo, titolo_finestra)):
+            return f"drag and drop onto {_descrivi_bersaglio(etichetta, titolo_finestra)}"
+        return None
+
+    if nudo in ("Scroll", "Notification") or nudo in _PC_SOLA_LETTURA:
+        return None
+    return f'unknown desktop tool "{nudo[:40]}"'
+
+
+def _nome_desktop(tool: Any) -> Optional[str]:
+    """Nome nudo se `tool` agisce sul desktop (Windows-MCP), altrimenti None."""
+    if not isinstance(tool, str) or not tool.startswith("mcp__"):
+        return None
+    if tool.startswith("mcp__builtin_browser__"):
+        return None
+    parti = tool.split("__", 2)
+    if len(parti) != 3 or not parti[2]:
+        return None
+    nudo = tool.rsplit("__", 1)[-1]
+    if parti[1] == _PC_SERVER_DESKTOP or nudo in _PC_CLASSIFICATI:
+        return nudo
+    return None
+
+
+def _testo_albero_pc(albero: Any) -> str:
+    """Toglie l'involucro JSON di FastMCP (`["..."]`) se c'e'."""
+    t = albero.strip() if isinstance(albero, str) else ""
+    if t.startswith("["):
+        try:
+            v = json.loads(t)
+        except (json.JSONDecodeError, ValueError):
+            v = None
+        if isinstance(v, list) and v and all(isinstance(p, str) for p in v):
+            return "\n".join(v)
+    return t
+
+
+def _leggi_albero_pc(albero: Any) -> Dict[str, Any]:
+    """Snapshot di Windows-MCP -> {"punti": {(x, y): [(etichetta, finestra,
+    dialogo)]}, "primo_piano": (finestra, dialogo) o None}."""
+    righe = _testo_albero_pc(albero).splitlines()
+    # Finestra col fuoco: tabella "Focused Window" dell'intestazione.
+    primo_piano, blocco, larghezza, dopo_trattini = "", "", 0, False
+    inizio = None
+    for i, riga in enumerate(righe):
+        s = riga.strip()
+        if s == "UI Tree:":
+            inizio = i + 1
+            break
+        if s.endswith(":"):
+            blocco, dopo_trattini = s[:-1], False
+            continue
+        if s and set(s) <= {"-", " "}:
+            larghezza, dopo_trattini = len(s.split("  ")[0]), True
+            continue
+        if blocco == "Focused Window" and dopo_trattini and s and not primo_piano:
+            # Colonne fisse Name, Depth, Status, Width, Height, Handle: prima
+            # dalla coda (il titolo puo' avere spazi doppi), poi dalla larghezza.
+            coda = _RE_RIGA_FINESTRA_PC.match(s)
+            if coda:
+                primo_piano = coda.group(1).strip()
+            else:
+                primo_piano = (riga[:larghezza] if larghezza else re.split(r"\s{2,}", s)[0]).strip()
+    # Nodi dell'albero, con le etichette su piu' righe riunite.
+    nodi: list = []
+    for riga in righe[inizio or 0:]:
+        m = _RE_NODO_PC.match(riga)
+        s = riga.strip()
+        if m:
+            nodi.append(m.group(1))
+        elif s.startswith('window "'):
+            nodi.append(s)
+        elif s.startswith("... [truncated"):
+            break
+        elif nodi and s:
+            nodi[-1] += " " + s
+    dialoghi: Dict[str, bool] = {}
+    elementi: list = []
+    corrente = ""
+    for nodo in nodi:
+        corpo = nodo.strip()
+        if corpo.startswith('window "') and corpo.endswith('"'):
+            corrente = corpo[len('window "'):-1]
+            dialoghi.setdefault(corrente, bool(titolo_da_dialogo(corrente)))
+            continue
+        dialoghi.setdefault(corrente, bool(titolo_da_dialogo(corrente)))
+        m = _RE_ELEMENTO_PC.match(corpo)
+        if not m:
+            # Contenitore (pannello, barra del titolo...): il suo nome puo'
+            # dire che dentro la finestra c'e' un dialogo ("Salva con nome").
+            k = corpo.find(' "')
+            if k >= 0 and titolo_da_dialogo(corpo[k + 1:]):
+                dialoghi[corrente] = True
+            continue
+        resto = m.group(3)
+        k = resto.find(' "')
+        dopo = resto[k + 1:] if k >= 0 else ""
+        j = dopo.find('"  [action:')
+        if j <= 0:
+            j = dopo.rfind('"')
+        etichetta = dopo[1:j] if j > 0 else dopo[1:]
+        if tuple(_parole_pc(etichetta)) in _ANNULLA_DI_DIALOGO:
+            dialoghi[corrente] = True
+        elementi.append(((int(m.group(1)), int(m.group(2))), etichetta, corrente))
+    punti: Dict[tuple, list] = {}
+    for punto, etichetta, finestra in elementi:
+        punti.setdefault(punto, []).append((etichetta, finestra, dialoghi.get(finestra, False)))
+    fuoco = None
+    if primo_piano:
+        dialogo = dialoghi.get(primo_piano)
+        if dialogo is None:
+            # Finestra col fuoco assente dall'albero: dialogo ignoto (None),
+            # salvo che lo dica il titolo.
+            dialogo = True if titolo_da_dialogo(primo_piano) else None
+        fuoco = (primo_piano, dialogo)
+    return {"punti": punti, "primo_piano": fuoco}
+
+
+def ricorda_albero_pc(session_id: Any, albero: Any) -> None:
+    """Chi legge uno Snapshot lo registra qui (solo a leva R0 accesa)."""
+    chiave = str(session_id or "")
+    if not chiave or not pc_irreversibili_scheda():
+        return
+    try:
+        mappa = _leggi_albero_pc(albero)
+    except Exception:
+        logger.debug("[pc-irreversibili] Snapshot illeggibile", exc_info=True)
+        _MAPPA_PC.pop(chiave, None)
+        return
+    mappa["quando"] = _adesso()
+    _MAPPA_PC.pop(chiave, None)
+    _MAPPA_PC[chiave] = mappa
+    while len(_MAPPA_PC) > _MAPPA_PC_MAX_SESSIONI:
+        _MAPPA_PC.popitem(last=False)
+
+
+def dimentica_albero_pc(session_id: Any) -> None:
+    _MAPPA_PC.pop(str(session_id or ""), None)
+
+
+def _mappa_valida(session_id: Any) -> Optional[Dict[str, Any]]:
+    chiave = str(session_id or "")
+    mappa = _MAPPA_PC.get(chiave) if chiave else None
+    if not mappa or _adesso() - mappa.get("quando", 0.0) > _MAPPA_PC_DURATA_S:
+        return None
+    return mappa
+
+
+def _aggiorna_mappa_pc(tool: str, session_id: Optional[str], result: Any) -> None:
+    """Dopo una chiamata al desktop partita davvero: lo Snapshot scrive la
+    mappa, ogni azione che puo' cambiare lo schermo la fa scadere."""
+    nudo = _nome_desktop(tool)
+    if nudo is None:
+        return
+    esito = result if isinstance(result, dict) else {}
+    if nudo == "Snapshot":
+        if not esito.get("exit_code") and not esito.get("error"):
+            ricorda_albero_pc(session_id, esito.get("stdout") or esito.get("output") or "")
+        return
+    if nudo not in _PC_SOLA_LETTURA:
+        dimentica_albero_pc(session_id)
+
+
+def _bersaglio_conta(nudo: str, args: Dict) -> bool:
+    """False quando l'azione non colpisce l'elemento sotto al punto."""
+    if nudo == "Click":
+        return (
+            str(args.get("button") or "left").strip().lower() != "right"
+            and _clic_n(args.get("clicks", 1)) != 0
+        )
+    if nudo == "Move":
+        return _vero(args.get("drag"))
+    return True
+
+
+def irreversibile_nella_sessione(tool: Any, content: Any, session_id: Any) -> Optional[str]:
+    """R0 per decision_for: legge gli argomenti come li leggera' l'esecuzione,
+    prende le etichette dall'ultimo Snapshot della chat e chiama il
+    classificatore. None = non irreversibile, o rifiutato comunque prima di
+    toccare il desktop (coordinate illeggibili)."""
+    nudo = _nome_desktop(tool)
+    if nudo is None:
+        return None
+    args, _ = _parse_qualified_mcp_args(tool, content if isinstance(content, str) else "")
+    if not isinstance(args, dict):
+        args = {}
+    args, errore_loc = _normalize_windows_point_args(tool, args)
+    if errore_loc:
+        # L'esecuzione rifiuta queste coordinate prima di chiamare Windows-MCP.
+        return None
+    mappa = _mappa_valida(session_id)
+    punti = (mappa or {}).get("punti") or {}
+
+    def _al_punto(azione: str, sotto: Dict, punto: Any) -> Optional[str]:
+        try:
+            voci = punti.get((int(punto[0]), int(punto[1])), [])
+        except (TypeError, ValueError, IndexError, KeyError):
+            voci = []
+        if not voci:
+            # Prima cio' che non dipende dal bersaglio (Type con Invio).
+            motivo = azione_desktop_irreversibile(azione, sotto, "", None, in_dialogo=False)
+            if motivo:
+                return motivo
+            mostrato = list(punto)[:2] if isinstance(punto, (list, tuple)) else punto
+            verbo = "drag and drop" if azione in ("Move", "Drag") else azione
+            if mappa is None:
+                return (
+                    f"{verbo} at {mostrato} with no fresh UI snapshot of this chat "
+                    "(the screen may have changed after the last action)"
+                )
+            return f"{verbo} at {mostrato}, which matches no element of the last UI snapshot"
+        for etichetta, finestra, dialogo in voci:
+            motivo = azione_desktop_irreversibile(azione, sotto, etichetta, finestra, in_dialogo=dialogo)
+            if motivo:
+                return motivo
+        return None
+
+    if nudo in ("Click", "Type", "Move", "Drag"):
+        punto = args.get("to_loc") if nudo == "Drag" else args.get("loc")
+        if not _bersaglio_conta(nudo, args) or punto is None or args.get("label") is not None:
+            return azione_desktop_irreversibile(nudo, args)
+        return _al_punto(nudo, args, punto)
+
+    if nudo in ("MultiSelect", "MultiEdit"):
+        locs = args.get("locs")
+        if args.get("labels") not in (None, [], "") or not isinstance(locs, list) or not locs:
+            return azione_desktop_irreversibile(nudo, args)
+        for i, voce in enumerate(locs):
+            if not isinstance(voce, (list, tuple)) or len(voce) < 2:
+                return azione_desktop_irreversibile(nudo, args)
+            if nudo == "MultiSelect":
+                passo, sotto = "Click", {"loc": list(voce[:2])}
+            else:
+                testo = voce[2] if len(voce) > 2 else ""
+                passo, sotto = "Type", {"loc": list(voce[:2]), "text": testo, "clear": True}
+            motivo = _al_punto(passo, sotto, voce)
+            if motivo:
+                return f"{nudo} step {i + 1}: {motivo}"
+        return None
+
+    if nudo == "Shortcut":
+        fuoco = (mappa or {}).get("primo_piano")
+        if fuoco and fuoco[1] is not None:
+            return azione_desktop_irreversibile(nudo, args, None, fuoco[0], in_dialogo=fuoco[1])
+        # Nessuna mappa fresca o finestra col fuoco non trovata: dialogo ignoto.
+        return azione_desktop_irreversibile(nudo, args, None, None, in_dialogo=None)
+
+    return azione_desktop_irreversibile(nudo, args)
 
 
 def _parse_generate_image(content: str) -> Dict:
@@ -1583,6 +2283,9 @@ async def _execute_tool_block_impl(
                     else:
                         result = await mcp.call_tool(tool, args)
                         _ricorda_bersaglio_pc(tool, args, session_id, result)
+                        # Stanza 2, R0: Snapshot = mappa delle etichette nuova,
+                        # ogni altra azione sul desktop la fa scadere.
+                        _aggiorna_mappa_pc(tool, session_id, result)
                         # A7: l'errore di un tool MCP finiva solo come
                         # exit_code=1, senza argomenti ne' messaggio.
                         if result.get("exit_code"):
