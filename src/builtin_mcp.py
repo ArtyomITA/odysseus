@@ -94,7 +94,12 @@ _BUILTIN_SERVERS = {
 #                      ridondante. Vergilius: verificato con --help della
 #                      versione scaricata da npx.
 #   --image-responses omit / --isolated   no images back, ephemeral profile.
-PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.79"
+#   --no-webmcp        Vergilius (27 set 2026, bump 0.0.79 -> 0.0.82): dalla
+#                      0.0.82 gli strumenti che una pagina registra via WebMCP
+#                      diventano strumenti MCP veri (`webmcp_<nome>`) con nome,
+#                      descrizione e schema scritti dalla pagina: testo esterno
+#                      non fidato dentro l'elenco strumenti. Spenti.
+PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.82"
 
 _BUILTIN_NPX_SERVERS = {
     "builtin_browser": {
@@ -106,6 +111,7 @@ _BUILTIN_NPX_SERVERS = {
             "--isolated",
             "--snapshot-mode", "none",
             "--image-responses", "omit",
+            "--no-webmcp",
         ],
     }
 }
