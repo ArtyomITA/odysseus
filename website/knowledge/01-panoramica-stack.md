@@ -14,8 +14,8 @@ locale su Windows 11 nativo**, senza Docker, su hardware modesto.
 | 8100 | **ChromaDB** | memoria vettoriale e RAG | `chroma-venv\Scripts\chroma run --host 127.0.0.1 --port 8100 --path d:\assistenteeee\chroma-data` |
 | 3000 | **ShadowBroker GUI** | mappa OSINT, incorporata nel pannello di Odysseus | `cd shadowbroker\frontend ; npm run dev:frontend` |
 | 8000 | **ShadowBroker API** | 60+ feed OSINT, canale agente | `cd shadowbroker\backend ; venv\Scripts\python.exe main.py` |
-| — | **Windows-MCP** | 13 strumenti controllo PC (sfoltiti da 20) | sottoprocesso di Odysseus (stdio) |
-| — | **Playwright MCP** | 24 strumenti browser | sottoprocesso di Odysseus (npx) |
+| — | **Windows-MCP** | 16 strumenti controllo PC (sfoltiti da 23, 0.8.6) | sottoprocesso di Odysseus (stdio) |
+| — | **Playwright MCP** | 0.0.82: 25 strumenti grezzi dietro la facciata browser_*, WebMCP spento | sottoprocesso di Odysseus (npx) |
 
 Tutti i processi vanno avviati **staccati** (`Start-Process ... -WindowStyle Hidden`):
 sopravvivono a chiusura terminale e crash editor.
@@ -31,13 +31,13 @@ d:\assistenteeee\
 │   └── docs\knowledge\  questa base di conoscenza
 ├── llama\               llama.cpp b10091 CUDA 12.4 (binari Windows)
 ├── llama.cpp-src\       build Linux da sorgente (gcc-12, CUDA 12.x, arch 61)
-├── llama-swap\          llama-swap v245 + config.yaml con i profili
+├── llama-swap\          llama-swap v260 (dal 27 set; v245 tenuta come llama-swap-v245.exe) + config.yaml con i profili
 ├── models\              i GGUF (vedi 02-modello-e-hardware.md)
 ├── asr-models\          Nemotron-3.5 streaming per sherpa-onnx (~680MB, CPU)
 ├── voce\                ponte_voce.py, asr_streaming.py, script di configurazione
 ├── tts-venv\            kokoro-onnx, piper, edge-tts, pocket-tts, onnx-asr, sherpa-onnx
 ├── chroma-venv\         ChromaDB 1.4.4
-├── Windows-MCP\         il server MCP di controllo PC
+├── Windows-MCP\         il server MCP di controllo PC (0.8.6 dal 27 set, Python 3.14.7 gestito da uv)
 ├── shadowbroker\        piattaforma OSINT (Next.js + FastAPI, niente Docker)
 ├── Open-LLM-VTuber\     clonato come riferimento (non usato in produzione)
 ├── skills-src\          repository di skill da cui abbiamo pescato
