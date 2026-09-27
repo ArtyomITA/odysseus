@@ -510,6 +510,67 @@ def _paniere_profilo(financial: bool, disabled_tools, mcp_mgr=None):
     return set(consentiti), gia_spenti | spenti_dal_profilo, spenti_dal_profilo
 
 
+def _forzati_per_selettore(*, vista: bool, browser: bool, computer: bool, osint: bool,
+                           financial: bool, ricerca: bool) -> set:
+    """Stanza 3: gli strumenti che il modo acceso mette di sicuro nel paniere,
+    noti gia' qui (il paniere vero si compone dopo, nel generatore). Il
+    selettore delle skill ci filtra i candidati; il loop ricontrolla sul
+    paniere vero prima di iniettare. Stessi insiemi dei rami forzati sotto."""
+    from src.tool_index import ALWAYS_AVAILABLE
+    nomi = set(ALWAYS_AVAILABLE)
+    if ricerca:
+        nomi |= set(WEB_TOOL_NAMES)
+    if osint:
+        try:
+            nomi |= _strumenti_del_profilo(financial)
+        except Exception:
+            pass
+    if vista:
+        try:
+            from src.agent_tools import VISTA_TOOL_NAMES
+            nomi |= set(VISTA_TOOL_NAMES)
+        except Exception:
+            pass
+        if browser:
+            nomi |= set(BROWSER_CORE_TOOL_NAMES)
+        if computer:
+            try:
+                from src.tool_utils import get_mcp_manager as _gmm
+                _mm = _gmm()
+                for _t in (_mm.get_all_tools() if _mm else []):
+                    _qn = _t.get("qualified_name") or ""
+                    _nudo = _t.get("name") or _qn.rsplit("__", 1)[-1]
+                    if (_t.get("server_id") == "windows" or _qn.startswith("mcp__windows__")) and _nudo in (
+                        "Snapshot", "Screenshot", "Click", "Type", "Scroll",
+                        "Shortcut", "Wait", "WaitFor", "App", "Scrape", "Clipboard",
+                    ):
+                        nomi.add(_qn)
+            except Exception:
+                pass
+    return nomi
+
+
+def _ultimi_strumenti_sessione(sess, massimo: int = 5) -> list:
+    """Strumenti chiamati nell'ultimo turno dell'assistente (per lo stato del
+    selettore delle skill). Solo nomi, dal metadata gia' salvato."""
+    storia = getattr(sess, "history", None) or []
+    try:
+        for msg in reversed(list(storia)):
+            ruolo = getattr(msg, "role", None) if not isinstance(msg, dict) else msg.get("role")
+            if ruolo != "assistant":
+                continue
+            meta = (getattr(msg, "metadata", None) if not isinstance(msg, dict) else msg.get("metadata")) or {}
+            fuori = []
+            for ev in (meta.get("tool_events") or []) if isinstance(meta, dict) else []:
+                nome = ev.get("tool") if isinstance(ev, dict) else None
+                if isinstance(nome, str) and nome and nome not in fuori:
+                    fuori.append(nome)
+            return fuori[:massimo]
+    except Exception:
+        return []
+    return []
+
+
 def _recent_session_text(sess, limit: int = 8, max_chars: int = 2000) -> str:
     history = getattr(sess, "history", None) or getattr(sess, "_history", None) or []
     chunks: List[str] = []
@@ -1705,6 +1766,61 @@ def setup_chat_routes(
                 logger.debug("[prefetch] non avviato: %s", _e)
                 _prefetch = None
 
+        # Vergilius, stanza 3 (obiettivo 2): selettore delle skill. Parte QUI,
+        # accanto al prefetch, e gira mentre si prepara il contesto; il loop
+        # agente lo aspetta col residuo del tetto (0,8 s) prima di costruire il
+        # prompt. Leva ODYSSEUS_SKILL_SELETTORE (spenta: None, turno di oggi).
+        # A leva accesa ogni turno agente ha il suo esito, anche "escluso".
+        # Con ODYSSEUS_BENCH_SKILL_FIELD=1 il campo `bench_skills` accende il
+        # modo banco: skill nominate, indice/Jaccard/selettore spenti.
+        _skill_scelte = None
+        try:
+            from src import skill_selettore as _skill_sel
+            _skill_scelte = _skill_sel.banco_da_richiesta(
+                form_data, body, owner=effective_user(request)
+            )
+            if _skill_scelte is None and _skill_sel.leva_attiva():
+                _escluso_sel = (
+                    "messaggio non testuale" if not isinstance(message, str)
+                    else "non agente" if chat_mode != "agent"
+                    else "ricerca" if do_research
+                    else "ripresa dopo approvazione" if tool_approval_continuation
+                    else "piano" if plan_mode
+                    else "confronto" if compare_mode
+                    else "immagini" if image_generation_session
+                    else "strumenti bloccati" if not allow_tool_preprocessing
+                    else "credenziale delegata" if is_delegated_credential(request)
+                    else "incognito" if incognito
+                    else None
+                )
+                _skill_scelte = _skill_sel.avvia(
+                    message,
+                    modi={
+                        "vista": vista_mode,
+                        "browser": browser_mode,
+                        "computer": computer_mode,
+                        "osint": osint_mode,
+                        "finanza": financial_mode,
+                        "voce": voice_mode,
+                    },
+                    modello=sess.model,
+                    endpoint_url=sess.endpoint_url,
+                    owner=effective_user(request),
+                    strumenti_ammessi=_forzati_per_selettore(
+                        vista=vista_mode,
+                        browser=browser_mode,
+                        computer=computer_mode,
+                        osint=osint_mode,
+                        financial=financial_mode,
+                        ricerca=_search_enabled,
+                    ),
+                    ultimi_strumenti=_ultimi_strumenti_sessione(sess),
+                    escluso=_escluso_sel,
+                )
+        except Exception as _e:
+            logger.info("[skill-selettore] non avviato: %s", _e)
+            _skill_scelte = None
+
         # Build shared context (stream path uses enhanced_message for context preface)
         ctx = await build_chat_context(
             sess, request, chat_handler, chat_processor,
@@ -1737,6 +1853,9 @@ def setup_chat_routes(
                 else None
             ),
             persist_user_message=not tool_approval_continuation,
+            # Stanza 3: nel modo banco l'indice delle skill resta fuori dalla
+            # testa (a leva selettore accesa lo toglie chat_processor da solo).
+            indice_skill=getattr(_skill_scelte, "origine", None) != "banco",
         )
         # Vergilius: suite e banchi chiedono `background_learning=off` per non
         # scrivere memorie/skill nell'istanza vera (prompt invariato).
@@ -3018,6 +3137,7 @@ def setup_chat_routes(
                         delegated_credential=_delegated_credential,
                         exact_approval=exact_tool_approval,
                         prefetch=_prefetch,
+                        skill_scelte=_skill_scelte,
                     ):
                         if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
                             try:
@@ -3044,6 +3164,9 @@ def setup_chat_routes(
                                     "intent_nudge_exhausted",
                                     "ask_user",
                                     "plan_update",
+                                    # Stanza 3: parte solo a leva selettore o
+                                    # modo banco accesi (una volta per turno).
+                                    "skills_injected",
                                 ):
                                     if data.get("type") == "agent_step":
                                         _event_round = data.get("round", 1)

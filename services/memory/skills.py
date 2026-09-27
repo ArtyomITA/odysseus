@@ -462,7 +462,8 @@ class SkillsManager:
                 if k in updates:
                     setattr(sk, k, updates[k])
             list_keys = ("tags", "procedure", "pitfalls", "verification",
-                         "platforms", "requires_toolsets", "fallback_for_toolsets")
+                         "platforms", "requires_toolsets", "fallback_for_toolsets",
+                         "tools")
             for k in list_keys:
                 if k in updates:
                     setattr(sk, k, list(updates[k] or []))

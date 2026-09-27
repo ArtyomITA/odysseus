@@ -238,9 +238,13 @@ def svuota_slot(base: str, modello: str, id_slot: int, timeout: float = 2.0) -> 
 
 
 def decidi(stato: str, domanda: str, opzioni: Sequence[str], *, endpoint_url: Any,
-           modello: Any, timeout: float = 0.8) -> Optional[Voto]:
+           modello: Any, timeout: float = 0.8, id_slot: Optional[int] = None) -> Optional[Voto]:
     """Una decisione. Bloccante: va chiamata in un thread. None se il modello
-    non e' ammesso, il server non e' locale o non risponde in tempo."""
+    non e' ammesso, il server non e' locale o non risponde in tempo.
+
+    `id_slot` None = lo slot del decisore (`slot()`, come prima). Il selettore
+    delle skill (src/skill_selettore.py) passa il suo, cosi' prefetch e
+    selettore possono decidere insieme senza pestarsi la KV."""
     if not modello_ammesso(modello):
         return None
     base = base_locale(endpoint_url)
@@ -249,7 +253,7 @@ def decidi(stato: str, domanda: str, opzioni: Sequence[str], *, endpoint_url: An
     n = len(opzioni)
     if not 2 <= n <= len(LETTERE):
         return None
-    id_slot = slot()
+    id_slot = slot() if id_slot is None else int(id_slot)
     nome = str(modello).strip()
     try:
         risposta = _post(f"{base}/upstream/{nome}/completion",

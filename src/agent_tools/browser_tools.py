@@ -96,6 +96,20 @@ _MAX_TEXT_CHARS = 20_000
 _MAX_PAGE_TEXT_CHARS = 9_000
 _MAX_PAGE_TEXT_IN_TREE = 4_000
 
+
+def _max_page_text_chars() -> int:
+    """Tetto di `browser_read`, leva `ODYSSEUS_BROWSER_TESTO_MAX` (stanza 3,
+    fuori scope 1). Vuota o fuori scala = 9000, come prima. Con
+    `ODYSSEUS_TOOL_OUTPUT_CHARS=8000` il taglio del turno cadeva DOPO 9000
+    caratteri di pagina e si mangiava la riga "Use browser_find ...": il LEAD
+    misura 7400 (sotto 8000 con la riga d'avviso) prima di cambiare il valore."""
+    import os
+    try:
+        valore = int((os.getenv("ODYSSEUS_BROWSER_TESTO_MAX", "") or "").strip() or _MAX_PAGE_TEXT_CHARS)
+    except ValueError:
+        return _MAX_PAGE_TEXT_CHARS
+    return valore if 1_000 <= valore <= _MAX_TEXT_CHARS else _MAX_PAGE_TEXT_CHARS
+
 # Riga in inglese che accompagna ogni lettura: il modello deve rispondere SOLO
 # da questo testo. Senza, con l'albero di accessibilita' troncato, il 2,6B
 # riempiva i vuoti inventando (luogo di nascita di Virgilio, QA 20 set).
@@ -925,13 +939,14 @@ async def _read(content: str, ctx: Optional[dict]) -> dict:
     # Vergilius: il testo arriva insieme a uno sguardo breve allo stato (banner
     # comparso dopo browser_open, login, captcha), nella stessa chiamata. Le righe
     # di stato compaiono solo se c'e' qualcosa da dire.
+    limite = _max_page_text_chars()
     state = await _page_state(
-        ctx, READ_BUDGET_MS, "browser_read", text_limit=_MAX_PAGE_TEXT_CHARS
+        ctx, READ_BUDGET_MS, "browser_read", text_limit=limite
     )
     if state is not None:
-        testo = _clip_page_text(state.get("text"), _MAX_PAGE_TEXT_CHARS)
+        testo = _clip_page_text(state.get("text"), limite)
     else:
-        testo = await _page_text(ctx, _MAX_PAGE_TEXT_CHARS)
+        testo = await _page_text(ctx, limite)
     if testo is None:
         # Ripiego onesto: l'albero, ma detto chiaramente che non e' prosa.
         result = await _call_raw("browser_snapshot", {}, ctx)
