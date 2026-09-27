@@ -547,6 +547,12 @@ def _forzati_per_selettore(*, vista: bool, browser: bool, computer: bool, osint:
                         nomi.add(_qn)
             except Exception:
                 pass
+            # Stanza 2, punto 6: vuoto a leva spenta.
+            try:
+                from src.agent_tools.pc_sequenza import nomi_nel_paniere as _pcseq
+                nomi |= _pcseq(vista=vista, computer=computer)
+            except Exception:
+                pass
     return nomi
 
 
@@ -2085,6 +2091,14 @@ def setup_chat_routes(
                 disabled_tools.update(VISTA_TOOL_NAMES)
             except Exception:
                 pass
+        # Stanza 2, punto 6: pc_sequenza solo con Vista + Computer. A leva
+        # ODYSSEUS_RIFLESSI_PC_SEQUENZA spenta non e' registrato e qui non
+        # cambia nulla.
+        try:
+            from src.agent_tools.pc_sequenza import nomi_da_spegnere as _pcseq_spenti
+            disabled_tools.update(_pcseq_spenti(vista=bool(vista_mode), computer=bool(computer_mode)))
+        except Exception:
+            pass
 
         # Vergilius: nel profilo di avvio "vergilius-chat" ShadowBroker non
         # esiste. Gli strumenti osint_*/fin_* sono registrati sempre e dal
@@ -2393,6 +2407,15 @@ def setup_chat_routes(
             if vista_mode:
                 try:
                     from src.vista.schemi import REGOLE_VISTA
+                    # Stanza 2, punto 6: una riga in piu' solo con
+                    # pc_sequenza nel paniere (leva accesa + Computer).
+                    try:
+                        from src.agent_tools.pc_sequenza import nomi_nel_paniere as _pcseq
+                        if _pcseq(vista=True, computer=bool(computer_mode)):
+                            from src.vista.schemi import regole_con_pc_sequenza
+                            REGOLE_VISTA = regole_con_pc_sequenza(REGOLE_VISTA)
+                    except Exception as _e4:
+                        logger.debug("[vista-mode] regola pc_sequenza non valutata: %s", _e4)
                     for _m in messages:
                         if _m.get("role") == "system":
                             _m["content"] = f"{_m.get('content', '')}\n\n{REGOLE_VISTA}"
@@ -3030,6 +3053,14 @@ def setup_chat_routes(
                                         _pc.add(_qn)
                             except Exception as _e2:
                                 logger.debug("[vista-mode] tool MCP non enumerati: %s", _e2)
+                            # Stanza 2, punto 6: pc_sequenza nel paniere PC
+                            # (accanto a mcp__windows__*), mai in quello del
+                            # browser. Vuoto a leva spenta.
+                            try:
+                                from src.agent_tools.pc_sequenza import nomi_nel_paniere as _pcseq
+                                _pc |= _pcseq(vista=True, computer=bool(computer_mode))
+                            except Exception as _e3:
+                                logger.debug("[vista-mode] pc_sequenza non valutato: %s", _e3)
                             _forzati = _vista | _pc | set(ALWAYS_AVAILABLE)
                             _forced_tools = set(_forced_tools or ()) | _forzati
                             if _disabled_finale:

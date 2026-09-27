@@ -7,6 +7,11 @@ language hint, not a "python" tool call with content "3\n...".
 """
 import sys
 from unittest.mock import MagicMock
+# Vergilius: this module swaps project packages in sys.modules at collection time (fresh re-import and MagicMock
+# stubs). Snapshot them now and put them back right after the imports below, or every test module collected later
+# in the same run sees a second src.tool_execution / MagicMock core.* (order-dependent R0 failures).
+_PREFISSI_ISOLATI = ("src", "core", "routes", "services", "sqlalchemy")
+_ANTE = {k: v for k, v in sys.modules.items() if k.split(".")[0] in _PREFISSI_ISOLATI}
 
 for mod in ['src.agent_tools', 'src.tool_parsing', 'src.tool_schemas', 'src.tool_execution']:
     sys.modules.pop(mod, None)
@@ -20,6 +25,14 @@ for mod in [
 
 import src.agent_tools  # noqa: E402, F401
 from src.tool_parsing import parse_tool_blocks, strip_tool_blocks  # noqa: E402
+
+for _k in [k for k in sys.modules if k.split(".")[0] in _PREFISSI_ISOLATI and k not in _ANTE]:
+    del sys.modules[_k]
+sys.modules.update(_ANTE)
+for _k, _mod in _ANTE.items():  # the re-import also rebound package attributes (`from src import tool_execution`)
+    _genitore, _, _figlio = _k.rpartition(".")
+    if _genitore in sys.modules:
+        setattr(sys.modules[_genitore], _figlio, _mod)
 
 
 def test_inline_args_on_tag_line_parse():

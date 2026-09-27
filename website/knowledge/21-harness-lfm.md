@@ -173,6 +173,20 @@ elemento, o una mappa scaduta (dopo ogni azione sul desktop o dopo 120 s), conta
 sicurezza, non un vincolo sulla risposta (sezione 1): la stanza 2 raccomanda di accenderlo. Accesa sempre, anche a leva
 spenta: la guardia della finestra in primo piano vale ora anche per MultiSelect e MultiEdit.
 
+### Più azioni per giro sul desktop e l'occhio che decide, spenti (stanza 2, 27 settembre)
+
+Piano: `D:\vergilius-lab\chatroom\stanza2-occhio-decide\materiale\PLAN-v1.md` (sezioni 1, 4, 6, 7) con
+`sezioni\MANO.md` e `sezioni\OCCHIO.md`. Con le leve spente prompt, schemi e paniere sono quelli di prima.
+
+| leva | valore | cosa fa quando si accende |
+|---|---|---|
+| `ODYSSEUS_RIFLESSI_PC_SEQUENZA` | vuota = 0 | nasce lo strumento `pc_sequenza(app, passi)` (`src/agent_tools/pc_sequenza.py`): fino a 4 passi (clic, scrittura, scorciatoia) in una sola chiamata, per etichetta dell'albero UI, nel paniere solo con Vista e Computer accesi, più una riga nelle regole della Vista. Per ogni passo: albero fresco, etichetta risolta sulla finestra in primo piano (una = ok, nessuna = stop, 2-8 = System One su LFM accettato solo a 0,9, al massimo una volta per sequenza e solo con un risultato atteso controllabile), controllo irreversibili sull'elemento risolto (stesso classificatore del varco, stessa regola delle app fidate: fuori da `ODYSSEUS_PC_APP_FIDATE` ogni clic e scrittura si ferma), guardia della finestra in primo piano, cursore fermo dall'ultimo passo, azione, poi la verifica a cascata: WaitFor sull'atteso (3 s) o il valore del campo, altrimenti differenza di pixel (diff vuoto = stop, mai «riuscito»), poi gli occhi, che oggi fermano sempre. Finestra nuova non attesa o fuoco spostato = stop. Tetto 4 passi e 30 s, nessuna chiamata a Windows-MCP dopo uno stop. Non registrato fra le capacità degli strumenti: chiede la scheda come i `mcp__windows__*`. Si legge all'avvio. Si accende solo dopo il banco del punto 6 a desktop libero |
+| `ODYSSEUS_PC_SEQUENZA_AREA_MIN` | vuota = 0,02 | area minima del cambiamento per la differenza di pixel, in percento dello schermo (circa 400 px a 1080p, 25 px sul 480x270 del confronto); da tarare nel banco |
+| `ODYSSEUS_RIFLESSI_OCCHIO_DECIDE` | vuota = 0 | oggi nessun chiamante. `VistaClient.decidi()` (`src/vista/client.py`) è pronto per il banco «occhio decide» e per il livello 3 di `pc_sequenza`: domanda chiusa a lettere su `/completion` grezzo con marker dell'immagine letto da `/apply-template`, immagine in un messaggio a parte, prefill «Answer:», un token, probabilità della lettera dai logit grezzi, massa sotto 0,5 = nessuna decisione, media dei due ordini facoltativa, slot 1 fisso. Anche a leva accesa il livello 3 resta uno stop finché il banco non fissa soglia e categorie |
+
+Nota: una scorciatoia o un clic che `pc_sequenza` ferma perché irreversibile si rifà con una chiamata singola;
+riceve una scheda nuova solo con `ODYSSEUS_PC_IRREVERSIBILI_SCHEDA=1`.
+
 ### Correzioni di sicurezza della stanza 4 (revisione della notte, 27 settembre)
 
 Piano: `D:\vergilius-lab\chatroom\stanza4-revisione-sicurezza\materiale\revisore\PLAN-v2.md`, avanzamento in

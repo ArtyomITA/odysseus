@@ -8,6 +8,11 @@ bare string (back-compat).
 """
 import sys
 from unittest.mock import MagicMock
+# Vergilius: this module swaps project packages in sys.modules at collection time (fresh re-import and MagicMock
+# stubs). Snapshot them now and put them back right after the imports below, or every test module collected later
+# in the same run sees a second src.tool_execution / MagicMock core.* (order-dependent R0 failures).
+_PREFISSI_ISOLATI = ("src", "core", "routes", "services", "sqlalchemy")
+_ANTE = {k: v for k, v in sys.modules.items() if k.split(".")[0] in _PREFISSI_ISOLATI}
 
 # Clean up any mocks from previous tests to ensure we load real modules.
 for mod in ['src.agent_tools', 'src.tool_parsing', 'src.tool_schemas', 'src.tool_execution']:
@@ -27,6 +32,14 @@ import json  # noqa: E402
 
 import src.agent_tools  # noqa: E402, F401
 from src.tool_schemas import function_call_to_tool_block  # noqa: E402
+
+for _k in [k for k in sys.modules if k.split(".")[0] in _PREFISSI_ISOLATI and k not in _ANTE]:
+    del sys.modules[_k]
+sys.modules.update(_ANTE)
+for _k, _mod in _ANTE.items():  # the re-import also rebound package attributes (`from src import tool_execution`)
+    _genitore, _, _figlio = _k.rpartition(".")
+    if _genitore in sys.modules:
+        setattr(sys.modules[_genitore], _figlio, _mod)
 
 
 def test_time_filter_is_preserved_as_json():

@@ -85,6 +85,87 @@ VISTA_TOOL_SCHEMAS = [
     },
 ]
 
+
+# ── Stanza 2, punto 6: pc_sequenza (leva spenta) ─────────────────────────
+# Fino a 4 azioni sul desktop in UNA chiamata: il modello porta le etichette
+# dell'albero, l'harness porta le coordinate e controlla ogni passo
+# (src/agent_tools/pc_sequenza.py). Con la leva spenta lo schema non esiste:
+# paniere e prompt identici a prima. La leva si legge all'avvio (registro
+# degli strumenti e schemi si compongono all'import).
+LEVA_PC_SEQUENZA = "ODYSSEUS_RIFLESSI_PC_SEQUENZA"
+
+
+def pc_sequenza_attiva() -> bool:
+    import os
+    return os.getenv(LEVA_PC_SEQUENZA, "0").strip() == "1"
+
+
+PC_SEQUENZA_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "pc_sequenza",
+        "description": (
+            "Do up to 4 routine steps in ONE desktop app already in front, in a single call, "
+            "naming each element by its label in `albero_ui` (no coordinates): the tool clicks "
+            "or types, checks every step and stops at the first doubt. Use for short chains "
+            "like 'nella Calcolatrice fai 7 per 8' or 'scrivi ciao nel Blocco note'. "
+            "Do send, delete, save, confirm or Enter steps with a single call instead."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "app": {"type": "string", "description": "The app in front, as named in App(name=...): 'Calcolatrice'."},
+                "passi": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "azione": {"type": "string", "enum": ["click", "type", "shortcut"]},
+                            "elemento": {"type": "string", "description": "Exact label from albero_ui (click, type)."},
+                            "testo": {"type": "string", "description": "Text to type (type), without Enter."},
+                            "tasti": {"type": "string", "description": "Keys (shortcut): 'ctrl+n'."},
+                            "atteso": {
+                                "type": "object",
+                                "description": "Optional expected result, ONE key: finestra (window title), testo (text on screen), elemento (element label) or valore (field value).",
+                                "properties": {
+                                    "finestra": {"type": "string"},
+                                    "testo": {"type": "string"},
+                                    "elemento": {"type": "string"},
+                                    "valore": {"type": "string"},
+                                },
+                            },
+                        },
+                        "required": ["azione"],
+                    },
+                },
+            },
+            "required": ["app", "passi"],
+        },
+    },
+}
+
+# Riga delle regole della Vista, solo quando pc_sequenza sta nel paniere
+# (leva accesa e modo Computer): ricetta in positivo, stile delle regole.
+REGOLA_PC_SEQUENZA = (
+    "- Several routine steps in the app in front (digits and operators in 'Calcolatrice', a word "
+    "in 'Blocco note'): one `pc_sequenza(app, passi)` with the exact labels from `albero_ui`. "
+    "If it stops, read `reason` and go on with single calls."
+)
+
+
+def regole_con_pc_sequenza(regole: str) -> str:
+    """Le regole della Vista con la riga di pc_sequenza prima dell'ultima
+    riga sulla lingua (lingua in testa e in coda, mai toccata)."""
+    i = regole.rfind("\nCRITICAL:")
+    if i < 0:
+        return regole + "\n" + REGOLA_PC_SEQUENZA
+    return regole[:i] + "\n" + REGOLA_PC_SEQUENZA + regole[i:]
+
+
+if pc_sequenza_attiva():
+    VISTA_TOOL_SCHEMAS.append(PC_SEQUENZA_SCHEMA)
+
 REGOLE_VISTA = (
     "CRITICAL: Always answer in Italian. Rules below in English; replies are not.\n"
     "You cannot see. Your eyes are the `vista_*` tools: they look for you and return text.\n"

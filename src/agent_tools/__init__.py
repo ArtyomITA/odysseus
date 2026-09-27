@@ -101,6 +101,17 @@ except Exception as _e:  # pragma: no cover
     _logging.getLogger(__name__).warning("Strumenti vista non caricati: %s", _e)
     VISTA_TOOL_NAMES = frozenset()
 
+# Vergilius, stanza 2 punto 6: pc_sequenza (fino a 4 azioni sul desktop in un
+# giro). Il dizionario e' VUOTO a leva ODYSSEUS_RIFLESSI_PC_SEQUENZA spenta:
+# TOOL_HANDLERS e TOOL_TAGS restano quelli di prima.
+try:
+    from .pc_sequenza import PC_SEQUENZA_TOOL_HANDLERS, PC_SEQUENZA_TOOL_NAMES
+    TOOL_HANDLERS.update(PC_SEQUENZA_TOOL_HANDLERS)
+except Exception as _e:  # pragma: no cover
+    import logging as _logging
+    _logging.getLogger(__name__).warning("pc_sequenza non caricato: %s", _e)
+    PC_SEQUENZA_TOOL_NAMES = frozenset()
+
 # Vergilius: calcolatrice generale, disponibile in ogni profilo.
 try:
     from .calc_tools import CALC_TOOL_HANDLERS, CALC_TOOL_NAMES
@@ -167,7 +178,8 @@ TOOL_TAGS = {"bash", "python", "web_search", "web_fetch", "read_file", "write_fi
 # questo set — fallimento silenzioso, zero errori visibili, il turno moriva
 # in prosa. Derivandoli, il prossimo strumento registrato negli handler e'
 # automaticamente riconosciuto anche qui.
-TOOL_TAGS |= {n for n in TOOL_HANDLERS if n.startswith(("osint_", "fin_", "vista_"))}
+# `pc_` (stanza 2, pc_sequenza): presente solo se l'handler e' registrato.
+TOOL_TAGS |= {n for n in TOOL_HANDLERS if n.startswith(("osint_", "fin_", "vista_", "pc_"))}
 TOOL_TAGS |= set(BROWSER_TOOL_HANDLERS)
 TOOL_TAGS |= set(CALC_TOOL_NAMES)
 

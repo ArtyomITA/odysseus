@@ -23,7 +23,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,90 @@ class VistaNonDisponibile(RuntimeError):
     pass
 
 
+# ── Stanza 2 (W3): l'occhio che decide ────────────────────────────────────
+# Holo come System One: domanda chiusa a lettere, un token, probabilita' della
+# lettera dai logit grezzi. Formato congelato dal pilota (D:\vergilius-lab\
+# chatroom\stanza2-occhio-decide\materiale\sezioni\OCCHIO.md), identico nel
+# banco W2 e in produzione:
+#   * /completion grezzo, immagine in `multimodal_data`, marker media CASUALE
+#     per avvio del server, letto una volta da /apply-template;
+#   * layout "due": immagine in un messaggio user a parte + message_delimiters
+#     = checkpoint subito dopo l'immagine (Holo e' ibrido: senza, cache_n 0);
+#   * prefill "Answer:" (senza: massa sulle lettere 0,04 e 0,38 in 2/12);
+#   * id_slot fisso e dedicato (senza, le richieste ruotano sui 4 slot);
+#   * testo in inglese (Holo e' addestrato in inglese).
+# Leva ODYSSEUS_RIFLESSI_OCCHIO_DECIDE (vuota o 0 = spenta): nessun chiamante
+# di produzione. decidi() e' API interna pronta per L3 di pc_sequenza e per il
+# banco W2; il livello 3 resta "stop" finche' il banco non congela soglia e
+# categorie.
+LEVA_OCCHIO_DECIDE = "ODYSSEUS_RIFLESSI_OCCHIO_DECIDE"
+SLOT_DECIDI = 1  # lo 0 resta alle chiamate libere (_chiama); mai ODYSSEUS_VISTA_ID_SLOT=1
+LETTERE_DECIDI = "ABCDEFGH"
+MASSA_MINIMA_DECIDI = 0.5  # come system_one.MASSA_MINIMA: sotto = rinvio
+N_PROBS_DECIDI = 20
+DELIMITATORI_DECIDI = [{"role": "user", "delimiter": "<|im_start|>user\n"},
+                       {"role": "assistant", "delimiter": "<|im_start|>assistant\n"}]
+_RE_MARCATORE = re.compile(r"<__media_[^<>\s]*__>")
+
+
+def occhio_decide_acceso() -> bool:
+    return os.getenv(LEVA_OCCHIO_DECIDE, "0").strip() == "1"
+
+
+def _pulisci_decidi(testo: Any, massimo: int) -> str:
+    """Una riga, niente marcatori del template ne' marker media: il prompt va
+    a /completion grezzo, dove `<|im_end|>` o `<__media_...__>` scritti in
+    un'opzione diventerebbero token veri."""
+    t = re.sub(r"\s+", " ", str(testo or "")).strip()
+    t = t.replace("<|", "< |").replace("|>", "| >").replace("<__", "< __")
+    return t[:massimo]
+
+
+def testo_domanda_decidi(domanda: str, opzioni: Sequence[str]) -> str:
+    opz = "\n".join(f"{LETTERE_DECIDI[i]}. {_pulisci_decidi(o, 300)}" for i, o in enumerate(opzioni))
+    return (f"Question: {_pulisci_decidi(domanda, 400)}\nOptions:\n{opz}\n"
+            "Answer with the letter of the correct option.")
+
+
+def prompt_decidi(marcatore: str, domanda: str, opzioni: Sequence[str]) -> str:
+    """Layout "due" (Qwen3.5, thinking chiuso come lo rende il template con
+    enable_thinking=false), turno assistente aperto dal prefill "Answer:"."""
+    return (f"<|im_start|>user\n{marcatore}<|im_end|>\n"
+            f"<|im_start|>user\n{testo_domanda_decidi(domanda, opzioni)}<|im_end|>\n"
+            "<|im_start|>assistant\n<think>\n\n</think>\n\nAnswer:")
+
+
+def corpo_decidi(marcatore: str, immagine_b64: str, domanda: str, opzioni: Sequence[str],
+                 id_slot: int = SLOT_DECIDI) -> Dict[str, Any]:
+    """Corpo della richiesta a /completion (OCCHIO.md, "Corpo della richiesta").
+    La grammatica e' solo di controllo: le probabilita' si leggono prima."""
+    from src.shadowbroker.system_one import grammatica
+    return {
+        "prompt": {"prompt_string": prompt_decidi(marcatore, domanda, opzioni),
+                   "multimodal_data": [immagine_b64]},
+        "n_predict": 1, "temperature": 0.0, "n_probs": N_PROBS_DECIDI, "cache_prompt": True,
+        "id_slot": int(id_slot), "grammar": grammatica(len(opzioni)),
+        "message_delimiters": DELIMITATORI_DECIDI,
+    }
+
+
+@dataclass(frozen=True)
+class Decisione:
+    """Esito di decidi(). `indice` e `probabilita` sono nell'ordine delle
+    opzioni passate; indice None = rinvio (nessuna decisione)."""
+    indice: Optional[int]
+    confidenza: float
+    massa: float
+    probabilita: Tuple[float, ...]
+    ordini: int
+    secondi: float
+    motivo: str = ""
+
+    @property
+    def rinvio(self) -> bool:
+        return self.indice is None
+
+
 class VistaClient:
     def __init__(self) -> None:
         self.port = int(os.getenv("VISTA_PORT") or DEFAULT_PORT)
@@ -84,6 +169,11 @@ class VistaClient:
         self._lifecycle_generation = 0
         self._caldo = False
         self._ultimo_uso = 0.0
+        # Stanza 2 (W3): marker media del processo Holo in corso (casuale a
+        # ogni avvio), letto una volta da /apply-template.
+        self._marcatore: Optional[str] = None
+        self._marcatore_chiave: Any = None
+        self._lock_marcatore = threading.Lock()
         # Modalita' "vista" accesa dall'utente (toggle in chat). Quando e' vera,
         # gli allegati immagine passano da Holo e i tool vista_* sono forzati.
         self.attiva = False
@@ -162,6 +252,7 @@ class VistaClient:
                     log.close()
                 self._proc = proc
                 self._caldo = False
+                self.dimentica_marcatore()  # processo nuovo = marker nuovo
                 logger.info("[vista] Holo avviato pid=%s porta=%s", self._proc.pid, self.port)
         if attendi:
             t0 = time.time()
@@ -259,6 +350,7 @@ class VistaClient:
                 self._proc.wait(timeout=10)
             self._proc = None
             self._caldo = False
+            self.dimentica_marcatore()
 
     # ------------------------------------------------------------ chiamata
     @staticmethod
@@ -431,6 +523,112 @@ class VistaClient:
         self._assicura()
         txt, t = self._chiama([im], domanda.strip() + " Answer factually in one or two sentences.", max_tokens, 0.1)
         return {"risposta": txt, "secondi": round(t.get("prompt_ms", 0) / 1000 + t.get("predicted_ms", 0) / 1000, 1)}
+
+    # ------------------------------------------------------------ decisore (stanza 2, W3)
+    def _post(self, percorso: str, corpo: Dict[str, Any], timeout: float = _TIMEOUT_CHIAMATA) -> Dict[str, Any]:
+        req = urllib.request.Request(f"{self.base}{percorso}", data=json.dumps(corpo).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                testo = r.read().decode("utf-8", "replace")
+        except (urllib.error.URLError, OSError) as e:
+            raise VistaNonDisponibile(f"Holo non raggiungibile: {e}") from e
+        try:
+            return json.loads(testo) if testo.strip() else {}
+        except ValueError as e:
+            raise VistaNonDisponibile(f"Holo non raggiungibile: risposta non JSON ({e})") from e
+
+    def _chiave_processo(self) -> Any:
+        proc = self._proc
+        return (self.base, proc.pid if proc is not None else None)
+
+    def dimentica_marcatore(self) -> None:
+        """Da chiamare dopo un riavvio di Holo fatto da fuori (il banco)."""
+        with self._lock_marcatore:
+            self._marcatore = None
+            self._marcatore_chiave = None
+
+    def marcatore(self) -> str:
+        """Marker media del processo in corso: casuale a ogni avvio del server,
+        letto UNA volta da /apply-template (mai scritto a mano)."""
+        chiave = self._chiave_processo()
+        with self._lock_marcatore:
+            if self._marcatore and self._marcatore_chiave == chiave:
+                return self._marcatore
+        from PIL import Image
+        immagine = self._b64(Image.new("RGB", (64, 64), (128, 128, 128)))
+        corpo = {"messages": [{"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": immagine}},
+            {"type": "text", "text": "X"},
+        ]}]}
+        d = self._post("/apply-template", corpo, timeout=10.0)
+        m = _RE_MARCATORE.search(str(d.get("prompt") or ""))
+        if not m:
+            raise VistaNonDisponibile("marker immagine non trovato in /apply-template")
+        with self._lock_marcatore:
+            self._marcatore, self._marcatore_chiave = m.group(0), chiave
+        return m.group(0)
+
+    def decidi(self, im, domanda: str, opzioni: Sequence[str], *, correzione_posizione: bool = False,
+               soglia: Optional[float] = None, id_slot: Optional[int] = None,
+               timeout: float = _TIMEOUT_CHIAMATA) -> Decisione:
+        """UNA domanda chiusa sull'immagine, risposta = lettera con probabilita'.
+
+        Opzioni tutte positive (Holo non riceve mai "no/niente" come unica via
+        giusta). Probabilita' = logit grezzi con la stessa leggi_probabilita di
+        System One (forme "A" e " A" sommate, normalizzate sulle lettere
+        valide); massa sulle lettere < 0,5 = rinvio. `correzione_posizione`:
+        media dei 2 ordini (dritto e rovescio; la seconda domanda sulla stessa
+        immagine riusa il checkpoint, ~+0,5 s). `soglia`: sotto = rinvio (tau
+        del banco). Holo spento = rinvio: mai avvio a freddo. Bloccante."""
+        n = len(opzioni)
+        if not 2 <= n <= len(LETTERE_DECIDI):
+            raise ValueError(f"decidi: da 2 a {len(LETTERE_DECIDI)} opzioni, ricevute {n}")
+        t0 = time.time()
+
+        def _rinvio(motivo: str, massa: float = 0.0, ordini: int = 0) -> Decisione:
+            return Decisione(None, 0.0, massa, tuple(), ordini, round(time.time() - t0, 2), motivo)
+
+        if not self.pronto():
+            return _rinvio("holo spento")
+        from src.shadowbroker.system_one import LETTERE, leggi_probabilita
+        try:
+            marcatore = self.marcatore()
+        except VistaNonDisponibile as e:
+            return _rinvio(str(e)[:160])
+        immagine = self._b64(im).split(",", 1)[1]
+        slot = SLOT_DECIDI if id_slot is None else int(id_slot)
+        ordini = [list(range(n))]
+        if correzione_posizione:
+            ordini.append(list(reversed(range(n))))
+        somme = [0.0] * n
+        massa_min = 1.0
+        for k, ordine in enumerate(ordini, 1):
+            corpo = corpo_decidi(marcatore, immagine, domanda, [opzioni[i] for i in ordine], slot)
+            try:
+                with self._inference_lock:
+                    risposta = self._post("/completion", corpo, timeout)
+            except VistaNonDisponibile as e:
+                # Un server riavviato da fuori ha un marker nuovo: si rilegge.
+                self.dimentica_marcatore()
+                return _rinvio(str(e)[:160], ordini=k)
+            self._ultimo_uso = time.time()
+            voto = leggi_probabilita(risposta, n)
+            if voto is None:
+                return _rinvio("nessuna lettera fra i token piu' probabili", ordini=k)
+            massa_min = min(massa_min, voto.massa)
+            if voto.massa < MASSA_MINIMA_DECIDI:
+                return _rinvio(f"massa sulle lettere {voto.massa:.2f} < {MASSA_MINIMA_DECIDI}",
+                               voto.massa, k)
+            for posizione, i in enumerate(ordine):
+                somme[i] += voto.probabilita[LETTERE[posizione]]
+        prob = tuple(s / len(ordini) for s in somme)
+        scelta = max(range(n), key=lambda i: (prob[i], -i))
+        secondi = round(time.time() - t0, 2)
+        if soglia is not None and prob[scelta] < soglia:
+            return Decisione(None, prob[scelta], massa_min, prob, len(ordini), secondi,
+                             f"confidenza {prob[scelta]:.2f} < soglia {soglia}")
+        return Decisione(scelta, prob[scelta], massa_min, prob, len(ordini), secondi)
 
     @staticmethod
     def _json(txt: str, t: Dict[str, Any]) -> Dict[str, Any]:

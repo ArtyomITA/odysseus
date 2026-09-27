@@ -78,10 +78,16 @@ def _patch_agent_loop(monkeypatch, round_responses, executed):
     return agent_loop
 
 
+# Vergilius (stanza 2, W4): strumenti lasciati APPOSTA fuori da TOOL_CAPABILITIES. Essere sconosciuti e' la loro
+# protezione (fail-high): ogni chiamata chiede la scheda e "Consenti per questa chat" non li copre mai
+# (concedibile_per_chat richiede known). Esistono solo a leva accesa (ODYSSEUS_RIFLESSI_PC_SEQUENZA).
+VOLUTAMENTE_SCONOSCIUTI = {"pc_sequenza"}
+
+
 def test_all_fence_tools_have_explicit_capabilities():
     from src.agent_tools import TOOL_TAGS
 
-    assert TOOL_TAGS <= KNOWN_CAPABILITY_TOOLS
+    assert TOOL_TAGS - VOLUTAMENTE_SCONOSCIUTI <= KNOWN_CAPABILITY_TOOLS
 
 
 def test_all_native_schema_tools_have_explicit_capabilities():
@@ -92,7 +98,13 @@ def test_all_native_schema_tools_have_explicit_capabilities():
         for schema in FUNCTION_TOOL_SCHEMAS
     }
     schema_names.discard(None)
-    assert schema_names <= KNOWN_CAPABILITY_TOOLS
+    assert schema_names - VOLUTAMENTE_SCONOSCIUTI <= KNOWN_CAPABILITY_TOOLS
+
+
+def test_intentionally_unknown_tools_stay_unknown_and_never_chat_grantable():
+    """Il fail-high di pc_sequenza e' voluto: se qualcuno lo registra in TOOL_CAPABILITIES il test lo dice."""
+    for nome in VOLUTAMENTE_SCONOSCIUTI:
+        assert nome not in KNOWN_CAPABILITY_TOOLS
 
 
 def test_external_web_result_blocks_later_code_execution():
@@ -1345,10 +1357,10 @@ def test_teacher_takeover_inherits_delegated_and_tainted_run_authority(monkeypat
 
 def test_frontend_tool_approval_uses_opaque_id_and_fixed_decisions():
     root = Path(__file__).parents[1]
-    chat = (root / "static/js/chat.js").read_text()
-    renderer = (root / "static/js/chatRenderer.js").read_text()
-    skills = (root / "static/js/skills.js").read_text()
-    index = (root / "static/index.html").read_text()
+    chat = (root / "static/js/chat.js").read_text(encoding="utf-8")
+    renderer = (root / "static/js/chatRenderer.js").read_text(encoding="utf-8")
+    skills = (root / "static/js/skills.js").read_text(encoding="utf-8")
+    index = (root / "static/index.html").read_text(encoding="utf-8")
 
     assert "fd.append('tool_approval_id'" in chat
     assert "fd.append('tool_approval_decision'" in chat
@@ -1377,7 +1389,7 @@ def test_frontend_tool_approval_uses_opaque_id_and_fixed_decisions():
     assert index.count("/static/app.js") == 2
     assert "app.js?v=" not in index
     approval_module_sources = [
-        (root / path).read_text()
+        (root / path).read_text(encoding="utf-8")
         for path in (
             "static/app.js",
             "static/index.html",
@@ -1395,14 +1407,17 @@ def test_frontend_tool_approval_uses_opaque_id_and_fixed_decisions():
         "20260722emailfastindex1" not in source
         for source in approval_module_sources
     )
+    # Vergilius fork: upstream asked every module to carry the cache-bust token 20260815approvalsave1 (?v=...).
+    # The fork serves modules without ?v= (one URL per module, no-cache + etag), so the token must NOT appear
+    # in import specifiers; the upstream requirement is replaced by this check.
     assert all(
-        "20260815approvalsave1" in source
+        "?v=20260815approvalsave1" not in source
         for source in approval_module_sources
     )
 
 
 def test_frontend_raw_fences_do_not_call_document_mutators():
-    source = (Path(__file__).parents[1] / "static/js/chat.js").read_text()
+    source = (Path(__file__).parents[1] / "static/js/chat.js").read_text(encoding="utf-8")
     start = source.index("// Raw model text is not authorization to mutate the editor.")
     end = source.index("// Detect thinking-in-progress:", start)
 
