@@ -623,7 +623,8 @@ def _promessa_in_coda(text: str, match, max_chars: int = _NUDGE_CHARS_STORICI) -
     """True se il testo senza tool call e' ancora una promessa da nudgiare.
 
     `match` e' un match di _INTENT_RE/_FUTURO_RE oppure direttamente l'indice
-    di inizio (int), cosi' l'helper e' testabile senza regex.
+    di inizio (int), cosi' l'helper e' testabile senza regex. Puo' essere anche
+    una lista di match o indici: conta l'ULTIMO (vedi `_ultima_promessa`).
 
     Sotto i 400 caratteri vale la regola storica (solo la lunghezza). Sopra i
     400 — possibile solo alzando ODYSSEUS_INTENT_NUDGE_MAX_CHARS — si richiede
@@ -632,12 +633,92 @@ def _promessa_in_coda(text: str, match, max_chars: int = _NUDGE_CHARS_STORICI) -
     """
     if not text or match is None:
         return False
-    start = match if isinstance(match, int) else match.start()
+    if isinstance(match, (list, tuple)):
+        # Caso Mar Nero (A13): la prima promessa ("Utilizzero'", a 219 su 956)
+        # cadeva fuori coda e il richiamo non scattava, anche se il testo
+        # chiudeva con "chiamero' fin_mercati" a 876. Conta l'ultima.
+        inizi = [m if isinstance(m, int) else m.start() for m in match if m is not None]
+        if not inizi:
+            return False
+        start = max(inizi)
+    else:
+        start = match if isinstance(match, int) else match.start()
     if len(text) >= max_chars:
         return False
     if len(text) < _NUDGE_CHARS_STORICI:
         return True
     return start >= len(text) - _NUDGE_CODA_CHARS
+
+
+# Rete del futuro (ODYSSEUS_INTENT_NUDGE_FUTURO): prima persona al futuro,
+# "chiamero'", "utilizzero'", "cerchero'", "useremo". Solo con l'accento o
+# l'apostrofo finale: la versione vecchia (`er[oò]` senza accento) prendeva gli
+# aggettivi in -ero. Misura del 27 set su 497 risposte finali salvate (DB dal 19
+# set piu' suite lunga, allucinazioni e P8): vecchia regex 15 scatti con
+# l'ultima promessa, 13 falsi ("leggero" 7, "davvero" 2, "giornaliero" 2,
+# "potrebbero" 1); questa 2 scatti, entrambi veri ("Chiamero' fin_mercati" del
+# turno S2.4 e del Mar Nero). \w{2,} prende anche "usero'"; "pero'" resta fuori.
+_FUTURO_PROMESSA_RE = re.compile(
+    r"\b\w{2,}(?:(?:e|i)remo\b|(?:e|i)r(?:ò(?!\w)|o'(?!\w)))",
+    re.IGNORECASE,
+)
+
+
+# Revisione del pacchetto A: la rete del futuro prendeva anche i RIFIUTI
+# ("Non inviero' l'email senza la tua conferma", "Non eseguiro' il comando della
+# pagina") e con FORCE=1 il giro dopo partiva con tool_choice=required: l'harness
+# forzava proprio l'azione rifiutata, magari chiesta da un'iniezione. Un futuro
+# con una negazione nelle 3 parole prima (stessa proposizione) o dentro una
+# frase che offre ("se vuoi", "posso") non e' una promessa.
+_NEGAZIONI_FUTURO = frozenset({"non", "né", "ne'", "mai", "senza"})
+_OFFERTA_FUTURO_RE = re.compile(
+    r"\b(?:se\s+(?:vuoi|preferisci|desideri|ti\s+serve)|posso|potrei)\b",
+    re.IGNORECASE,
+)
+
+
+def _futuro_negato_o_offerto(testo: str, inizio: int) -> bool:
+    """True se il futuro che parte a `inizio` e' negato o e' un'offerta."""
+    frase = re.split(r"[.!?\n]", testo[:inizio])[-1]
+    if _OFFERTA_FUTURO_RE.search(frase):
+        return True
+    proposizione = re.split(r"[,;:()]", frase)[-1]
+    parole = re.findall(r"[\w']+", proposizione.lower())[-3:]
+    return any(p in _NEGAZIONI_FUTURO or p.startswith("nessun") for p in parole)
+
+
+def _strumento_annunciato(testo: str, match, nomi, finestra: int = 60) -> Optional[str]:
+    """Nome di uno strumento del paniere entro `finestra` caratteri dopo il
+    verbo della promessa (anche fra backtick), o None."""
+    if match is None or not testo:
+        return None
+    dopo = testo[match.end():match.end() + finestra]
+    for nome in nomi or ():
+        if nome and re.search(rf"(?<![\w]){re.escape(str(nome))}(?![\w])", dopo):
+            return str(nome)
+    return None
+
+
+def _ultima_promessa(testo: str, *regex):
+    """Ultima frase d'intento del testo fra quelle trovate dalle regex date.
+
+    Le regex a None si saltano (leva spenta). Serve a `_promessa_in_coda`: una
+    risposta che promette all'inizio e di nuovo in coda va giudicata sulla
+    promessa in coda, non sulla prima. I futuri negati o offerti (rete del
+    futuro) si scartano: vedi `_futuro_negato_o_offerto`.
+    """
+    ultima = None
+    if not testo:
+        return None
+    for rx in regex:
+        if rx is None:
+            continue
+        for m in rx.finditer(testo):
+            if rx is _FUTURO_PROMESSA_RE and _futuro_negato_o_offerto(testo, m.start()):
+                continue
+            if ultima is None or m.start() > ultima.start():
+                ultima = m
+    return ultima
 
 
 # LFM2.5-2.6B dopo 5+ giri di tool emette a volte una coppia di marker VUOTA
@@ -1008,6 +1089,12 @@ def _grounding_check(text: str, raw_outputs: list, question: str = None) -> dict
             "entita": ents, "entita_assenti": ent_assenti}
 
 
+# Vergilius (A12): marca dei messaggi che nella ripresa dopo un'approvazione
+# erano gia' in storia; `_history_tail_for_persist` li salta nella coda.
+# Le chiavi con "_" non arrivano al modello (llm_core._sanitize_llm_messages).
+_MARCA_STORIA_PREC = "_storia_turno_prec"
+
+
 # Onda 4 / E08c: coda del turno da persistire per il replay fedele (vedi
 # core/models.py get_llm_messages). Output tool troncati a
 # ODYSSEUS_HISTORY_TOOL_CHARS (1500) come faceva la storia ricostruita.
@@ -1038,10 +1125,14 @@ def _history_tail_for_persist(messages) -> tuple:
     for m in messages[start:idx + 1]:
         c = _copy.deepcopy(m)
         c.pop("metadata", None)
+        c.pop(_MARCA_STORIA_PREC, None)
         pre.append(c)
     tail = []
     for m in messages[idx + 2:]:
         if not isinstance(m, dict) or not m.get("role"):
+            continue
+        if m.get(_MARCA_STORIA_PREC):
+            # ripresa dopo un'approvazione: gia' persistito col turno prima
             continue
         c = _copy.deepcopy(m)
         c.pop("metadata", None)
@@ -1769,11 +1860,44 @@ def _extract_last_user_message(messages: List[Dict]) -> str:
     return ""
 
 
+# Vergilius (caso Mar Nero, 2.2): messaggi con ruolo "user" che NON sono
+# domande dell'utente. Il preambolo (indice delle skill, memorie, allegati,
+# data/ora), la storia rigiocata (stessi blocchi, senza metadata) e i messaggi
+# automatici del ciclo (richiamo, rilancio, promemoria, esiti approvati).
+# Contati come turni, facevano dire al log "existing conversation" gia' al
+# primo messaggio e riempivano la query di recupero delle continuazioni.
+_PREFISSI_UTENTE_AUTOMATICI = (
+    "[Context", "[Grounding check]", "[ERROR]", "[state]", "[Tool execution results]",
+)
+
+
+def _messaggio_utente_iniettato(msg) -> bool:
+    """True per un messaggio user scritto dall'harness, non dall'utente."""
+    if not isinstance(msg, dict) or msg.get("role") != "user":
+        return False
+    if msg.get("_agent_injected") or msg.get("_pre"):
+        return True
+    meta = msg.get("metadata")
+    if isinstance(meta, dict) and meta.get("trusted") is False:
+        return True
+    content = msg.get("content")
+    if isinstance(content, list):
+        content = " ".join(
+            str(b.get("text") or "") for b in content if isinstance(b, dict)
+        )
+    testo = str(content or "")
+    if testo.startswith("UNTRUSTED SOURCE DATA\n") or "<<<UNTRUSTED_SOURCE_DATA>>>" in testo:
+        return True
+    if testo.lstrip().startswith(_PREFISSI_UTENTE_AUTOMATICI):
+        return True
+    return "(Automated message" in testo or testo.rstrip().endswith("(Automated.)")
+
+
 def _user_turn_count(messages: List[Dict]) -> int:
-    """Count real user turns in the message list."""
+    """Count real user turns in the message list (injected ones excluded)."""
     count = 0
     for msg in messages or []:
-        if msg.get("role") == "user":
+        if msg.get("role") == "user" and not _messaggio_utente_iniettato(msg):
             count += 1
     return count
 
@@ -2031,6 +2155,9 @@ def _assistant_requested_followup(messages: List[Dict]) -> bool:
     seen_latest_user = False
     for msg in reversed(messages):
         role = msg.get("role")
+        # Vergilius (2.2): un blocco iniettato non e' l'ultima domanda.
+        if role == "user" and _messaggio_utente_iniettato(msg):
+            continue
         if role == "user" and not seen_latest_user:
             seen_latest_user = True
             continue
@@ -2863,6 +2990,10 @@ def _recent_context_for_retrieval(messages: List[Dict], max_user: int = 3, max_c
         meta = msg.get("metadata") or {}
         if not content or meta.get("trusted") is False or content.startswith("[Tool execution results]"):
             continue
+        # Vergilius (2.2): anche data/ora, blocchi rigiocati senza metadata e
+        # messaggi automatici del ciclo non sono intento dell'utente.
+        if _messaggio_utente_iniettato(msg):
+            continue
         collected.append(content)
         if len(collected) >= max_user:
             break
@@ -2982,6 +3113,11 @@ def _build_system_prompt(
         if not active_document:
             _cached_base_prompt = agent_prompt
             _cached_base_prompt_key = cache_key
+    # Vergilius: un solo indice delle skill per prompt. Se il contesto iniziale
+    # lo porta gia' (in testa, costante), qui non se ne aggiunge un secondo.
+    if (_skill_index_block or _skill_index_trusted_block) and _indice_skill_nel_contesto(messages):
+        _skill_index_block = ""
+        _skill_index_trusted_block = ""
 
     # Dynamic parts that change per request
     mcp_schemas = []
@@ -3660,22 +3796,48 @@ def _render_skill_index_block(entries) -> str:
     """Render the level-0 one-line-per-skill catalogue for `entries`."""
     if not entries:
         return ""
+    # Vergilius (decisione 3 del caso Mar Nero): i nomi delle skill non devono
+    # sembrare strumenti. Niente backtick attorno al nome (nel prompt i backtick
+    # segnano i nomi degli strumenti) e "(procedure)" accanto a ogni voce.
     lines = ["## Available skills",
-             "Procedures the assistant should consult before doing domain work. "
-             "Fetch the full procedure with `manage_skills` action=view name=<name> "
-             "when one looks relevant. Entries tagged `(draft)` were written by the "
-             "teacher-escalation loop after a prior failure — treat them as authoritative "
-             "guidance; if you follow one and it works, that's a good signal the procedure "
-             "is correct."]
+             "Saved procedures, NOT tools: never call a skill name as a function. "
+             "Consult one before domain work: fetch it with `manage_skills` "
+             "action=view name=<name>, only if manage_skills is among your tools. "
+             "Entries tagged (draft) were written by the teacher-escalation loop "
+             "after a prior failure: treat them as authoritative guidance."]
     by_cat: dict[str, list] = {}
     for s in entries:
         by_cat.setdefault(s["category"], []).append(s)
     for cat in sorted(by_cat):
         lines.append(f"\n**{cat}**")
         for s in by_cat[cat]:
-            badge = " *(draft)*" if s.get("status") == "draft" else ""
-            lines.append(f"- `{s['name']}` — {s['description']}{badge}")
+            badge = " (draft)" if s.get("status") == "draft" else ""
+            lines.append(f"- {s['name']} (procedure): {s['description']}{badge}")
     return "\n\n" + "\n".join(lines)
+
+
+def _indice_skill_nel_contesto(messages) -> bool:
+    """True se i messaggi portano gia' l'indice delle skill del contesto iniziale.
+
+    `chat_processor.build_context_preface` mette l'indice in testa a ogni turno
+    agente (costante per sessione, quindi in cache). Fuori dai turni a basso
+    segnale questo modulo ne aggiungeva un secondo davanti all'ultimo messaggio
+    utente: circa 1.500 token doppi (verifica del caso Mar Nero, P12). Quando
+    il primo c'e', il secondo non si costruisce; le skill pertinenti al turno
+    (blocco "Relevant skills") restano. Il varco non cambia: l'indice in testa
+    ha la stessa separazione per provenienza e contiene tutte le voci di questo.
+    """
+    try:
+        from src.chat_processor import ETICHETTA_INDICE_SKILL as _etichetta
+    except Exception:  # pragma: no cover - import difensivo
+        _etichetta = "available skills index"
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        meta = m.get("metadata")
+        if isinstance(meta, dict) and str(meta.get("source") or "").startswith(_etichetta):
+            return True
+    return False
 
 
 def _build_base_prompt(
@@ -3992,6 +4154,77 @@ def _append_tool_results(
                 arm_tool_gate=arm_tool_gate,
             )
         )
+
+
+# ── Vergilius: turno fermato dal varco (A11/A12, caso Mar Nero) ────────────
+# Stesso testo che il ramo del varco mette in `output` e che la storia
+# ricostruita da tool_events (core/models.py) gia' rigioca: le due strade
+# restano identiche.
+_ATTESA_APPROVAZIONE = "Waiting for an exact user approval."
+
+
+def _messaggi_giro_in_attesa(
+    round_response: str,
+    converted_calls: list,
+    tool_results: list,
+    tool_result_texts: list,
+    tool_result_records: list,
+    used_native: bool,
+    round_num: int,
+    strumento: str,
+) -> List[Dict]:
+    """Messaggi del giro chiuso da un'approvazione, da aggiungere alla storia.
+
+    L'ultimo esito del giro e' sempre quello in attesa (il ciclo sugli strumenti
+    si ferma subito dopo la scheda). Il suo testo viene ridotto alla frase di
+    attesa: il risultato vero porta il pacchetto dell'approvazione (id, impronta,
+    domanda) che non deve finire nella storia del modello. Le chiamate native
+    si tagliano sugli esiti presenti, cosi' ogni tool_call ha il suo messaggio
+    tool con lo stesso id e nessuna resta orfana.
+    """
+    n = len(tool_results or [])
+    if n == 0:
+        return []
+    pulito = {"output": _ATTESA_APPROVAZIONE, "exit_code": None}
+    testo = format_tool_result(f"{strumento}: APPROVAL REQUIRED", pulito)
+    risultati = list(tool_results)
+    testi = list(tool_result_texts or [])
+    record = list(tool_result_records or [])
+    risultati[-1] = testo
+    if testi:
+        testi[-1] = testo
+    if record:
+        record[-1] = {**record[-1], "result": pulito, "text": testo}
+    chiamate = list(converted_calls or [])[:n] if used_native else []
+    out: List[Dict] = []
+    _append_tool_results(
+        out,
+        round_response,
+        chiamate,
+        risultati,
+        testi,
+        bool(used_native and chiamate),
+        round_num,
+        tool_result_records=record,
+    )
+    return out
+
+
+def _riga_attesa_approvazione(strumento: Optional[str], piano: bool = False) -> str:
+    """Riga in italiano salvata come risposta quando il turno aspetta un'approvazione.
+
+    Prima si salvava il segnaposto "Done." di chat_routes: l'utente leggeva un
+    "fatto" su un turno che non aveva fatto nulla, e il modello se lo ritrovava
+    nella storia come propria risposta. Con il Piano acceso il server rifiuta
+    le approvazioni (409): la riga lo dice prima del clic.
+    """
+    nome = f"`{strumento}`" if strumento else "questa azione"
+    if piano:
+        return (
+            f"Serve la tua approvazione per {nome}. Con il Piano acceso viene "
+            "rifiutata: spegni il Piano, poi approva nel riquadro qui sotto."
+        )
+    return f"In attesa della tua approvazione per {nome}: scegli nel riquadro qui sotto."
 
 
 _ALFANUMERICI = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -4515,7 +4748,17 @@ async def stream_agent_loop(
     _intent = _classify_agent_request(messages, _last_user)
     _low_signal_turn = bool(_intent.get("low_signal"))
     _casual_low_signal_turn = _is_casual_low_signal(_last_user)
+    # Vergilius (2.2): solo i turni veri dell'utente. Prima contavano anche
+    # indice delle skill, memorie e allegati, e il primo messaggio risultava
+    # gia' "existing conversation".
     _existing_conversation = _user_turn_count(messages) > 1
+    # Il percorso diretto qui sotto tiene solo il system e l'ultima domanda,
+    # con 128 token e niente strumenti: un turno che porta contesto iniettato
+    # (allegati, memorie, indice delle skill) non ci va, perche' lo
+    # perderebbe. E' anche il comportamento di prima, quando quel contesto
+    # contava come turno: il percorso diretto non si allarga (con un modello
+    # che pensa sempre, 128 token possono finire tutti nel pensiero).
+    _contesto_iniettato = any(_messaggio_utente_iniettato(m) for m in messages or [])
     _active_document_relevant = _turn_targets_active_document(_intent, _last_user, active_document)
     _active_email_draft_relevant = _active_document_relevant and _is_email_document_obj(active_document)
     if _active_email_draft_relevant:
@@ -4527,6 +4770,7 @@ async def stream_agent_loop(
     _direct_low_signal = (
         _low_signal_turn
         and not _existing_conversation
+        and not _contesto_iniettato
         and not bool(_intent.get("continuation"))
         and not plan_mode
         and not approved_plan
@@ -5586,12 +5830,17 @@ async def stream_agent_loop(
     # "approfondiremo", "cercherò") in una risposta corta senza tool call e'
     # un piano, non una risposta. Prende gli annunci che la lista non
     # conosce ancora — la lista era gia' stata bucata due volte.
-    _FUTURO_RE = re.compile(r"\b\w{4,}(?:eremo|iremo|her[oò]|er[oò]|ir[oò])\b")
+    # Vergilius (caso Mar Nero): la regex vive a livello di modulo, ristretta
+    # alle forme con l'accento o l'apostrofo (vedi _FUTURO_PROMESSA_RE).
+    _FUTURO_RE = _FUTURO_PROMESSA_RE
     # Dopo un nudge, il giro successivo FORZA una tool call via
     # tool_choice="required" (llama.cpp la garantisce per grammatica):
     # il «DO IT NOW» smette di essere una preghiera.
     _force_tool_next = False
     _awaiting_user = False  # set by ask_user → end the turn and wait for a choice
+    # Vergilius (A11/A12, caso Mar Nero): nome dello strumento fermato dal varco
+    # in attesa di approvazione, se il turno si chiude per quello.
+    _approvazione_in_attesa: Optional[str] = None
 
     _doc_stream_create_completed = False
     _ody_doc_tool_completed = False
@@ -5909,6 +6158,15 @@ async def stream_agent_loop(
         if approved.tool_name in _VERIFIER_EFFECTFUL_TOOLS:
             _effectful_used = True
         formatted_approved_result = format_tool_result(desc, approved_result)
+        # Vergilius (A12, caso Mar Nero): la ripresa dopo un'approvazione non ha
+        # un messaggio utente nuovo, quindi la coda persistita partiva dal
+        # messaggio utente del turno precedente e ricopiava la sua coda (nel
+        # caso Mar Nero: centra e notizie due volte nella storia rigiocata).
+        # Quello che c'e' ora nei messaggi e' storia: si marca, e la coda di
+        # questo turno comincia dall'esito approvato.
+        for _m_storia in messages:
+            if isinstance(_m_storia, dict):
+                _m_storia[_MARCA_STORIA_PREC] = True
         _append_tool_results(
             messages,
             "",
@@ -6010,7 +6268,10 @@ async def stream_agent_loop(
         agent_stream_timeout = int(get_setting("agent_stream_timeout_seconds", 300) or 300)
 
         _tool_names_sent = [t.get("function", {}).get("name") for t in (all_tool_schemas or []) if t.get("function")]
-        logger.info(f"[agent-debug] round={round_num} model={model} _is_api_model={_is_api_model} tools_sent={len(_tool_names_sent)} tool_names={_tool_names_sent[:15]} relevant_tools={sorted(_relevant_tools)[:15] if _relevant_tools else 'ALL'}")
+        # Vergilius (A19, Mar Nero): tutti i nomi, non i primi 15. Col taglio il
+        # sedicesimo strumento del paniere (un mcp__windows__PowerShell arrivato
+        # col RAG) si poteva solo dedurre per differenza.
+        logger.info(f"[agent-debug] round={round_num} model={model} _is_api_model={_is_api_model} tools_sent={len(_tool_names_sent)} tool_names={_tool_names_sent} relevant_tools={sorted(_relevant_tools) if _relevant_tools else 'ALL'}")
 
         # Once a fallback produces substantive output, keep that exact route
         # pinned for every later tool round instead of retrying the primary.
@@ -6182,6 +6443,9 @@ async def stream_agent_loop(
         # Tetto ai token: max_tokens=0 significa "senza limite" per llama.cpp e
         # il baseline ha avuto un round da 300 s / 0 byte. Entrambi via env,
         # solo istanza di prova finche' non sono misurati.
+        # Vergilius, 27 set 2026: con LFM il budget e' 2048, solo una rete
+        # contro i ragionamenti infiniti. A 256 tagliava un giro su due proprio
+        # sulla scelta dello strumento (caso Mar Nero, vergilius-lfm.env).
         _budget_giro = None
         _rb_env = _os.getenv("ODYSSEUS_TOOL_ROUND_REASONING_BUDGET", "").strip()
         if all_tool_schemas and _rb_env.isdigit():
@@ -6849,10 +7113,16 @@ async def stream_agent_loop(
                     messages.append({"role": "user", "content": "\n".join(_parti)})
                     yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1, "grounding_retry": True})}\n\n'
                     continue
-            _intent_match = _INTENT_RE.search(_intent_text) if _intent_text else None
-            if _intent_match is None and _intent_text and _NUDGE_FUTURO:
-                # Ripiego generale: futuro italiano in risposta corta.
-                _intent_match = _FUTURO_RE.search(_intent_text)
+            # Vergilius (A13, caso Mar Nero): conta l'ULTIMA promessa del testo,
+            # fra la lista frasi e (leva accesa) il futuro. Prima si prendeva la
+            # prima corrispondenza: "Utilizzero'..." a inizio risposta cadeva
+            # fuori coda e la promessa finale "chiamero' fin_mercati" restava
+            # senza richiamo.
+            _intent_match = _ultima_promessa(
+                _intent_text,
+                _INTENT_RE,
+                _FUTURO_RE if _NUDGE_FUTURO else None,
+            )
             # Only nudge when the round REALLY looks like an unfinished
             # promise: short response (<400 chars), no fenced code/answer,
             # and an action-intent phrase was matched. Long answers that
@@ -6884,9 +7154,36 @@ async def stream_agent_loop(
                 # quello a cui il modello obbedisce davvero; il testo ricalca
                 # il messaggio di stallo di Cline, che offre sempre una via
                 # d'uscita legale invece del solo divieto.
-                messages.append({
-                    "role": "user",
-                    "content": (
+                # Vergilius (caso Mar Nero): con la chiamata forzata al giro
+                # dopo (ODYSSEUS_INTENT_NUDGE_FORCE=1) la grammatica di
+                # llama.cpp ammette SOLO una tool call, quindi le uscite "write
+                # the final answer" e "say so" erano vietate dal campionatore e
+                # il testo si contraddiceva. Con la forzatura il messaggio chiede
+                # solo la chiamata; senza, restano le tre uscite di Cline.
+                # Revisione del pacchetto A: una promessa della rete del futuro
+                # si forza solo se nomina uno strumento del paniere subito dopo
+                # il verbo ("Chiamero' `fin_mercati`"). Un futuro senza nome
+                # ("Inviero' l'email appena confermi") riceve il richiamo con le
+                # tre uscite, senza grammatica obbligata.
+                _nudge_forzato = bool(
+                    _NUDGE_FORCE_TOOL
+                    and all_tool_schemas
+                    and (
+                        _intent_match.re is not _FUTURO_PROMESSA_RE
+                        or _strumento_annunciato(_intent_text, _intent_match, _tool_names_sent)
+                    )
+                )
+                if _nudge_forzato:
+                    _nudge_testo = (
+                        f"[ERROR] You wrote \"{_matched_phrase}\" but called "
+                        "no tool.\n"
+                        "Emit the function call you announced now: this reply "
+                        "must be a tool call.\n"
+                        + (f"{_cookbook_log_hint.strip()}\n" if _cookbook_log_hint else "")
+                        + "(Automated message: do not respond conversationally.)"
+                    )
+                else:
+                    _nudge_testo = (
                         f"[ERROR] You wrote \"{_matched_phrase}\" but called "
                         "no tool.\n"
                         "# Next Steps\n"
@@ -6895,11 +7192,12 @@ async def stream_agent_loop(
                         "Have everything → write the final answer.\n"
                         "Decided not to act → say so in one sentence.\n"
                         "(Automated message: do not respond conversationally.)"
-                    ),
-                })
+                    )
+                messages.append({"role": "user", "content": _nudge_testo})
                 # Il prossimo giro forza la chiamata (tool_choice="required"):
-                # senza, il modello puo' ripetere l'annuncio a parole.
-                _force_tool_next = _NUDGE_FORCE_TOOL
+                # senza, il modello puo' ripetere l'annuncio a parole. Solo se
+                # il testo del richiamo l'ha chiesta (vedi `_nudge_forzato`).
+                _force_tool_next = _nudge_forzato
                 # Visible signal in the stream so the user knows we caught it.
                 yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1})}\n\n'
                 continue
@@ -7439,6 +7737,18 @@ async def stream_agent_loop(
                 # bolla la mostrava due volte, la seconda in inglese.
                 if _auq.get("kind") == "tool_approval":
                     _auq_q = ""
+                    _approvazione_in_attesa = block.tool_type
+                    # Vergilius (A11, caso Mar Nero): senza testo nel turno la
+                    # risposta salvata era il segnaposto "Done." di chat_routes.
+                    # Una riga in italiano, emessa qui come la domanda del
+                    # modello qui sotto: prima di tool_output, cosi' la scheda
+                    # resta l'ultimo evento visibile.
+                    if not _strip_think_blocks(strip_tool_blocks(full_response)).strip():
+                        _riga_attesa = _riga_attesa_approvazione(
+                            block.tool_type, bool(plan_mode)
+                        )
+                        full_response = _riga_attesa
+                        yield 'data: ' + json.dumps({"delta": _riga_attesa}) + '\n\n'
                 if _auq_q and _auq_q not in full_response:
                     _auq_delta = ("\n\n" if full_response.strip() else "") + _auq_q
                     full_response += _auq_delta
@@ -7761,6 +8071,26 @@ async def stream_agent_loop(
         # arrives as the next message and the agent resumes from there. The
         # question text is already in the streamed response, so it persists.
         if _awaiting_user:
+            if _approvazione_in_attesa:
+                # Vergilius (A11/A12, caso Mar Nero): turno fermato dal varco.
+                # Prima il giro spariva dalla coda persistita: la chiamata in
+                # attesa e le eventuali chiamate gia' eseguite nello stesso
+                # giro non tornavano al modello, e il testo salvato era il
+                # segnaposto "Done." di chat_routes. Ora il giro entra nella
+                # storia come ogni altro (chiamata + messaggio tool abbinato,
+                # stesso id), con l'esito in attesa ripulito dal pacchetto
+                # dell'approvazione. La riga in italiano per l'utente e' gia'
+                # partita nel ramo ask_user.
+                messages.extend(_messaggi_giro_in_attesa(
+                    round_response,
+                    converted_calls,
+                    tool_results,
+                    tool_result_texts,
+                    tool_result_records,
+                    used_native,
+                    round_num,
+                    _approvazione_in_attesa,
+                ))
             break
 
         if _doc_stream_create_completed:

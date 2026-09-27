@@ -141,6 +141,24 @@ banco LLM mostra che confondono il 9B, si spostano dietro un sotto-profilo.
 leggere il corpo di un articolo è ora `osint_notizie` con `url` o `id`. Un
 tool in meno da scegliere, stessa capacità.
 
+**Luoghi (27 set 2026, caso Mar Nero)**: una sola risoluzione per mappa, zona,
+militare, allerte, notizie e sorveglianza (`src/shadowbroker/geo.py`,
+`trova_posto`): dizionario `POSTI` a parola intera, poi il geocoder di
+ShadowBroker. Regole dopo la revisione:
+- il geocoder non accetta strade, edifici o locali (`place_rank` oltre 20;
+  per le notizie oltre 18): se trova solo quelli, l'esito è l'errore che
+  dice di chiamare `osint_geocode`;
+- «georgia» e «turkey» valgono solo da sole: «Atlanta, Georgia» va al
+  geocoder, non a Tbilisi;
+- gli aggettivi («aerei iraniani») portano al paese, ma non russo e cinese
+  (la capitale non è mai il posto giusto) e mai accanto a mare, golfo, costa
+  o confine («Mar Cinese», «confine russo-ucraino» vanno al geocoder);
+- il raggio d'area (`RAGGI_KM`, Mar Nero 650 km) vale solo per le aree nuove;
+  Baltico, Mar Rosso e Golfo Persico tengono i predefiniti di ogni strumento
+  (militare e allerte 1000 km, zona 200, notizie 400);
+- `osint_notizie` con un soggetto dice «nessun evento lo nomina» solo se non
+  lo nomina nessuna fonte (GDELT, wire finanziario, web, RSS, Telegram).
+
 **Le tre facciate nuove (20 ago)** — `osint_rischio`, `osint_sorveglianza`,
 `osint_storico` — non sono codice da zero: verbi che **smistano verso comandi
 che il backend già espone** (`gt_*`, `*_watch*`, `timemachine_*`), con la

@@ -323,7 +323,9 @@ def test_route_context_agent_frontend_and_cache_bust_wire_the_contract():
     assert "pending_tool_approval.continuation_query" in route
     assert "persist_user_message=not tool_approval_continuation" in route
     assert "_mark_tool_approval_resolved(" in route
-    assert "_tool_approval_resolution_stream(decision)" in route
+    # Vergilius fork: the denial stream also carries an Italian closing line.
+    assert "_tool_approval_resolution_stream(" in route
+    assert "_frase_diniego(" in route
     assert "Approved the exact" not in route
     assert "Denied the" not in route
     assert "continuation_context_message: str | None = None" in helpers

@@ -153,6 +153,33 @@ BUILTIN_TOOL_DESCRIPTIONS: Dict[str, str] = {
     "browser_type": "Type text into an editable browser element by exact ref and optionally submit. Italian: digita, scrivi nel campo, compila.",
     "browser_back": "Go back one page in browser history. Italian: torna indietro pagina precedente.",
     "browser_more": "Expose one uncommon browser category for the next round: navigation, forms, debug, visual, storage, developer, or explicitly requested unsafe Playwright code.",
+    # Vergilius (caso Mar Nero, 2.1): gli strumenti ShadowBroker. Prima non
+    # c'erano: senza il profilo Intelligence o Financial il selettore non li
+    # vedeva mai, e "cosa vola sopra il Mar Nero" finiva su web_search. Testi
+    # brevi, per l'indice (non sono le description degli schemi, che restano
+    # in src/shadowbroker/schemi.py); parole chiave italiane e inglesi.
+    "osint_situazione": "World situation briefing from the live OSINT map: what matters now, threat level, most-covered events, regions at risk. Italian: cosa succede nel mondo, situazione globale, panoramica, quanto e' grave.",
+    "osint_notizie": "News about a place, a company or person, or a topic in a time window (world events, financial wire, web), and the full text of one article by url or id. Italian: notizie, ultime notizie su, cosa dicono i giornali, leggimi l'articolo.",
+    "osint_militare": "Military and government aircraft and ships moving right now, worldwide or around a place: military flights, warships, patrols, spy planes, tankers. What is flying over a country or a sea. Italian: aerei militari, voli militari, navi militari, flotta, cosa vola sopra.",
+    "osint_allerte": "Active alerts ranked by severity, worldwide or around a place: air-raid sirens, earthquakes, fires, severe weather, internet blackouts, GPS jamming. Italian: allarmi, allerte, sirene, terremoti, incendi, emergenze.",
+    "osint_zona": "Everything live around a point or an area (city, sea, strait, 'lat,lng'): aircraft in flight, ships at sea, events, earthquakes, fires, bases. What is flying or sailing over an area now. Italian: cosa vola sopra, cosa naviga, aerei e navi vicino a, cosa c'e' vicino a.",
+    "osint_dettaglio": "Full record of an element already seen in an OSINT briefing, by its id (e.g. gdelt:32e4e3). Italian: dettagli di questo evento, scheda completa.",
+    "osint_cerca": "Find one precise aircraft, ship, person or company by name, callsign, registration, MMSI or owner, with its position and links. Italian: dov'e' l'aereo, trova la nave, dove si trova lo yacht, cerca il volo.",
+    "osint_recon": "Technical lookup on an IP address, domain, certificate, BGP route, CVE or sanctions list, and the relationship graph of an entity. Italian: chi c'e' dietro questo IP, dominio, sanzioni, vulnerabilita'.",
+    "osint_mappa": "Move or filter the live OSINT map the user is watching: center on a place, highlight elements, switch layers or presets. It shows data, it does not return any. Italian: mostrami sulla mappa, centra su, evidenzia, zooma, livelli.",
+    "osint_web": "Open-web search for background with no live feed, inside the Intelligence and Financial profiles: biographies, who runs a company, context behind a headline. Italian: chi e', biografia, contesto.",
+    "osint_rischio": "Forward-looking geopolitical risk model: ranking of the regions where trouble is building and a risk dossier per region. Italian: rischio geopolitico, dove sale il rischio, regioni a rischio.",
+    "osint_sorveglianza": "Persistent watch: be alerted when an aircraft, ship, callsign, area or news keyword moves or appears. Italian: avvisami se, tieni d'occhio, sorveglia.",
+    "osint_storico": "Time Machine of the OSINT map: how the map looked hours ago, saved snapshots and their playback. Italian: com'era la situazione ore fa, storico della mappa.",
+    "osint_geocode": "Turn a place name (city, sea, strait, region) into coordinates, or coordinates into a place name. Italian: coordinate di, dove si trova, latitudine e longitudine.",
+    "osint_cyber": "Cyber threat intelligence: botnet command servers, actively exploited vulnerabilities (CISA KEV), country cyber risk. Italian: minacce informatiche, botnet, vulnerabilita' sfruttate.",
+    "osint_radio": "Radio and signals near a place: public-safety scanners, KiwiSDR receivers, the ACARS/HFDL datalink messages of an aircraft. Italian: scanner radio, ricevitori, frequenze.",
+    "osint_satellite": "Satellite checks over a point: thermal anomaly (fire, heat, explosion) and the next satellite overflights. Italian: incendio, calore, passaggi dei satelliti.",
+    "osint_sar": "Radar satellite (SAR) through night and clouds: ground anomalies, scene search, watched areas. Italian: radar satellitare, anomalie al suolo, di notte, sotto le nuvole.",
+    "fin_mercati": "Live markets: price of a named stock or crypto, defense, tech and crypto quotes, price spikes paired with headlines, financial news. Italian: quotazione, prezzo delle azioni, come sta in borsa, mercati, borse.",
+    "fin_appalti": "US federal defense contracts: who won, how much, where. Italian: appalti, commesse militari, contratti della difesa.",
+    "fin_insider": "Insider trades and the MSPR index of defense companies. Italian: insider, chi vende azioni, MSPR.",
+    "fin_archivio": "Financial archive of the past: stored news, price spikes, contracts and insider moves over days or months. Italian: storico finanziario, ultime due settimane, mese scorso.",
 }
 
 
@@ -181,7 +208,51 @@ _BILINGUAL_ALIASES: Dict[str, str] = {
     "browser_type": "browser digita scrivi campo compila modulo invia",
     "browser_back": "browser indietro precedente torna",
     "browser_more": "browser schede form debug screenshot cookie storage sviluppatore",
+    # Vergilius (caso Mar Nero): lessico per voli e navi, che il testo della
+    # domanda porta in italiano ("cosa vola adesso sopra il Mar Nero").
+    # Revisione del pacchetto B: niente parole generiche (zona, vicino,
+    # intorno, sopra, mare, posto, luogo, prezzo, titolo, notizie). La corsia
+    # lessicale pesa 2,0 nella fusione: "ristoranti in zona", "andiamo al
+    # mare", "che titolo do al documento" tiravano dentro strumenti OSINT al
+    # posto di quelli giusti.
+    "osint_zona": "vola volano sorvola sorvolano voli aerei aereo velivoli navi nave naviga navigano stretto flights aircraft planes ships vessels flying sailing",
+    "osint_militare": "militari militare vola voli aerei navi flotta portaerei caccia ricognizione pattuglia military flights aircraft warships navy",
+    "osint_geocode": "coordinate stretto latitudine longitudine coordinates geocode",
+    "osint_notizie": "news giornali articolo leggimi",
+    "osint_allerte": "allarmi allerte sirene emergenza alerts",
+    "osint_cerca": "aereo nave yacht volo callsign",
+    "fin_mercati": "borsa borse quotazione azioni mercati ticker",
 }
+
+
+# Vergilius (caso Mar Nero): le frasi di "cosa vola o naviga sopra un'area" e
+# gli strumenti che portano. Una sola copia: servono al selettore
+# (_KEYWORD_HINTS) e alla rotta, che senza profilo accende SOLO questi fra gli
+# strumenti ShadowBroker, e solo quando la frase c'e' (revisione del pacchetto B:
+# senza profilo il selettore portava anche sorveglianze, SAR, storico e mappa).
+FRASI_VOLI_NAVI = frozenset({
+    "cosa vola", "cosa sta volando", "cosa sorvola", "chi sorvola",
+    "cosa naviga", "quali navi", "navi militari", "aerei militari",
+    "voli militari", "traffico aereo", "traffico navale",
+    "what is flying", "flying over", "which ships", "what ships",
+    "military flights", "military aircraft", "warships",
+})
+STRUMENTI_VOLI_NAVI = frozenset({"osint_zona", "osint_militare", "osint_geocode"})
+
+
+def chiede_voli_o_navi(testo: str) -> bool:
+    """True se il testo contiene una frase di FRASI_VOLI_NAVI (parola intera)."""
+    t = str(testo or "").lower()
+    return any(re.search(rf"\b{re.escape(f)}\b", t) for f in FRASI_VOLI_NAVI)
+
+
+def strumenti_shadowbroker_senza_profilo(testo: str, tutti) -> Set[str]:
+    """Strumenti ShadowBroker da SPEGNERE in un turno senza Intelligence ne'
+    Financial: tutti, salvo le tre letture dei voli se il testo le chiede."""
+    spenti = set(tutti or ())
+    if chiede_voli_o_navi(testo):
+        spenti -= STRUMENTI_VOLI_NAVI
+    return spenti
 
 
 def _normalise_lexical(text: str) -> str:
@@ -566,6 +637,11 @@ class ToolIndex:
         frozenset({"note", "todo", "reminder", "remind", "checklist", "remember to",
                    "nota", "promemoria", "ricordami", "elenco"}):
             {"manage_notes"},
+        # Vergilius (caso Mar Nero): cosa vola o naviga sopra un'area. Solo
+        # frasi, mai "voli" o "aerei" da soli: "voli economici per Londra" e'
+        # una domanda di viaggio, non di OSINT. Scatta anche nel ripiego a
+        # parole chiave quando il selettore semantico supera 1,5 s (T1).
+        FRASI_VOLI_NAVI: set(STRUMENTI_VOLI_NAVI),
         frozenset({"browser", "naviga", "vai su", "apri il sito", "apri la pagina",
                    "apri sito", "apri pagina", "clicca", "compila", "digita",
                    "nel sito", "nella pagina", "playwright"}):

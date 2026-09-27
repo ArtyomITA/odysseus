@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 import uuid
@@ -1622,6 +1623,22 @@ class TaskScheduler:
             _global_disabled = get_setting("disabled_tools", [])
             if isinstance(_global_disabled, list):
                 disabled_tools.update(_global_disabled)
+        except Exception:
+            pass
+        # Vergilius (revisione del pacchetto B): un task non ha profilo. Gli
+        # strumenti ShadowBroker stanno nell'indice semantico, quindi qui vale
+        # la stessa regola della chat senza profilo (routes/chat_routes.py):
+        # solo le tre letture dei voli, e solo se il prompt le chiede; tutti
+        # spenti nel profilo di avvio vergilius-chat, dove ShadowBroker non c'e'.
+        try:
+            from src.agent_tools.shadowbroker_tools import SHADOWBROKER_TOOL_HANDLERS
+            if os.getenv("ODYSSEUS_STARTUP_PROFILE", "").lower() == "vergilius-chat":
+                disabled_tools.update(SHADOWBROKER_TOOL_HANDLERS)
+            else:
+                from src.tool_index import strumenti_shadowbroker_senza_profilo
+                disabled_tools.update(strumenti_shadowbroker_senza_profilo(
+                    task.prompt or "", SHADOWBROKER_TOOL_HANDLERS,
+                ))
         except Exception:
             pass
 

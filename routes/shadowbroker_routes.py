@@ -110,11 +110,18 @@ def _register(router: APIRouter) -> None:
         if not livelli:
             return {"ok": False, "detail": f"preset '{nome}' sconosciuto",
                     "ammessi": sorted(PRESET_MAPPA)}
+        # Vergilius (caso Mar Nero): accende i livelli del preset e non spegne
+        # gli altri. Con "solo" il chip Financial spegneva voli e navi, e il
+        # cruscotto di ShadowBroker fermava anche i fetcher di quelle sorgenti:
+        # gli strumenti leggevano poi dati vecchi senza avviso. Spegnere e' una
+        # scelta dell'utente (osint_mappa livelli, pannello), non del chip.
+        # "solo": False va scritto: il canale di ShadowBroker, con solo "on",
+        # sceglie "solo" da se' (openclaw_channel.py, set_layers).
         try:
             import asyncio
             esito = await asyncio.to_thread(
                 get_client().comando, "set_layers",
-                {"on": livelli, "solo": True}, 15)
+                {"on": livelli, "solo": False}, 15)
         except Exception as exc:
             # La mappa spenta non deve impedire di usare il profilo: gli
             # strumenti funzionano lo stesso, semplicemente non si vede nulla.

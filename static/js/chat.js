@@ -37,6 +37,7 @@ import {
 import { createTerminalStreamError, isRecoverableStreamError } from './chatStreamErrors.js';
 import { loadPanel } from './panels.js';
 import { eseguiDallaCasella } from './comandiRapidi.js';
+import { estraiPiano, pianoDelTurno, erroreInvioChat } from './planMode.js';
 
   const RESEARCH_TIMEOUT_MS = 360000;
   const DEFAULT_TIMEOUT_MS = 120000;
@@ -91,6 +92,99 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
     };
     _submitToolApprovalWhenIdle(_pendingToolApproval.approval_id);
   });
+
+  // Vergilius: modo Piano e approvazioni. Con il Piano acceso il server rifiuta
+  // ogni scelta su una richiesta di approvazione (409 in chat_routes): prima la
+  // scelta partiva lo stesso, il riquadro spariva e al suo posto compariva il
+  // JSON grezzo dell'errore (caso Mar Nero, A4). Ora la scelta si ferma PRIMA
+  // dell'invio: ascolto in cattura su window, quindi prima di chatStream.js e
+  // del gestore qui sopra, e l'utente decide se spegnere il Piano e inviarla.
+  // Il varco del server resta com'e': qui non si approva nulla da soli.
+  const _schedeApprovazione = new Map(); // approval_id -> riquadro ask_user del turno dal vivo
+
+  function _ricordaSchedaApprovazione(payload) {
+    if (!payload || payload.kind !== 'tool_approval' || !payload.approval_id) return;
+    _schedeApprovazione.set(String(payload.approval_id), payload);
+    while (_schedeApprovazione.size > 20) {
+      _schedeApprovazione.delete(_schedeApprovazione.keys().next().value);
+    }
+  }
+
+  function _rimettiSchedaApprovazione(approvalId) {
+    const payload = _schedeApprovazione.get(String(approvalId || ''));
+    if (!payload) return false;
+    try { return !!chatRenderer.renderAskUserCard(payload); } catch (_) { return false; }
+  }
+
+  // Stesso calcolo di isPlanMode nell'invio: la Ricerca approfondita spegne il Piano.
+  function _pianoAcceso() {
+    try {
+      const research = document.getElementById('research-toggle');
+      return !!Storage.loadToggleState().plan_mode && !(research && research.checked);
+    } catch (_) { return false; }
+  }
+
+  function _avvisoApprovazioneColPiano(detail) {
+    const box = document.getElementById('chat-history');
+    if (!box) return;
+    box.querySelectorAll('.plan-approval-notice').forEach(n => n.remove());
+    const card = document.createElement('div');
+    card.className = 'ask-user-card plan-approval-notice';
+    // Come un riquadro di approvazione: i tasti 1-3 non lo toccano
+    // (chatRenderer._handleAskUserShortcut salta questo tipo).
+    card.dataset.askUserKind = 'tool_approval';
+    card.setAttribute('role', 'group');
+    card.tabIndex = -1;
+    const domanda = document.createElement('div');
+    domanda.className = 'ask-user-question';
+    domanda.id = `plan-approval-q-${Date.now()}`;
+    domanda.textContent = 'Il modo Piano è acceso: la tua scelta non è stata inviata. '
+      + 'Con il Piano Vergilius propone soltanto e non esegue azioni, quindi le approvazioni vengono rifiutate.';
+    card.appendChild(domanda);
+    card.setAttribute('aria-labelledby', domanda.id);
+    const lista = document.createElement('div');
+    lista.className = 'ask-user-options';
+    const opzione = (etichetta, spiegazione, azione) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ask-user-option';
+      const l = document.createElement('span');
+      l.className = 'ask-user-option-label';
+      l.textContent = etichetta;
+      const d = document.createElement('span');
+      d.className = 'ask-user-option-desc';
+      d.textContent = spiegazione;
+      b.append(l, d);
+      b.addEventListener('click', () => { card.remove(); azione(); });
+      lista.appendChild(b);
+    };
+    const nega = String(detail.decision || '').toLowerCase() === 'deny';
+    opzione('Spegni il Piano e invia la scelta',
+      nega ? 'Il Piano si spegne e il rifiuto parte subito.' : "Il Piano si spegne e l'azione approvata parte subito.",
+      () => {
+        if (window.__odysseusSetPlanMode) window.__odysseusSetPlanMode(false);
+        try { uiModule.showToast && uiModule.showToast('Modo Piano spento', 1800); } catch (_) {}
+        document.dispatchEvent(new CustomEvent('odysseus:tool-approval', { detail }));
+      });
+    opzione('Lascia il Piano acceso',
+      'Nessuna scelta inviata: la richiesta resta in attesa.',
+      () => {
+        if (!_rimettiSchedaApprovazione(detail.approval_id)) {
+          try { uiModule.showToast && uiModule.showToast('La richiesta resta in attesa: ricarica la chat per rivederla.', 3500); } catch (_) {}
+        }
+      });
+    card.appendChild(lista);
+    box.appendChild(card);
+    try { card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+    try { card.focus(); } catch (_) {}
+  }
+
+  window.addEventListener('odysseus:tool-approval', (event) => {
+    const detail = event && event.detail ? event.detail : {};
+    if (!detail.approval_id || !_pianoAcceso()) return;
+    event.stopImmediatePropagation();
+    _avvisoApprovazioneColPiano(detail);
+  }, true);
 
   function _fmtContextNumber(n) {
     const v = Number(n || 0);
@@ -943,64 +1037,69 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
 
   // API key pattern for the guard in handleChatSubmit
   const API_KEY_RE = /^(sk-[a-zA-Z0-9_\-]{20,}|gsk_[a-zA-Z0-9]{20,}|AIza[a-zA-Z0-9_\-]{30,}|xai-[a-zA-Z0-9]{20,})$/;
+  // Vergilius: il piano salvato vale per UNA chat (chiave con l'id della
+  // sessione). Con la chiave unica di prima un piano restava a disposizione di
+  // qualunque chat: nel caso Mar Nero "Execute" ha mandato un piano di 172
+  // caratteri nato altrove, su un turno che aveva prodotto solo pensiero. La
+  // chiave vecchia si cancella all'avvio. Il pulsante "Esegui il piano" non
+  // legge piu' il localStorage: usa solo il piano del suo turno.
   const PLAN_STORAGE_KEY = 'odysseus-active-plan';
+  try { localStorage.removeItem(PLAN_STORAGE_KEY); } catch (_) {}
 
   const _queuedAgentRequests = [];
   let _queuedDrainTimer = null;
   let _queuedPromoteTimer = null;
   let _queuedRequestSeq = 0;
   let _queuedBubbleHost = null;
-  let _pendingApprovedPlan = '';
+  let _pendingApprovedPlan = null; // { plan, sessionId } dal pulsante "Esegui il piano"
 
-  function _extractPlanText(text) {
-    const raw = String(text || '').trim();
-    if (!raw) return '';
-    const stripped = raw
-      .replace(/<think[\s\S]*?<\/think>/gi, '')
-      .replace(/<thought[\s\S]*?<\/thought>/gi, '')
-      .trim();
-    const lines = stripped.split('\n');
-    const firstChecklist = lines.findIndex(line => /^\s*(?:[-*]|\d+\.)\s+\[[ x-]\]\s+/i.test(line));
-    if (firstChecklist >= 0) return lines.slice(firstChecklist).join('\n').trim();
-    const firstPlanHeading = lines.findIndex(line => /^\s{0,3}#{1,4}\s+.*plan/i.test(line) || /^\s*(?:plan|proposed plan)\s*:?$/i.test(line));
-    if (firstPlanHeading >= 0) return lines.slice(firstPlanHeading).join('\n').trim();
-    return stripped;
+  function _planStorageKey(sessionId) {
+    return sessionId ? `${PLAN_STORAGE_KEY}:${sessionId}` : '';
   }
 
-  function _getStoredPlan() {
-    try { return localStorage.getItem(PLAN_STORAGE_KEY) || ''; } catch (_) { return ''; }
-  }
-
-	  function _setStoredPlan(plan) {
-	    const text = _extractPlanText(plan);
-	    if (!text) return;
-	    try { localStorage.setItem(PLAN_STORAGE_KEY, text); } catch (_) {}
+	  function _setStoredPlan(plan, sessionId) {
+	    const key = _planStorageKey(sessionId);
+	    const text = estraiPiano(plan);
+	    if (!key || !text) return;
+	    try { localStorage.setItem(key, text); } catch (_) {}
 	  }
 
-	  function _clearStoredPlan() {
-	    try { localStorage.removeItem(PLAN_STORAGE_KEY); } catch (_) {}
+	  function _clearStoredPlan(sessionId) {
+	    const key = _planStorageKey(sessionId);
+	    if (!key) return;
+	    try { localStorage.removeItem(key); } catch (_) {}
 	  }
 
-	  function _attachPlanActions(target, plan) {
-	    if (!target || !String(plan || '').trim() || target.querySelector('.plan-inline-actions')) return;
+	  // `plan` e' gia' il piano del turno (pianoDelTurno), legato alla sua chat.
+	  // Il pulsante spegne il Piano e manda un turno nuovo con quel piano: non
+	  // risponde a nessuna richiesta di approvazione, e lo dice nel suggerimento.
+	  function _attachPlanActions(target, plan, sessionId) {
+	    const piano = String(plan || '').trim();
+	    if (!target || !piano || !sessionId || target.querySelector('.plan-inline-actions')) return;
 	    const actions = document.createElement('div');
 	    actions.className = 'plan-inline-actions';
 	    actions.innerHTML = `
-	      <button type="button" class="plan-inline-execute">
+	      <button type="button" class="plan-inline-execute" title="Spegne il modo Piano e chiede a Vergilius di eseguire questo piano. Non approva le azioni in attesa.">
 	        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>
-	        Execute
+	        Esegui il piano
 	      </button>
-	      <button type="button" class="plan-inline-clear">Clear</button>`;
+	      <button type="button" class="plan-inline-clear" title="Scarta questo piano">Scarta</button>`;
 	    actions.querySelector('.plan-inline-execute')?.addEventListener('click', () => {
-	      const approved = _getStoredPlan() || _extractPlanText(plan);
-	      if (!approved.trim()) return;
-	      _pendingApprovedPlan = approved;
+	      // Solo nella chat dove il piano e' nato, e mai sopra una risposta in corso
+	      // (l'invio la fermerebbe).
+	      if (sessionModule.getCurrentSessionId() !== sessionId) return;
+	      if (isStreaming || _sendInFlight) {
+	        try { uiModule.showToast && uiModule.showToast('Aspetta la fine della risposta in corso, poi esegui il piano.', 2500); } catch (_) {}
+	        return;
+	      }
+	      _pendingApprovedPlan = { plan: piano, sessionId };
+	      actions.remove();
 	      if (window.__odysseusSetPlanMode) window.__odysseusSetPlanMode(false);
 	      if (window.__odysseusSetChatMode) window.__odysseusSetChatMode('agent');
-	      _setComposerAndSend('Execute the approved plan.');
+	      _setComposerAndSend('Execute the plan.');
 	    });
 	    actions.querySelector('.plan-inline-clear')?.addEventListener('click', () => {
-	      _clearStoredPlan();
+	      _clearStoredPlan(sessionId);
 	      actions.remove();
 	    });
 	    (target.querySelector('.body') || target).appendChild(actions);
@@ -1546,6 +1645,10 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
 
     // Declare accumulated outside try block so it's accessible in catch
     let accumulated = '';
+    // Vergilius: turno inviato col Piano acceso, e turno chiuso su una
+    // richiesta di approvazione. Servono a fine stream per il pulsante del piano.
+    let _turnoInPiano = false;
+    let _turnoAttendeApprovazione = false;
     // Are we currently inside an unclosed <think> block? Toggled per think/answer
     // cycle so a multi-round agent response (one reasoning phase PER round) wraps each
     // round's reasoning in its own <think>…</think> instead of leaking rounds 2+ as text.
@@ -1657,6 +1760,18 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
       let _userMsgEl = null;
       if (!skipBubble) {
         _userMsgEl = addMessage('user', userDisplay, null, _pendingAttachInfo ? { attachments: _pendingAttachInfo } : null);
+        // Vergilius: la bolla dice che il messaggio parte col modo Piano acceso.
+        // Nel caso Mar Nero il proprietario non sapeva di averlo acceso.
+        if (_pianoAcceso()) {
+          const _ruolo = _userMsgEl && _userMsgEl.querySelector ? _userMsgEl.querySelector('.role') : null;
+          if (_ruolo && !_ruolo.querySelector('.plan-turn-pill')) {
+            const _pill = document.createElement('span');
+            _pill.className = 'plan-turn-pill';
+            _pill.textContent = 'Piano';
+            _pill.title = 'Inviato col modo Piano acceso: Vergilius propone un piano e non esegue azioni.';
+            _ruolo.appendChild(_pill);
+          }
+        }
         // La bolla dell'utente appena inviata non riceveva nessun id di riga
         // (solo quella dell'assistente, via `message_saved`), quindi modifica e
         // cancella ricadevano sull'indice di bolla finche' non si ricaricava.
@@ -1932,7 +2047,7 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
 	      let isAgentMode = (toggleState.mode || 'chat') === 'agent';
       const isIncognito = isIncognitoForSend;
 	      const workspaceAgentIntent = !isIncognito && /\b(fix|debug|implement|change|update|refactor|patch|review|test|run|execute|start|launch|build|lint|typecheck|benchmark|eval|terminal[- ]bench|tbench|repo|repository|codebase|project|app|server|api|frontend|backend|bug|issue|pr|file|folder|directory|source|logs?|trace|stacktrace|traceback|docker|container|tmux|terminal|shell|git|branch|commit|diff|pytest|process|port|endpoint|computer|machine|laptop|device|system)\b/i.test(String(msg || ''));
-	      if (isPlanMode || _pendingApprovedPlan) {
+	      if (isPlanMode || (_pendingApprovedPlan && _pendingApprovedPlan.sessionId === streamSessionId)) {
 	        isAgentMode = true;
 	      }
 	      if (!isAgentMode && workspaceAgentIntent) {
@@ -1945,6 +2060,9 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
 	      }
 	      fd.append('mode', isAgentMode ? 'agent' : 'chat');
 	      fd.append('plan_mode', isPlanMode ? 'true' : 'false');
+	      // Stato del Piano AL MOMENTO dell'invio: a fine turno decide se c'e' un
+	      // piano da eseguire, anche se nel frattempo l'interruttore e' cambiato.
+	      _turnoInPiano = isPlanMode;
 	      // Vergilius: with the ShadowBroker workspace open, the turn is about
 	      // that map. The backend narrows the toolset to the OSINT ones so a
 	      // small model doesn't reach for PowerShell to answer "what's
@@ -1971,9 +2089,15 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
 	          fd.append('voice_mode', 'true');
 	        }
 	      } catch (_) { /* microfono non caricato */ }
-	      if (!isPlanMode && _pendingApprovedPlan) {
-	        fd.append('approved_plan', _pendingApprovedPlan.slice(0, 8192));
-	        _pendingApprovedPlan = '';
+	      // Il piano da eseguire parte solo nella chat dove e' nato e mai insieme
+	      // a una scelta di approvazione; si consuma comunque qui, cosi' non resta
+	      // appeso per il messaggio dopo.
+	      if (_pendingApprovedPlan) {
+	        const _pianoDaEseguire = _pendingApprovedPlan;
+	        _pendingApprovedPlan = null;
+	        if (!isPlanMode && !approvalForSend && _pianoDaEseguire.sessionId === streamSessionId && _pianoDaEseguire.plan) {
+	          fd.append('approved_plan', String(_pianoDaEseguire.plan).slice(0, 8192));
+	        }
 	      }
 	      if (el('web-toggle').checked) {
 	        if (!isAgentMode) {
@@ -2185,30 +2309,44 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
           if (sessionModule) await sessionModule.loadSessions();
           return;
         }
-        let errText = `Error ${res.status}`;
-        try {
-          const errBody = await res.text();
-          // Parse nested JSON error if present
-          const m = errBody.match(/"message"\s*:\s*"([^"]+)"/);
-          if (m) errText = m[1].replace(/\\"/g, '"');
-          else if (errBody.length < 200) errText = errBody;
-        } catch {}
-        // Auto-switch to chat mode for tool-related errors
-        if (errText.includes('tool') || errText.includes('auto')) {
-          errText = 'This model doesn\'t support agent tools — switched to Chat mode. Try again.';
-          const _ab = document.getElementById('mode-agent-btn');
-          const _cb = document.getElementById('mode-chat-btn');
-          if (_ab && _cb) {
-            _ab.classList.remove('active');
-            _cb.classList.add('active');
-            const _toggle = _ab.closest('.mode-toggle');
-            if (_toggle) _toggle.classList.add('mode-chat');
+        // Vergilius: il messaggio si sceglie dal codice di stato, da cio' che il
+        // browser ha mandato (scelta di approvazione, plan_mode) e dal campo
+        // error_code del corpo, mai da una parola nel testo. Prima "tool" nel
+        // testo di un 409 delle approvazioni scriveva "This model doesn't
+        // support agent tools" e passava l'interfaccia in Chat; e il 409 del
+        // Piano compariva come JSON grezzo in inglese (caso Mar Nero, A4).
+        let errBody = '';
+        try { errBody = await res.text(); } catch {}
+        const _errInvio = erroreInvioChat({
+          stato: res.status,
+          corpo: errBody,
+          approvazione: !!approvalForSend,
+          piano: _turnoInPiano,
+        });
+        let errText = _errInvio.testo;
+        if (_errInvio.passaAChat) {
+          if (window.__odysseusSetChatMode) {
+            window.__odysseusSetChatMode('chat');
+          } else {
+            const _ab = document.getElementById('mode-agent-btn');
+            const _cb = document.getElementById('mode-chat-btn');
+            if (_ab && _cb) {
+              _ab.classList.remove('active');
+              _cb.classList.add('active');
+              const _toggle = _ab.closest('.mode-toggle');
+              if (_toggle) _toggle.classList.add('mode-chat');
+            }
+            if (typeof Storage !== 'undefined' && Storage.KEYS) {
+              const _st = Storage.getJSON(Storage.KEYS.TOGGLES, {});
+              _st.mode = 'chat';
+              Storage.setJSON(Storage.KEYS.TOGGLES, _st);
+            }
           }
-          if (typeof Storage !== 'undefined' && Storage.KEYS) {
-            const _st = Storage.getJSON(Storage.KEYS.TOGGLES, {});
-            _st.mode = 'chat';
-            Storage.setJSON(Storage.KEYS.TOGGLES, _st);
-          }
+        }
+        // Richiesta di approvazione ancora valida (rifiutata solo per il Piano):
+        // il riquadro torna, cosi' si puo' scegliere di nuovo a Piano spento.
+        if (_errInvio.rimettiScheda && approvalForSend) {
+          _rimettiSchedaApprovazione(approvalForSend.approval_id);
         }
         typewriterInto(holder.querySelector('.body'), errText);
         enableResearchBtn();
@@ -4002,6 +4140,10 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
                 // versions have identical behavior.
                 _cancelThinkingTimer();
                 _removeThinkingSpinner();
+                if (json.data && json.data.kind === 'tool_approval') {
+                  _turnoAttendeApprovazione = true;
+                  _ricordaSchedaApprovazione(json.data);
+                }
                 chatRenderer.renderAskUserCard(json.data || {});
 
               } else if (json.type === 'plan_update') {
@@ -4009,7 +4151,7 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
                 // Agent wrote back to the plan (ticked a step / revised). Update
                 // the stored plan + live-refresh the docked plan window.
                 const _pu = (json.data && json.data.plan) ? json.data.plan : '';
-                if (_pu) _setStoredPlan(_pu);
+                if (_pu) _setStoredPlan(_pu, streamSessionId);
 
               } else if (json.type === 'agent_step') {
                 _closeOpenThinkingMarkup(_isBg);
@@ -4394,11 +4536,15 @@ import { eseguiDallaCasella } from './comandiRapidi.js';
         }
         // Also store raw on the footer target so copy/TTS work
 	        if (footerTarget !== holder) footerTarget.dataset.raw = accumulated;
+		        // Vergilius: pulsante del piano solo se QUESTO turno e' partito col
+		        // Piano, non si e' fermato su una richiesta di approvazione e ha
+		        // prodotto un piano con dei passi. Un turno di solo pensiero o una
+		        // riga di attesa non danno piano (caso Mar Nero, A5).
 		        try {
-		          const _endToggles = Storage.loadToggleState();
-		          if (_endToggles.plan_mode && accumulated) {
-		            _setStoredPlan(accumulated);
-		            _attachPlanActions(footerTarget, accumulated);
+		          const _pianoTurno = (_turnoInPiano && !_turnoAttendeApprovazione) ? pianoDelTurno(accumulated) : '';
+		          if (_pianoTurno) {
+		            _setStoredPlan(_pianoTurno, streamSessionId);
+		            _attachPlanActions(footerTarget, _pianoTurno, streamSessionId);
 		          }
 		        } catch (_) {}
 	        if (addAITTSButton && accumulated && window.aiTTSManager?._provider !== 'disabled' && window.aiTTSManager?.available) {

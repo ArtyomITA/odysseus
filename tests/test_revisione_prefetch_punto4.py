@@ -14,9 +14,9 @@ del lessico), 5 (doppia chiamata Finnhub per nome), 6 (cache non protetta tra
 thread), 7 (ASML/SAP sul listino europeo invece del ticker che userebbe LFM).
 
 Aggiornato dopo la correzione (26 set 2026): i test che fissavano il difetto
-(1, 2, 3, 4) ora chiedono il comportamento corretto. Resta rosso di proposito
-quello sul filtro di briefing.notizie ("eni" in Armenia): difetto vero ma
-fuori dal codice del punto 4; il prefetch ora non lo amplifica piu'.
+(1, 2, 3, 4) ora chiedono il comportamento corretto. Il filtro di
+briefing.notizie ("eni" in Armenia), fuori dal codice del punto 4, e' stato
+corretto il 27 set (confronto a parola intera): il test non e' piu' xfail.
 """
 
 from __future__ import annotations
@@ -172,14 +172,12 @@ def test_difetto2_niente_notizie_anticipate_su_soggetti_rumorosi(frase):
     assert prefetch.riconosci(frase) is None
 
 
-@pytest.mark.xfail(strict=True, reason="difetto aperto in briefing.notizie (sottostringa senza confini di parola): "
-                   "si corregge nel giro di correzioni dopo l'analisi della sessione Mar Nero; strict=True fa "
-                   "fallire il test quando il difetto e' risolto, cosi' ci si ricorda di togliere questo segno")
 def test_difetto2_notizie_su_nome_corto_non_deve_prendere_parole_a_caso(monkeypatch):
-    """`briefing.notizie(soggetto=...)` filtra per sottostringa senza confini
-    di parola: "eni" (3 lettere, sopra la soglia minima) trova anche
-    "Armenia". Il prefetch inserisce questo risultato rumoroso come se fosse
-    la risposta che il modello stesso avrebbe cercato."""
+    """`briefing.notizie(soggetto=...)` filtrava per sottostringa senza
+    confini di parola: "eni" (3 lettere, sopra la soglia minima) trovava anche
+    "Armenia", e il prefetch inseriva quel risultato rumoroso come se fosse la
+    risposta che il modello stesso avrebbe cercato. Corretto il 27 set (giro
+    Mar Nero): il soggetto si confronta a parola intera."""
     from src.shadowbroker import briefing
 
     eventi = [
