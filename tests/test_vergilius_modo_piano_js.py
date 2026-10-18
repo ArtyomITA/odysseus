@@ -175,7 +175,8 @@ def test_chat_js_pulsante_del_piano_e_approvazioni_col_piano():
 def test_modo_piano_visibile_mentre_si_scrive():
     app = (_REPO / "static" / "app.js").read_text(encoding="utf-8")
     index = (_REPO / "static" / "index.html").read_text(encoding="utf-8")
-    css = (_REPO / "static" / "style.css").read_text(encoding="utf-8")
+    # upstream split style.css into static/css/*.css (18 ott): the cascade is their concatenation
+    css = "\n".join(p.read_text(encoding="utf-8") for p in sorted((_REPO / "static" / "css").glob("*.css")))
 
     assert "planStatus.classList.toggle('plan-mode-status-autohide', hidePicker);" not in app
     assert "planStatus.classList.remove('plan-mode-status-autohide');" in app

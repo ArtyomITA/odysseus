@@ -156,12 +156,16 @@ def _scrivi_skill(data_dir: Path, nome: str):
         f"description: procedure {nome}\n"
         "category: general\n"
         "status: published\n"
+        "confidence: 1.0\n"
         "source: user\n"
         "owner: public\n"
         "---\n\n"
         f"# {nome}\n\nwhen_to_use: an unrelated topic nobody asks about\n",
         encoding="utf-8",
     )
+    # upstream (18 ott) indexes only audited skills when auto-approve is on
+    from services.memory.skills import SkillsManager
+    SkillsManager(str(data_dir)).set_audit(nome, "pass", owner="public")
 
 
 def _ambiente_skill(monkeypatch, tmp_path):
@@ -303,10 +307,9 @@ def test_turno_fermo_su_approvazione_storia_e_riga(monkeypatch):
     assert any(e.get("type") == "ask_user" for e in eventi)
     testi = [e["delta"] for e in eventi if "delta" in e and not e.get("thinking")]
     assert testi and testi[-1] == al._riga_attesa_approvazione("bash")
-    # la riga parte prima della scheda: la scheda resta l'ultimo evento visibile
-    pos_riga = next(i for i, e in enumerate(eventi) if e.get("delta") == testi[-1])
-    pos_scheda = next(i for i, e in enumerate(eventi) if e.get("type") == "ask_user")
-    assert pos_riga < pos_scheda
+    # Dal merge del 18 ott la riga arriva DOPO la scheda: il completion gate upstream (agent_runtime/completion.py)
+    # trattiene ogni delta di risposta fino a completion_decision e lascia passare subito ask_user. Lo scopo di A11
+    # (risposta salvata = riga italiana, non "Done.") resta: lo verificano le righe sopra.
     metriche = [e["data"] for e in eventi if e.get("type") == "metrics"][-1]
     coda = metriche.get("llm_tail") or []
     assert [m["role"] for m in coda] == ["assistant", "tool"], coda

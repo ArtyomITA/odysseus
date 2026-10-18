@@ -34,7 +34,6 @@ for _k, _mod in _ANTE.items():  # the re-import also rebound package attributes 
     if _genitore in sys.modules:
         setattr(sys.modules[_genitore], _figlio, _mod)
 
-
 def test_inline_args_on_tag_line_parse():
     # The original bug: ```list_email_accounts {}  (args on the tag line)
     # never matched because the regex required a newline right after the tag.

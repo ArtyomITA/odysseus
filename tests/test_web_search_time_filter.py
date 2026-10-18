@@ -33,6 +33,7 @@ import json  # noqa: E402
 import src.agent_tools  # noqa: E402, F401
 from src.tool_schemas import function_call_to_tool_block  # noqa: E402
 
+from src.tool_schemas import function_call_to_tool_block
 for _k in [k for k in sys.modules if k.split(".")[0] in _PREFISSI_ISOLATI and k not in _ANTE]:
     del sys.modules[_k]
 sys.modules.update(_ANTE)

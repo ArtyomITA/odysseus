@@ -99,6 +99,9 @@ _BUILTIN_SERVERS = {
 #                      diventano strumenti MCP veri (`webmcp_<nome>`) con nome,
 #                      descrizione e schema scritti dalla pagina: testo esterno
 #                      non fidato dentro l'elenco strumenti. Spenti.
+#                      Resta 0.0.82 (18 ott 2026): upstream lega l'identita'
+#                      del browser (browser_identity.py, rilasci in lista) a
+#                      questo pin; con 0.0.83 il browser veniva rifiutato.
 PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.82"
 
 _BUILTIN_NPX_SERVERS = {
@@ -310,6 +313,7 @@ async def register_builtin_servers(mcp_manager):
             )
             if ok:
                 logger.info(f"Built-in MCP server registered: {name}")
+                await mcp_manager.hold_owned_connection(server_id)
             else:
                 logger.warning(f"Built-in MCP server failed to connect: {name}")
         except asyncio.CancelledError:
@@ -379,6 +383,7 @@ async def register_builtin_servers(mcp_manager):
                 )
                 if ok:
                     logger.info(f"Built-in NPX server registered: {cfg['name']}")
+                    await mcp_manager.hold_owned_connection(server_id)
                 else:
                     logger.warning(f"Built-in NPX server failed to connect: {cfg['name']}")
             except asyncio.CancelledError:

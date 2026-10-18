@@ -32,7 +32,6 @@ for _k, _mod in _ANTE.items():  # the re-import also rebound package attributes 
     if _genitore in sys.modules:
         setattr(sys.modules[_genitore], _figlio, _mod)
 
-
 def test_unconvertible_invoke_in_fence_is_not_executed_as_code():
     text = '```python\n<invoke name="foo-bar">\n<parameter name="x">1</parameter>\n</invoke>\n```'
     blocks = parse_tool_blocks(text)

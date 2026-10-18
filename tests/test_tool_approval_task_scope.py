@@ -2,10 +2,14 @@
 
 import asyncio
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+import src.tool_capabilities as tool_capabilities
 from core.models import ChatMessage, Session
 from src.tool_approval_scopes import (
     CHAT_SESSION_APPROVAL_CONTEXT_MARKER,
@@ -14,6 +18,11 @@ from src.tool_approval_scopes import (
 )
 from src.tool_approvals import ExactToolApproval, ToolApprovalStore
 from src.tool_capabilities import ToolRunSecurityContext, capabilities_for_action
+
+
+@pytest.fixture(autouse=True)
+def _enable_approval_gate_for_legacy_gate_tests(monkeypatch):
+    monkeypatch.setattr(tool_capabilities, "TOOL_APPROVAL_GATE_ENABLED", True)
 
 
 def _pending(
@@ -352,7 +361,7 @@ def test_route_context_agent_frontend_and_cache_bust_wire_the_contract():
     # Vergilius fork: module specifiers carry no ?v= (one URL per module; static is served no-cache + etag).
     assert "import chatModule from './js/chat.js';" in app
     assert "/static/js/chat.js" in index
-    assert "import chatRenderer from './chatRenderer.js';" in frontend
+    assert "import chatRenderer, { renderToolIcon } from './chatRenderer.js';" in frontend
     assert "import chatRenderer from './js/chatRenderer.js';" in app
     assert "/static/js/chatRenderer.js" in index
     assert "chat.js?v=" not in app
