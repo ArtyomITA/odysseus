@@ -56,12 +56,16 @@ def _write_skill(
         f"description: procedure {name}\n"
         f"category: {category}\n"
         "status: published\n"
+        "confidence: 1.0\n"
         f"source: {source}\n"
         f"owner: {owner}\n"
         "---\n\n"
         f"# {name}\n\nwhen_to_use: an unrelated topic nobody asks about\n\n{body}\n",
         encoding="utf-8",
     )
+    # upstream (18 ott) indexes only audited skills when auto-approve is on
+    from services.memory.skills import SkillsManager
+    SkillsManager(str(data_dir)).set_audit(name, "pass", owner=owner)
 
 
 def _patch_env(monkeypatch, data_dir: Path, flag: str | None):

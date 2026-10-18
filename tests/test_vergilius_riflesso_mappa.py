@@ -197,15 +197,18 @@ async def test_dispatcher_lascia_passare_centra_e_ferma_livelli(monkeypatch):
 
     monkeypatch.setattr(tool_execution, "_execute_tool_block_impl", finta_impl)
     ctx = _gate_armato()
+    # upstream (18 ott): execute_tool_block admits only what the request authority grants
+    from src.agent_runtime.authority import create_request_authority
+    autorita = create_request_authority("centra la mappa")
 
     desc, esito = await tool_execution.execute_tool_block(
-        ToolBlock("osint_mappa", CENTRA[0]), security_context=ctx,
+        ToolBlock("osint_mappa", CENTRA[0]), security_context=ctx, request_authority=autorita,
     )
     assert eseguiti == [CENTRA[0]]
     assert not esito.get("blocked")
 
     desc, esito = await tool_execution.execute_tool_block(
-        ToolBlock("osint_mappa", ALTRE[0]), security_context=ctx,
+        ToolBlock("osint_mappa", ALTRE[0]), security_context=ctx, request_authority=autorita,
     )
     assert desc == "osint_mappa: BLOCKED"
     assert esito["blocked"] is True

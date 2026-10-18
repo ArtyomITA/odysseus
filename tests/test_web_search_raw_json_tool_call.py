@@ -30,6 +30,7 @@ for mod in [
 import src.agent_tools  # noqa: E402, F401
 from src.tool_parsing import parse_tool_blocks, strip_tool_blocks  # noqa: E402
 
+from src.tool_parsing import parse_tool_blocks, strip_tool_blocks
 for _k in [k for k in sys.modules if k.split(".")[0] in _PREFISSI_ISOLATI and k not in _ANTE]:
     del sys.modules[_k]
 sys.modules.update(_ANTE)

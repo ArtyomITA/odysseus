@@ -12,15 +12,16 @@ Sub-modules:
 """
 
 import logging
-from collections import namedtuple
-
 from src.tool_security import BUILTIN_EMAIL_TOOLS
 from src.tool_utils import _truncate, get_mcp_manager, set_mcp_manager
+from src.tool_types import TOOL_TAGS, ToolBlock
 
 logger = logging.getLogger(__name__)
 
-from .subprocess_tools import BashTool, PythonTool
-from .web_tools import WebSearchTool, WebFetchTool
+from .subprocess_tools import BashTool, HostShellTool, PythonTool
+from .web_tools import WebSearchTool, WebFetchTool, PdfExtractTool, PrivateBrowserTool, YouTubeTool
+from .weather_tools import WeatherTool
+from .media_tools import ExtractTextTool, InspectMediaTool, TranscribeMediaTool
 from .filesystem_tools import ReadFileTool, WriteFileTool, EditFileTool, ApplyPatchTool, LsTool, GlobTool, GrepTool, GetWorkspaceTool
 from .coding_tools import TodoWriteTool
 from .document_tools import CreateDocumentTool, UpdateDocumentTool, EditDocumentTool, SuggestDocumentTool, ManageDocumentTool
@@ -36,9 +37,17 @@ from .admin_tools import (
 
 TOOL_HANDLERS = {
     "bash": BashTool().execute,
+    "host_shell": HostShellTool().execute,
     "python": PythonTool().execute,
     "web_search": WebSearchTool().execute,
+    "get_weather": WeatherTool().execute,
     "web_fetch": WebFetchTool().execute,
+    "pdf_extract": PdfExtractTool().execute,
+    "youtube_tool": YouTubeTool().execute,
+    "private_browser": PrivateBrowserTool().execute,
+    "inspect_media": InspectMediaTool().execute,
+    "extract_text": ExtractTextTool().execute,
+    "transcribe_media": TranscribeMediaTool().execute,
     "read_file": ReadFileTool().execute,
     "write_file": WriteFileTool().execute,
     "edit_file": EditFileTool().execute,
@@ -125,12 +134,16 @@ except Exception as _e:  # pragma: no cover
 # Constants (re-exported for backward compatibility — single source of truth
 # is src.constants; always prefer importing from there for new code)
 # ---------------------------------------------------------------------------
-MAX_AGENT_ROUNDS = 50
+# Keep an agent turn bounded by default. Callers can still opt into a higher
+# limit explicitly, but a stale/repeating tool loop must not consume a whole
+# session before the user gets control back.
+MAX_AGENT_ROUNDS = 20
 SHELL_TIMEOUT = 60
 PYTHON_TIMEOUT = 30
 
-# Tool types that trigger execution
-TOOL_TAGS = {"bash", "python", "web_search", "web_fetch", "read_file", "write_file", "edit_file",
+# Tool types that trigger execution. Vergilius: update the shared set from src.tool_types in place (upstream moved
+# it there and tool_schemas/tool_parsing import it from there): rebinding would hide osint_/fin_/vista_/pc_ from them.
+TOOL_TAGS.update({"bash", "python", "web_search", "web_fetch", "read_file", "write_file", "edit_file",
              "apply_patch", "todowrite",
              "grep", "glob", "ls", "get_workspace", "manage_bg_jobs",
              "create_document", "update_document", "edit_document",
@@ -170,7 +183,7 @@ TOOL_TAGS = {"bash", "python", "web_search", "web_fetch", "read_file", "write_fi
              # Generic loopback to any UI-button endpoint (cookbook,
              # gallery, email folders, etc.) — agent uses this when
              # there's no named tool wrapper for the action.
-             "app_api"} | BUILTIN_EMAIL_TOOLS
+             "app_api"} | BUILTIN_EMAIL_TOOLS)
 
 # Vergilius: i nomi ShadowBroker/finanza derivati DAGLI HANDLER, non a mano.
 # Il bug pagato: i tool `fin_*` esistevano, il modello li CHIAMAVA, e il
@@ -183,6 +196,7 @@ TOOL_TAGS |= {n for n in TOOL_HANDLERS if n.startswith(("osint_", "fin_", "vista
 TOOL_TAGS |= set(BROWSER_TOOL_HANDLERS)
 TOOL_TAGS |= set(CALC_TOOL_NAMES)
 
+from collections import namedtuple  # Vergilius: upstream ha tolto l'import ma ToolBlock resta qui
 ToolBlock = namedtuple("ToolBlock", ["tool_type", "content"])
 
 # ---------------------------------------------------------------------------

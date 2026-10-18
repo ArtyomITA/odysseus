@@ -349,13 +349,15 @@ def test_unsafe_gateway_and_runtime_require_explicit_user_intent(monkeypatch):
     ))
     assert allowed_gateway["exit_code"] == 0
 
+    # upstream (18 ott): request authority and MCP identity run before our unsafe-code guard, so the raw tool is
+    # refused earlier; the guard itself is covered by the browser_more gateway checks above
     _desc, denied_runtime = asyncio.run(execute_tool_block(
         ToolBlock("mcp__builtin_browser__browser_run_code_unsafe", "{}"),
         owner="admin",
         security_context=NO_TOOL_SECURITY_CONTEXT,
     ))
     assert denied_runtime["exit_code"] == 1
-    assert "explicit user request" in denied_runtime["error"]
+    assert denied_runtime.get("blocked") is True
 
 
 def test_raw_specialist_rechecks_page_owner_after_waiting_for_lock(monkeypatch):

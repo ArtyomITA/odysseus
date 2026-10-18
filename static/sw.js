@@ -1,13 +1,13 @@
 // static/sw.js — Odysseus PWA Service Worker
 // Strategy:
-//   - HTML (navigation): stale-while-revalidate. Instant open from cache,
-//     background refresh so the next open has latest HTML.
+//   - HTML (navigation): network-first, cache fallback. Code graph updates
+//     need the current app shell on the reload the user actually performs.
 //   - JS/CSS (/static/*.js|.css): network-first, cache fallback for offline.
 //     (So code/style edits show up on a normal reload, no manual cache clear.)
 //   - Other static assets (images/fonts/libs): cache-first with bg refresh.
 //   - API / non-GET: never cached.
 // Bump CACHE_NAME whenever the precache list or SW logic changes.
-const CACHE_NAME = 'odysseus-v381-moduli-un-solo-url';
+const CACHE_NAME = 'odysseus-v659-moduli-un-solo-url';
 
 // KaTeX resolves these from its own stylesheet, so caching the CSS without them
 // gives offline math fallback glyphs instead of proper typesetting.
@@ -39,7 +39,28 @@ const KATEX_FONTS = [
 // exact URL the browser requests, query string included.
 const PRECACHE = [
   '/',
-  '/static/style.css',
+  '/static/css/00-tokens.css?v=20260929csssplit',
+  '/static/css/01-agent-chat.css?v=20260929csssplit',
+  '/static/css/02-compare.css?v=20260929csssplit',
+  '/static/css/03-agent-chat.css?v=20260929csssplit',
+  '/static/css/04-memory.css?v=20260929csssplit',
+  '/static/css/05-documents.css?v=20260929csssplit',
+  '/static/css/06-admin-settings.css?v=20260929csssplit',
+  '/static/css/07-documents.css?v=20260929csssplit',
+  '/static/css/08-skills.css?v=20260929csssplit',
+  '/static/css/09-gallery.css?v=20260929csssplit',
+  '/static/css/10-cookbook.css?v=20260929csssplit',
+  '/static/css/11-tasks.css?v=20260929csssplit',
+  '/static/css/12-gallery.css?v=20260929csssplit',
+  '/static/css/13-image-editor.css?v=20260929csssplit',
+  '/static/css/14-email.css?v=20260929csssplit',
+  '/static/css/15-notes.css?v=20260929csssplit',
+  '/static/css/16-calendar.css?v=20260929csssplit',
+  '/static/css/17-research.css?v=20260929csssplit',
+  '/static/css/documents-gallery-editor.css?v=20260929csssplit',
+  '/static/css/email-calendar-notes-tasks.css?v=20260929csssplit',
+  '/static/css/cookbook-research-memory-settings.css?v=20260929csssplit',
+  '/static/css/99-vergilius.css?v=20261018vergilius',
   '/static/app.js',
   '/static/js/storage.js',
   '/static/js/appConfig.js',
@@ -49,9 +70,11 @@ const PRECACHE = [
   '/static/js/sessions.js',
   '/static/js/memory.js',
   '/static/js/skills.js',
+  '/static/js/skillsMetrics.js',
   '/static/js/tourHints.js',
   '/static/js/fileHandler.js',
   '/static/js/voiceRecorder.js',
+  '/static/js/actionMenuOrder.js',
   '/static/js/models.js',
   '/static/js/rag.js',
   '/static/js/presets.js',
@@ -67,17 +90,83 @@ const PRECACHE = [
   '/static/js/cookbook.js',
   '/static/js/search-chat.js',
   '/static/js/compare/index.js',
+  '/static/js/compare/vote.js',
+  '/static/js/colorPicker.js',
+  '/static/js/panels.js',
   '/static/js/theme.js',
   '/static/js/censor.js',
   '/static/js/settings.js',
   '/static/js/admin.js',
+  '/static/js/chatgptSubscriptionUsage.js',
   '/static/js/init.js',
   '/static/js/slashCommands.js',
+  '/static/js/research/jobs.js',
   '/static/js/emailInbox.js',
+  '/static/js/emailLibrary/index.js',
+  '/static/js/emailLibrary/aiReply.js',
+  '/static/js/emailLibrary/attachments.js',
+  '/static/js/emailLibrary/bodyRender.js',
+  '/static/js/emailLibrary/menus.js',
+  '/static/js/emailLibrary/reader.js',
+  '/static/js/emailLibrary/settingsPage.js',
+  '/static/js/emailLibrary/unsubscribe.js',
   '/static/js/emailLibrary/utils.js',
   '/static/js/emailLibrary/signatureFold.js',
   '/static/js/emailLibrary/state.js',
+  // emailInbox.js has always imported this one; it was never precached.
+  '/static/js/emailLibrary/replyRecipients.js',
   '/static/js/notes.js',
+  '/static/js/features/notes/domain/recurrence.js',
+  // Exact legacy URLs still reached by the Notes graph.
+  '/static/js/toolWindowZOrder.js',
+  '/static/js/color/hex.js',
+  '/static/js/windowDrag.js',
+  '/static/js/modalSnap.js',
+  '/static/js/windowResize.js',
+  '/static/js/modalManager.js',
+  '/static/js/escMenuStack.js',
+  '/static/js/tourHintDismiss.js',
+  '/static/js/shared/ui/confetti.js',
+  '/static/js/features/notes/application/selection.js',
+  '/static/js/features/notes/ui/toolbar.js',
+  '/static/js/features/notes/ui/windowLayout.js',
+  '/static/js/features/notes/application/cardOperations.js',
+  '/static/js/features/notes/application/checklistOperations.js',
+  '/static/js/features/notes/application/submission.js',
+  '/static/js/features/notes/application/drafts.js',
+  '/static/js/features/notes/ui/lifecycle.js',
+  '/static/js/features/notes/ui/text.js',
+  '/static/js/features/notes/ui/colors.js',
+  '/static/js/features/notes/ui/panel.js',
+  '/static/js/features/notes/ui/reminderDisplay.js',
+  '/static/js/features/notes/ui/selection.js',
+  '/static/js/features/notes/ui/filters.js',
+  '/static/js/features/notes/ui/cardRendering.js',
+  '/static/js/features/notes/ui/layout.js',
+  '/static/js/features/notes/ui/quickAdd.js',
+  '/static/js/features/notes/ui/cardInteractions.js',
+  '/static/js/features/notes/ui/cardChecklist.js',
+  '/static/js/features/notes/ui/cardReorder.js',
+  '/static/js/features/notes/ui/draftEditor.js',
+  '/static/js/features/notes/ui/editor.js',
+  '/static/js/features/notes/ui/reminderPicker.js',
+  '/static/js/features/notes/ui/checklist.js',
+  '/static/js/features/notes/ui/drawing.js',
+  '/static/js/features/notes/ui/clipboard.js',
+  '/static/js/features/notes/ui/mobileEditor.js',
+  '/static/js/features/notes/ui/mobileReorder.js',
+  '/static/js/features/notes/ui/checklistReorder.js',
+  '/static/js/features/notes/application/queries.js',
+  '/static/js/features/notes/application/agentActions.js',
+  '/static/js/features/notes/application/deletion.js',
+  '/static/js/features/notes/domain/noteRules.js',
+  '/static/js/features/notes/index.js',
+  '/static/js/features/notes/application/reminders.js',
+  '/static/js/features/notes/infrastructure/notifications.js',
+  '/static/js/features/notes/application/state.js',
+  '/static/js/features/notes/application/workflows.js',
+  '/static/js/features/notes/infrastructure/http.js',
+  '/static/js/features/notes/infrastructure/storage.js',
   '/static/js/tasks.js',
   '/static/js/calendar.js',
   '/static/js/calendar/utils.js',
@@ -85,6 +174,7 @@ const PRECACHE = [
   '/static/js/group.js',
   '/static/js/keyboard-shortcuts.js',
   '/static/js/sidebar-layout.js',
+  '/static/js/tileManager.js',
   '/static/js/section-management.js',
   '/static/lib/highlight.min.js',
   // Math turns up in ordinary answers and KaTeX is small, so precaching it and
@@ -96,6 +186,10 @@ const PRECACHE = [
   '/static/lib/katex/katex.min.js',
   '/static/lib/katex/katex.min.css',
   ...KATEX_FONTS,
+  '/static/manifest.json',
+  '/static/icons/icon-192.png',
+  '/static/icons/icon-512.png',
+  '/static/icons/icon-maskable-512.png',
 ];
 
 // Lazily-imported panel modules (js/panels.js). Not in index.html by design;
@@ -105,6 +199,7 @@ const PANEL_PRECACHE = [
   '/static/js/galleryEditor.js',
   '/static/js/editor/ai-inpaint.js',
   '/static/js/editor/ai-models.js',
+  '/static/js/editor/ai-operation.js',
   '/static/js/editor/ai-rembg.js',
   '/static/js/editor/ai-tool-runner.js',
   '/static/js/editor/ai-tools-misc.js',
@@ -116,10 +211,27 @@ const PANEL_PRECACHE = [
   '/static/js/editor/build/transform-popup.js',
   '/static/js/editor/canvas-coords.js',
   '/static/js/editor/canvas-events.js',
+  '/static/js/editor/canvas-navigation.js',
   '/static/js/editor/canvas-transforms.js',
+  '/static/js/editor/brush-engine.js',
+  '/static/js/editor/brush-presets.js',
   '/static/js/editor/checkerboard.js',
   '/static/js/editor/clipboard-and-drop.js',
   '/static/js/editor/composite-helpers.js',
+  '/static/js/editor/document-codec.js',
+  '/static/js/editor/adjustment-layer.js',
+  '/static/js/editor/adjustments-worker.js',
+  '/static/js/editor/thumbnail-worker.js',
+  '/static/js/editor/serialization-worker.js',
+  '/static/js/editor/effects.js',
+  '/static/js/editor/gradient-stops.js',
+  '/static/js/editor/render-cancellation.js',
+  '/static/js/editor/effects-worker.js',
+  '/static/js/editor/document-geometry.js',
+  '/static/js/editor/export-dialog.js',
+  '/static/js/editor/selection-mask.js',
+  '/static/js/editor/selection-modifiers.js',
+  '/static/js/editor/tool-shortcuts.js',
   '/static/js/editor/filters/blur.js',
   '/static/js/editor/filters/edge-feather.js',
   '/static/js/editor/fx/adj-popup.js',
@@ -128,9 +240,20 @@ const PANEL_PRECACHE = [
   '/static/js/editor/fx/pixel-pass.js',
   '/static/js/editor/harmonize-masks.js',
   '/static/js/editor/history-panel.js',
+  '/static/js/editor/history-budget.js',
   '/static/js/editor/keyboard-shortcuts.js',
   '/static/js/editor/layer-helpers.js',
+  '/static/js/editor/layer-groups.js',
+  '/static/js/editor/layer-clipping.js',
+  '/static/js/editor/multi-transform.js',
+  '/static/js/editor/direct-manipulation-session.js',
+  '/static/js/editor/placed-layer.js',
+  '/static/js/editor/layer-selection.js',
+  '/static/js/editor/layer-geometry.js',
+  '/static/js/editor/precision-guides.js',
   '/static/js/editor/layer-panel.js',
+  '/static/js/editor/layer-style-menu.js',
+  '/static/js/editor/layer-styles.js',
   '/static/js/editor/mask-utils.js',
   '/static/js/editor/shortcuts-popover.js',
   '/static/js/editor/slider-ux.js',
@@ -138,12 +261,20 @@ const PANEL_PRECACHE = [
   '/static/js/editor/state.js',
   '/static/js/editor/stroke-pipeline.js',
   '/static/js/editor/stroke-tool-sliders.js',
+  '/static/js/editor/text-layer.js',
+  '/static/js/editor/text-edit-overlay.js',
+  '/static/js/editor/shape-layer.js',
+  '/static/js/editor/transform-frame-geometry.js',
   '/static/js/editor/tools/clone.js',
+  '/static/js/editor/tools/eyedropper.js',
   '/static/js/editor/tools/crop.js',
   '/static/js/editor/tools/flood-fill.js',
+  '/static/js/editor/tools/gradient.js',
   '/static/js/editor/tools/lasso-mask.js',
   '/static/js/editor/tools/lasso.js',
+  '/static/js/editor/tools/marquee.js',
   '/static/js/editor/tools/move.js',
+  '/static/js/editor/tools/pen-selection.js',
   '/static/js/editor/tools/stroke.js',
   '/static/js/editor/tools/transform-drag.js',
   '/static/js/editor/tools/transform-handles.js',
@@ -156,6 +287,7 @@ const PANEL_PRECACHE = [
   '/static/js/editor/wire-topbar-menus.js',
   '/static/js/editor/wire-topbar-overflow.js',
   '/static/js/editor/wire-topbar.js',
+  '/static/js/editor/wire-view-menu.js',
 ];
 
 self.addEventListener('install', (e) => {
@@ -189,19 +321,18 @@ self.addEventListener('fetch', (e) => {
   // Never touch API calls or non-GET.
   if (url.pathname.startsWith('/api/') || e.request.method !== 'GET') return;
 
-  // HTML navigation: stale-while-revalidate the app shell — but ONLY for the
-  // SPA root. Other navigations (e.g. a deep-linked /static/*.html page) must
-  // go to the network/static handlers below; otherwise every navigation was
-  // served the app index, replacing the page the user actually asked for.
+  // HTML navigation: network-first app shell — but ONLY for the SPA root.
+  // Other navigations (e.g. a deep-linked /static/*.html page) must go to the
+  // network/static handlers below; otherwise every navigation was served the
+  // app index, replacing the page the user actually asked for.
   if (e.request.mode === 'navigate' && url.pathname === '/') {
     e.respondWith(
       caches.open(CACHE_NAME).then(async cache => {
         const cached = await cache.match('/');
-        const network = fetch(e.request).then(res => {
+        return fetch(e.request).then(res => {
           if (res && res.ok) cache.put('/', res.clone());
           return res;
         }).catch(() => cached);
-        return cached || network;
       })
     );
     return;

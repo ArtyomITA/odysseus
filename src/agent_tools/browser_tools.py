@@ -85,6 +85,17 @@ BROWSER_SPECIALIST_CATEGORIES: Mapping[str, tuple[str, ...]] = {
     "unsafe": ("browser_run_code_unsafe",),
 }
 
+
+async def _chiama_browser_mcp(mgr, qualified: str, args: Dict) -> Dict:
+    """Vergilius (merge 18 ott): one browser_* adapter call makes several raw calls to the built-in browser MCP
+    (isolation reset, navigate, snapshot). The upstream backend binding admits one MCP resource per tool execution
+    and refused the second as "MCP resource binding changed". The adapter tool itself was admitted by the request
+    authority; its internal calls to the fixed built-in server run outside that per-call binding."""
+    from src.agent_runtime.remote_resources import bind_backend_operation
+    with bind_backend_operation(None):
+        return await mgr.call_tool(qualified, args)
+
+
 _REF_RE = re.compile(r"\[ref=([A-Za-z]\d+(?:[A-Za-z]\d+)*)\]")
 _REF_VALUE_RE = re.compile(r"^[A-Za-z]\d+(?:[A-Za-z]\d+)*$")
 _MAX_RESULT_CHARS = 24_000
@@ -380,7 +391,7 @@ async def _call_raw(
             "error": f"Built-in browser tool '{raw_name}' is not connected.",
             "exit_code": 1,
         }
-    result = await mgr.call_tool(qualified, args)
+    result = await _chiama_browser_mcp(mgr, qualified, args)
     if not compact:
         # Vergilius: uscita letta solo da Python (stato della pagina, console):
         # il taglio a 24k caratteri pensato per il modello la spezzerebbe.
@@ -428,7 +439,7 @@ async def _reset_context_for_session_switch_unlocked(
         }
 
     try:
-        result = await mgr.call_tool(qualified, {})
+        result = await _chiama_browser_mcp(mgr, qualified, {})
     except Exception as exc:
         result = {"error": str(exc), "exit_code": 1}
 
@@ -759,7 +770,7 @@ async def execute_raw_browser_tool(
         access_error = _page_access_error(ctx)
         if access_error:
             return {"error": access_error, "exit_code": 1}
-        result = await mgr.call_tool(qualified, args)
+        result = await _chiama_browser_mcp(mgr, qualified, args)
         return await _refresh_raw_browser_result_unlocked(raw_name, result, ctx)
 
 

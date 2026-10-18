@@ -1,4 +1,6 @@
 from pathlib import Path
+import re
+from tests.helpers.stylesheets import app_css
 
 
 def test_tool_approval_bypasses_polymorphic_send_button_actions():
@@ -18,15 +20,56 @@ def test_tool_approval_bypasses_polymorphic_send_button_actions():
     assert "sendButton.dataset.mode = ''" not in stream
 
 
-def test_ask_user_close_button_uses_one_css_glyph():
+def test_ask_user_card_has_no_close_button_and_chat_scale_text():
     root = Path(__file__).resolve().parents[1]
     renderer = (root / "static/js/chatRenderer.js").read_text(encoding="utf-8")
-    styles = (root / "static/style.css").read_text(encoding="utf-8")
+    styles = app_css()
 
-    assert "closeBtn.className = 'modal-close ask-user-close';" in renderer
-    assert "closeBtn.setAttribute('aria-label', 'Chiudi la domanda');" in renderer  # Vergilius fork: Italian label
-    assert "closeBtn.textContent = '×';" not in renderer
-    assert ".modal-close::before" in styles
+    assert "card.appendChild(head);" not in renderer
+    assert "otherSend.textContent" not in renderer
+    assert "otherSend.innerHTML" in renderer
+    assert 'd="M12 19V5M5 12l7-7 7 7"' in renderer
+    assert "ask-user-card-attached" in renderer
+    assert "has-ask-user-bottom" in renderer
+    assert ".ask-user-head" in styles
+    assert ".ask-user-close" in styles
+    assert "display: none !important;" in styles
+    question_block = styles[styles.index(".ask-user-question {"):styles.index(".ask-user-options {")]
+    card_block = styles[styles.index(".ask-user-card {"):styles.index(".ask-user-card-attached {")]
+    attached_block = styles[styles.index(".ask-user-card-attached {"):styles.index(".ask-user-card-attached::before {")]
+    connector_block = styles[styles.index(".ask-user-card-attached::before {"):styles.index("/* Focused only programmatically", styles.index(".ask-user-card-attached::before {"))]
+    label_start = styles.index(".ask-user-option-label {", styles.index(".ask-user-option-label,"))
+    label_block = styles[label_start:styles.index(".ask-user-option-desc {", label_start)]
+    assert "color: var(--fg);" in question_block
+    assert "max-width: 85%;" in card_block
+    assert "isolation: isolate;" in card_block
+    assert "margin-left: 8px;" in attached_block
+    assert "width: 85%;" in attached_block
+    assert "max-width: 85%;" in attached_block
+    assert "z-index: -1;" in connector_block
+    assert "color: var(--accent, var(--red));" in label_block
+    assert "font-size: 11px;" in styles
+    assert "font-size: 11px !important;" in styles
+    assert "background: var(--ai-bubble-bg, var(--panel));" in styles
+    assert "background: var(--send-btn-bg, var(--red));" in styles
+    assert "background: color-mix(in srgb, var(--fg) 4%, var(--panel));" not in styles
+    assert ".ask-user-other-input" in styles
+    assert ".ask-user-answer" in styles
+    assert ".ask-user-answer-value" in styles
+    assert ".ask-user-card-attached::before" in styles
+    assert ".agent-thread.has-ask-user-bottom::before" in styles
+
+
+def test_scroll_bottom_button_uses_dropdown_caret_glyph():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "static/index.html").read_text(encoding="utf-8")
+    styles = app_css()
+
+    assert 'class="scroll-nav-caret"' in html
+    assert "&#9662;" in html
+    assert ">▼</button>" not in html
+    assert ".scroll-nav-caret" in styles
+    assert "font-family: Arial, Helvetica, sans-serif;" in styles
 
 
 def test_ask_user_number_shortcuts_reuse_option_click_path():
@@ -73,7 +116,13 @@ def test_ask_user_renderer_accepts_scoped_root_and_submit_callback():
     assert "const onSubmit = typeof renderOptions.onSubmit === 'function'" in renderer
     assert "kind: 'answer'" in renderer
     assert "kind: 'tool_approval'" in renderer
-    assert "if (accepted !== false) card.remove();" in renderer
+    assert "function _markAskUserAnswered(card, text)" in renderer
+    assert "function _answerAskUserCards(root, text)" in renderer
+    assert "if (accepted !== false) _markAskUserAnswered(card, text);" in renderer
+    assert "if (accepted !== false) _markAskUserAnswered(card, label);" in renderer
+    assert "scope.querySelectorAll('.ask-user-card:not(.ask-user-answered)')" in renderer
+    assert "if (role === 'user') _answerAskUserCards(box," in renderer
+    assert "if (role === 'user') removeAskUserCards(box);" not in renderer
     assert "document.dispatchEvent(new CustomEvent('odysseus:tool-approval', { detail }))" in renderer
 
 

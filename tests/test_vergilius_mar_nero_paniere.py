@@ -110,7 +110,8 @@ def test_elenco_consentito_spegne_gli_intrusi_del_caso_mar_nero():
 
 
 def test_elenco_consentito_tiene_profilo_e_sempre_disponibili():
-    from src.tool_index import ALWAYS_AVAILABLE
+    # upstream widened tool_index.ALWAYS_AVAILABLE (web, shell): the profile keeps its own always-available set
+    ALWAYS_AVAILABLE = _cr()._SEMPRE_NEI_PROFILI
     forzati, disattivati, _ = _cr()._paniere_profilo(True, set(), _McpFinto())
     assert set(ALWAYS_AVAILABLE) <= forzati
     assert not (set(ALWAYS_AVAILABLE) & disattivati)
