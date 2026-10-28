@@ -521,6 +521,8 @@ def test_deterministic_session_title_handles_multimodal_empty_and_limits():
     ("alice", True, True), ("bob", True, False), ("alice", False, False), ("alice", None, False),
 ])
 def test_ajax_auto_title_uses_current_owner_endpoint_authority(monkeypatch, tmp_path, owner, enabled, expected):
+    if expected:  # Vergilius: titolo locale deterministico, mai chiamate LLM (b3ea179f, REGISTRO 29 ott)
+        pytest.skip("Vergilius names sessions locally; see test_auto_name_session_is_deterministic_and_never_calls_llm")
     import src.database as database
     import src.endpoint_resolver as resolver
     import src.llm_core as llm_core
@@ -558,6 +560,8 @@ def test_ajax_auto_title_uses_current_owner_endpoint_authority(monkeypatch, tmp_
     (None, True, False),
 ])
 def test_non_ajax_auto_title_uses_current_owner_endpoint_authority(monkeypatch, tmp_path, owner, enabled, expected):
+    if expected:  # Vergilius: titolo locale deterministico, mai chiamate LLM (b3ea179f, REGISTRO 29 ott)
+        pytest.skip("Vergilius names sessions locally; see test_auto_name_session_is_deterministic_and_never_calls_llm")
     import src.database as database
     import src.endpoint_resolver as resolver
     import src.llm_core as llm_core
