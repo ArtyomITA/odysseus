@@ -25228,6 +25228,10 @@ async def stream_agent_loop(
         and not (_low_signal_turn and workspace)
         and not _ody_notes_finetune_mode
         and not _ody_general_no_tool_mode
+        # Vergilius (stanza 21, LEAD #319): a selettore skill acceso il paniere resta quello
+        # instradato: il pavimento cambia col lessico (inglese) del turno, rompe il prefisso
+        # della cache e da' bash/python a un turno browser italiano. Leva spenta: upstream.
+        and not _modo_skill_nuovo
     ):
         from src.turn_contract import CONTRACT_CORE_TOOLS
         _core_agent_tools = set(CONTRACT_CORE_TOOLS)
