@@ -101,7 +101,9 @@ def test_learned_fidata_0_la_skill_del_modello_arma_il_varco(monkeypatch, tmp_pa
     pre = _preface(tmp_path, monkeypatch)
     modello = _blocco_con(pre, "scritta-dal-modello")
     proprietario = _blocco_con(pre, "del-proprietario")
-    assert modello and all(m["metadata"]["tool_gate_untrusted"] is True for m in modello)
+    # Dopo il merge upstream la skill learned senza audit puo' anche non entrare nell'indice
+    # (services/memory/skills.py index_for): assente o non fidata, mai fidata.
+    assert all(m["metadata"]["tool_gate_untrusted"] is True for m in modello)
     assert proprietario and all(m["metadata"]["tool_gate_untrusted"] is False for m in proprietario)
 
 
