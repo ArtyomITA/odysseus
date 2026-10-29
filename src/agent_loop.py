@@ -22769,18 +22769,18 @@ async def stream_agent_loop(
         logger.info("[agent-intent] SFT fixture owner=%s disabled workspace/TUI tool routing", owner)
 
     run_security = ToolRunSecurityContext(
-        external_untrusted_context_seen=(
-            bool(external_untrusted_context_seen)
-            or bool(
-                exact_approval
-                and exact_approval.pending.external_untrusted_context_seen
-            )
-            or messages_contain_external_untrusted_context(messages)
+        # Vergilius, punto 2bis: a leva accesa decide la lista potata (sotto).
+        external_untrusted_context_seen=_varco_armato_all_avvio(
+            messages,
+            external_untrusted_context_seen,
+            exact_approval,
         ),
         approval_gate_bypassed=bool(
             exact_approval and exact_approval.allow_remaining_actions
         ),
         delegated_credential=bool(delegated_credential),
+        # Stanza 2, R0: le etichette dell'ultimo Snapshot sono di questa chat.
+        session_id=str(session_id or ""),
     )
     _has_tui_host_bridge = _tui_host_bridge_is_usable(client_runtime_context)
     if (
@@ -22809,20 +22809,6 @@ async def stream_agent_loop(
                 ),
             }
         )
-    run_security = ToolRunSecurityContext(
-        # Vergilius, punto 2bis: a leva accesa decide la lista potata (sotto).
-        external_untrusted_context_seen=_varco_armato_all_avvio(
-            messages,
-            external_untrusted_context_seen,
-            exact_approval,
-        ),
-        approval_gate_bypassed=bool(
-            exact_approval and exact_approval.allow_remaining_actions
-        ),
-        delegated_credential=bool(delegated_credential),
-        # Stanza 2, R0: le etichette dell'ultimo Snapshot sono di questa chat.
-        session_id=str(session_id or ""),
-    )
     mcp_mgr = get_mcp_manager()
     prep_timings: Dict[str, float] = {}
     _unattended_native_runtime = bool(
