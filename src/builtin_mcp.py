@@ -99,10 +99,11 @@ _BUILTIN_SERVERS = {
 #                      diventano strumenti MCP veri (`webmcp_<nome>`) con nome,
 #                      descrizione e schema scritti dalla pagina: testo esterno
 #                      non fidato dentro l'elenco strumenti. Spenti.
-#                      Resta 0.0.82 (18 ott 2026): upstream lega l'identita'
-#                      del browser (browser_identity.py, rilasci in lista) a
-#                      questo pin; con 0.0.83 il browser veniva rifiutato.
-PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.82"
+#                      Bump 0.0.82 -> 0.0.83 (29 ott 2026, approvato da Adrian):
+#                      upstream usa @latest (= 0.0.83); il rifiuto del 18 ott
+#                      non e' confermato: browser_identity.py controlla il
+#                      binario agent-browser, non questo pacchetto.
+PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.83"
 
 _BUILTIN_NPX_SERVERS = {
     "builtin_browser": {

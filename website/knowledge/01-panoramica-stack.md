@@ -15,7 +15,7 @@ locale su Windows 11 nativo**, senza Docker, su hardware modesto.
 | 3000 | **ShadowBroker GUI** | mappa OSINT, incorporata nel pannello di Odysseus | `cd shadowbroker\frontend ; npm run dev:frontend` |
 | 8000 | **ShadowBroker API** | 60+ feed OSINT, canale agente | `cd shadowbroker\backend ; venv\Scripts\python.exe main.py` |
 | — | **Windows-MCP** | 16 strumenti controllo PC (sfoltiti da 23, 0.8.6) | sottoprocesso di Odysseus (stdio) |
-| — | **Playwright MCP** | 0.0.82: 25 strumenti grezzi dietro la facciata browser_*, WebMCP spento | sottoprocesso di Odysseus (npx) |
+| — | **Playwright MCP** | 0.0.83: 25 strumenti grezzi dietro la facciata browser_*, WebMCP spento | sottoprocesso di Odysseus (npx) |
 
 Tutti i processi vanno avviati **staccati** (`Start-Process ... -WindowStyle Hidden`):
 sopravvivono a chiusura terminale e crash editor.
