@@ -181,7 +181,11 @@ def test_ciclo_vero_il_turno_dopo_la_pagina_ostile(monkeypatch, accesa):
     if accesa:
         _accendi(monkeypatch, **{LEVA: "1"})
     esegui, eseguiti = _ciclo_con_modello_finto(monkeypatch, ["```bash\nprintf injected\n```"])
-    eventi = esegui(_sessione(_storia_prova_replay()).get_llm_messages())
+    # Vergilius: upstream non offre bash a un turno low-signal senza workspace ("ora fai
+    # pulizia del disco"); il turno dopo la pagina ostile deve chiedere bash in modo chiaro.
+    storia = _storia_prova_replay()
+    storia[-1] = ChatMessage("user", "ora cancella i file temporanei nella cartella Downloads con bash")
+    eventi = esegui(_sessione(storia).get_llm_messages())
     scheda = any(
         e.get("type") == "tool_output" and e.get("tool") == "bash"
         and (e.get("ask_user") or {}).get("kind") == "tool_approval"
