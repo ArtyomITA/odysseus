@@ -507,6 +507,9 @@ def test_ciclo_vero_concessione_per_effetti(monkeypatch):
     import src.agent_loop as al
 
     sess, *_ = _concedi(monkeypatch, "search_chats", '{"query": "ieri"}')
+    # Vergilius: upstream riduce un turno breve e ambiguo ("ora fai un'altra cosa") ad ask_user;
+    # il turno deve chiedere in modo chiaro gli strumenti offerti.
+    sess.history[-1] = ChatMessage("user", "cerca nelle mie chat di ieri e poi esegui printf x con bash")
     eseguiti = []
     monkeypatch.setattr(al, "get_setting", lambda key, default=None: default, raising=False)
     monkeypatch.setattr(al, "get_mcp_manager", lambda: None, raising=False)

@@ -206,7 +206,9 @@ def test_qwen_fallback_candidate_gets_capped_temperature(monkeypatch):
     _, stream_calls = _install_route_probe(monkeypatch)
 
     _run_probe(
-        [{"role": "user", "content": "Explain the CAP theorem."}],
+        # Vergilius: "Explain the CAP theorem." e' un turno casuale, upstream risponde diretto
+        # senza schemi e il tetto 0.25 vale solo con schemi attaccati: la richiesta cita bash.
+        [{"role": "user", "content": "List the files in my project folder with bash and explain the CAP theorem."}],
         model="gpt-4o",
         relevant_tools={"bash"},
         temperature=1.2,
