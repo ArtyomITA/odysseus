@@ -376,7 +376,6 @@ def _strumenti_vergilius():
     chiave italiane in tool_index) sceglie per il turno; le famiglie upstream (regex inglesi) non li conoscono e senza
     concessione ogni chiamata finirebbe in request_authority_denied. Come prima del merge li restringono
     disabled_tools, la policy (restrict) e il varco delle approvazioni. Leva ODYSSEUS_AUTORITA_VERGILIUS=0 la spegne."""
-    import os
     if os.getenv("ODYSSEUS_AUTORITA_VERGILIUS", "1") == "0":
         return set()
     from src.agent_tools import BROWSER_TOOL_HANDLERS, CALC_TOOL_NAMES, TOOL_TAGS
