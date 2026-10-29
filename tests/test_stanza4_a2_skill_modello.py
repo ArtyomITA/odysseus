@@ -197,7 +197,7 @@ async def _code_della_rotta(monkeypatch):
     chat_helpers.run_post_response_tasks(
         sess, SimpleNamespace(save_sessions=lambda: None), "sess-A2", "ciao", "ok", None,
         {"auto_memory": True, "auto_skills": True}, memory_manager=MagicMock(), memory_vector=MagicMock(),
-        webhook_manager=None, agent_rounds=3, agent_tool_calls=3, skills_manager=MagicMock(),
+        webhook_manager=None, agent_rounds=5, agent_tool_calls=4, skills_manager=MagicMock(),
         owner="tester", extract_skills=True,
     )
     await asyncio.sleep(0.05)
