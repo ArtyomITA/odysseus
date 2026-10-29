@@ -41,6 +41,18 @@ def _autorita(owner, sessione, *strumenti):
                             tuple(OperationGrant(s) for s in sorted(set(strumenti))))
 
 
+def _identita_mcp(nome):
+    # Upstream lega ogni chiamata MCP all'identita' del backend (remote_resources.resolve_backend).
+    from src.agent_runtime.resources import ExternalResource
+    server = nome.split("__")[1]
+    return ExternalResource("mcp", f"mcp:{server}", server, nome, "test-incarnazione")
+
+
+class _SoloIdentitaMcp:
+    def resource_identity(self, nome):
+        return _identita_mcp(nome)
+
+
 @pytest.fixture(autouse=True)
 def _pulito(monkeypatch):
     for nome in (PC_IRREVERSIBILI_ENV, "ODYSSEUS_CHAT_GRANT_SCOPE", "ODYSSEUS_GATE_REPLAY_TAINT",
@@ -505,6 +517,7 @@ def test_concessione_per_effetti_non_copre_l_irreversibile(leva, monkeypatch):
 @pytest.mark.asyncio
 async def test_scheda_irreversibile_eseguibile_e_poi_richiede_di_nuovo(leva, monkeypatch):
     _con_mappa()
+    monkeypatch.setattr(te, "get_mcp_manager", lambda: _SoloIdentitaMcp())
     sessione = SESSIONE + "-foto"
     contenuto = json.dumps({"shortcut": "alt+f4"})
     prima = ToolRunSecurityContext(session_id=sessione)  # nessun contenuto esterno
@@ -598,7 +611,7 @@ def test_a1_normalizzazione_locs():
 async def test_a1_multiselect_rifiutato_prima_di_windows_mcp(monkeypatch):
     chiamate = []
 
-    class McpFinto:
+    class McpFinto(_SoloIdentitaMcp):
         async def call_tool(self, nome, args):
             chiamate.append(nome)
             return {"stdout": "ok", "exit_code": 0}
@@ -618,7 +631,7 @@ async def test_a1_multiselect_rifiutato_prima_di_windows_mcp(monkeypatch):
 async def test_esecuzione_vera_aggiorna_la_mappa(leva, monkeypatch):
     albero = _albero("ricostruito_calcolatrice.txt")
 
-    class McpFinto:
+    class McpFinto(_SoloIdentitaMcp):
         async def call_tool(self, nome, args):
             if nome.endswith("__Snapshot"):
                 return {"stdout": albero, "exit_code": 0}
