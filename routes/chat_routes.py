@@ -2885,19 +2885,6 @@ def setup_chat_routes(
             _get_vista().imposta_attiva(vista_mode)
         except Exception:
             pass
-        tool_approval_id = (
-            form_data.get("tool_approval_id")
-            or (body or {}).get("tool_approval_id")
-        )
-        tool_approval_decision = (
-            form_data.get("tool_approval_decision")
-            or (body or {}).get("tool_approval_decision")
-        )
-        exact_tool_approval = None
-        pending_tool_approval = None
-        retired_tool_approval_taint = False
-        external_untrusted_context_seen = False
-        tool_approval_continuation = False
         # Workspace: confine the agent's file/shell tools to this folder.
         workspace, workspace_rejected = _resolve_request_workspace(
             request, form_data.get("workspace") or form_data.get("cwd")
