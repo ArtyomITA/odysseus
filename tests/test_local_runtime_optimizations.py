@@ -59,7 +59,7 @@ def test_holo_warmup_is_post_model_and_deduplicated():
 
 def test_verified_playwright_version_is_pinned():
     source = (ROOT / "src" / "builtin_mcp.py").read_text(encoding="utf-8")
-    assert 'PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.82"' in source
+    assert 'PLAYWRIGHT_MCP_PACKAGE = "@playwright/mcp@0.0.83"' in source
     assert '"@playwright/mcp@latest"' not in source
     assert '"PLAYWRIGHT_BROWSERS_PATH": os.path.join' not in source
 
