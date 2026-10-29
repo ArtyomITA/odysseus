@@ -77,18 +77,6 @@ class _NoToolSecurityContext:
 _MISSING_TOOL_SECURITY_CONTEXT = _MissingToolSecurityContext()
 NO_TOOL_SECURITY_CONTEXT = _NoToolSecurityContext()
 
-
-class _MissingToolSecurityContext:
-    pass
-
-
-class _NoToolSecurityContext:
-    """Explicit sentinel for non-agent callers that have no run provenance."""
-
-
-_MISSING_TOOL_SECURITY_CONTEXT = _MissingToolSecurityContext()
-NO_TOOL_SECURITY_CONTEXT = _NoToolSecurityContext()
-
 # Persistent working directory for agent subprocesses.
 # Resolves to <repo_root>/data/agent_workspace, inside the bind-mounted volume
 # in Docker (/app/data), so files survive a rebuild as before. The subdirectory

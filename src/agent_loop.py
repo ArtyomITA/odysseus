@@ -22859,15 +22859,6 @@ async def stream_agent_loop(
         requested_endpoint_cost_tracked = None
     if "builtin_browser" in disabled_tools:
         disabled_tools.update(BROWSER_CORE_TOOL_NAMES)
-    route_descriptors = list(route_descriptors or [])
-    while len(route_descriptors) < 1 + len(fallbacks or []):
-        route_descriptors.append({})
-    requested_route = route_descriptors[0] if route_descriptors else {}
-    requested_endpoint_id = requested_route.get("endpoint_id")
-    requested_endpoint_label = requested_route.get("endpoint_label") or "Selected route"
-    requested_endpoint_cost_tracked = requested_route.get("endpoint_cost_tracked")
-    if not isinstance(requested_endpoint_cost_tracked, bool):
-        requested_endpoint_cost_tracked = None
     if tool_policy:
         disabled_tools.update(tool_policy.all_disabled_names())
         if tool_policy.disable_mcp:
@@ -40479,28 +40470,6 @@ async def stream_agent_loop(
                         len((_ctx_persist or {}).get("pre") or []), len(_tail_persist))
         except Exception as _hr_err:
             logger.info("[history-replay] persistenza fallita: %s", _hr_err)
-    metrics["endpoint_id"] = actual_endpoint_id
-    metrics["endpoint_label"] = actual_endpoint_label
-    if isinstance(actual_endpoint_cost_tracked, bool):
-        metrics["endpoint_cost_tracked"] = actual_endpoint_cost_tracked
-    usage_summary = _usage_bucket_summary(usage_buckets)
-    if usage_summary:
-        metrics.update(usage_summary)
-        if not backend_gen_tps and total_duration > 0:
-            metrics["tokens_per_second"] = round(
-                usage_summary["output_tokens"] / total_duration,
-                2,
-            )
-        if _last_route_context_length:
-            metrics["context_percent"] = min(
-                round(
-                    (usage_buckets[-1]["input_tokens"] / _last_route_context_length) * 100,
-                    1,
-                ),
-                100.0,
-            )
-    metrics["requested_endpoint_id"] = requested_endpoint_id
-    metrics["requested_endpoint_label"] = requested_endpoint_label
     # Tempo di pensiero del turno. In streaming vale la misura sui delta; nei
     # giri non in streaming i delta arrivano tutti insieme e vale la stima del
     # backend (`think_ms`, da timings.predicted_ms). Prima il browser scriveva
