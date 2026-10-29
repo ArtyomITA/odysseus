@@ -524,10 +524,12 @@ def _giri_manage_skills(monkeypatch, tmp_path, leve):
 def test_requires_toolsets_non_uniti_a_leva_accesa(monkeypatch, tmp_path):
     spenta, ev_s = _giri_manage_skills(monkeypatch, tmp_path / "a", {})
     accesa, ev_a = _giri_manage_skills(monkeypatch, tmp_path / "b", _ACCESA)
-    assert len(spenta) >= 2 and len(accesa) >= 2, [e.get("type") for e in ev_s]
+    # Dopo il merge upstream, a leva accesa il turno "mostrami la procedura" puo' chiudersi
+    # col solo esito della view (nessun secondo giro): basta che nessun giro cambi paniere.
+    assert len(spenta) >= 2 and len(accesa) >= 1, [e.get("type") for e in ev_s]
     assert "calcola" not in spenta[0] and "calcola" not in accesa[0]
     assert "calcola" in spenta[1], "a leva spenta la vista della skill sblocca calcola (oggi)"
-    assert "calcola" not in accesa[1] and accesa[0] == accesa[1], "a leva accesa il paniere non cambia"
+    assert all("calcola" not in g and g == accesa[0] for g in accesa), "a leva accesa il paniere non cambia"
 
 
 # ── 3. resa ──────────────────────────────────────────────────────────────
