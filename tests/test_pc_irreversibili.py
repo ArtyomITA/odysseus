@@ -26,11 +26,19 @@ from src.tool_capabilities import (
     capabilities_for_action,
 )
 from src.tool_execution import azione_desktop_irreversibile as classifica
+from src.agent_runtime.authority import OperationGrant, RequestAuthority
 
 
 ToolBlock = namedtuple("ToolBlock", ["tool_type", "content"])
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "albero_ui"
 SESSIONE = "chat-r0"
+
+
+def _autorita(owner, sessione, *strumenti):
+    # Dopo il merge upstream execute_tool_block pretende una RequestAuthority del turno
+    # (in produzione la crea agent_loop con _strumenti_vergilius): qui la diamo a mano.
+    return RequestAuthority("test-pc-irreversibili", str(owner or "").strip().casefold(), sessione, "",
+                            tuple(OperationGrant(s) for s in sorted(set(strumenti))))
 
 
 @pytest.fixture(autouse=True)
@@ -532,6 +540,7 @@ async def test_scheda_irreversibile_eseguibile_e_poi_richiede_di_nuovo(leva, mon
     _, esito = await te.execute_tool_block(
         ToolBlock("mcp__windows__Shortcut", contenuto), session_id=sessione, owner="alice",
         workspace=None, security_context=ripresa, exact_approval=concessione,
+        request_authority=_autorita("alice", sessione, "mcp__windows__Shortcut"),
     )
     assert esito["exit_code"] == 0 and eseguiti == ["mcp__windows__Shortcut"]
     # il resto del compito passa, il prossimo irreversibile chiede di nuovo
@@ -544,6 +553,7 @@ async def test_scheda_irreversibile_eseguibile_e_poi_richiede_di_nuovo(leva, mon
         ToolBlock("mcp__windows__Shortcut", contenuto), session_id=sessione, owner="alice",
         workspace=None, security_context=ToolRunSecurityContext(session_id=sessione),
         exact_approval=vecchia,
+        request_authority=_autorita("alice", sessione, "mcp__windows__Shortcut"),
     )
     assert esito.get("blocked") and "armed run security context" in esito["error"]
 
@@ -599,6 +609,7 @@ async def test_a1_multiselect_rifiutato_prima_di_windows_mcp(monkeypatch):
     _, esito = await te.execute_tool_block(
         ToolBlock("mcp__windows__MultiSelect", json.dumps({"locs": [[1, 2]]})),
         session_id=SESSIONE, owner=None, security_context=te.NO_TOOL_SECURITY_CONTEXT,
+        request_authority=_autorita(None, SESSIONE, "mcp__windows__MultiSelect"),
     )
     assert chiamate == [] and "refused" in esito["error"]
 
@@ -620,11 +631,13 @@ async def test_esecuzione_vera_aggiorna_la_mappa(leva, monkeypatch):
     await te.execute_tool_block(
         ToolBlock("mcp__windows__Snapshot", "{}"), session_id=SESSIONE, owner=None,
         security_context=te.NO_TOOL_SECURITY_CONTEXT,
+        request_authority=_autorita(None, SESSIONE, "mcp__windows__Snapshot"),
     )
     assert te.irreversibile_nella_sessione("mcp__windows__Click", _click(50, 500), SESSIONE) is None
     await te.execute_tool_block(
         ToolBlock("mcp__windows__Click", _click(50, 500)), session_id=SESSIONE, owner=None,
         security_context=te.NO_TOOL_SECURITY_CONTEXT,
+        request_authority=_autorita(None, SESSIONE, "mcp__windows__Click"),
     )
     assert "no fresh UI snapshot" in te.irreversibile_nella_sessione(
         "mcp__windows__Click", _click(130, 500), SESSIONE
