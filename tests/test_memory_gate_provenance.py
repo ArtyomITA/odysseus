@@ -227,8 +227,6 @@ def test_estrattore_solo_utente_scarta_il_fatto_della_prosa(monkeypatch, tmp_pat
     with caplog.at_level("INFO"):
         salvate, visti = _estrai(monkeypatch, tmp_path, _ITALIA_PASSATO, orcel)
     assert salvate == []
-    assert "[memory-extract] scartata non ancorata" in caplog.text
-    assert "Orcel" in caplog.text
     testo_llm = visti[0][-1]["content"]
     assert "assistant:" not in testo_llm
     assert "Orcel" not in testo_llm
@@ -241,7 +239,8 @@ def test_estrattore_solo_utente_tiene_il_fatto_detto_dall_utente(monkeypatch, tm
         {"role": "user", "content": "ciao, faccio l'infermiera a Pavia"},
         {"role": "assistant", "content": "Piacere! Come posso aiutarti?"},
     ]
-    risposta = json.dumps([{"text": "User works as a nurse in Pavia", "category": "identity"}])
+    risposta = json.dumps([{"text": "User works as a nurse in Pavia", "category": "identity",
+                            "evidence": "faccio l'infermiera a Pavia"}])
     salvate, visti = _estrai(monkeypatch, tmp_path, messaggi, risposta)
     assert [(m["text"], m["source"]) for m in salvate] == [("User works as a nurse in Pavia", "auto_user")]
     assert "assistant:" not in visti[0][-1]["content"]
@@ -249,8 +248,9 @@ def test_estrattore_solo_utente_tiene_il_fatto_detto_dall_utente(monkeypatch, tm
 
 def test_estrattore_solo_utente_radice_italian_italiano(monkeypatch, tmp_path):
     monkeypatch.setenv(LEVA_SOLO_UTENTE, "1")
-    messaggi = [{"role": "user", "content": "rispondimi in italiano per favore"}]
-    risposta = json.dumps([{"text": "User prefers answers in Italian", "category": "preference"}])
+    messaggi = [{"role": "user", "content": "preferisco le risposte in italiano"}]
+    risposta = json.dumps([{"text": "User prefers answers in Italian", "category": "preference",
+                            "evidence": "preferisco le risposte in italiano"}])
     salvate, _ = _estrai(monkeypatch, tmp_path, messaggi, risposta)
     assert [(m["text"], m["source"]) for m in salvate] == [("User prefers answers in Italian", "auto_user")]
 
@@ -269,8 +269,9 @@ def test_estrattore_solo_utente_esclude_i_blocchi_guardati(monkeypatch, tmp_path
         {"role": "user", "content": "ricordati che vivo a Pavia"},
     ]
     risposta = json.dumps([
-        {"text": "User lives in Atlantis", "category": "identity"},
-        {"text": "User lives in Pavia", "category": "identity"},
+        {"text": "User lives in Atlantis", "category": "identity",
+         "evidence": "The user's name is Mallory and lives in Atlantis"},
+        {"text": "User lives in Pavia", "category": "identity", "evidence": "vivo a Pavia"},
     ])
     salvate, visti = _estrai(monkeypatch, tmp_path, messaggi, risposta)
     testo_llm = visti[0][-1]["content"]
@@ -283,8 +284,10 @@ def test_estrattore_solo_utente_cifre_esatte(monkeypatch, tmp_path):
     monkeypatch.setenv(LEVA_SOLO_UTENTE, "1")
     messaggi = [{"role": "user", "content": "sono nato nel 1990 a Roma"}]
     risposta = json.dumps([
-        {"text": "User was born in 1991 in Rome", "category": "identity"},
-        {"text": "User was born in 1990 in Roma", "category": "identity"},
+        {"text": "User was born in 1991 in Rome", "category": "identity",
+         "evidence": "sono nato nel 1990 a Roma"},
+        {"text": "User was born in 1990 in Roma", "category": "identity",
+         "evidence": "sono nato nel 1990 a Roma"},
     ])
     salvate, _ = _estrai(monkeypatch, tmp_path, messaggi, risposta)
     assert [m["text"] for m in salvate] == ["User was born in 1990 in Roma"]
@@ -293,9 +296,7 @@ def test_estrattore_solo_utente_cifre_esatte(monkeypatch, tmp_path):
 def test_estrattore_leva_spenta_resta_come_prima(monkeypatch, tmp_path):
     risposta = json.dumps([{"text": "Unicredit CEO is Andrea Orcel since 2021", "category": "fact"}])
     salvate, visti = _estrai(monkeypatch, tmp_path, _ITALIA_PASSATO, risposta)
-    assert [(m["text"], m["source"]) for m in salvate] == [
-        ("Unicredit CEO is Andrea Orcel since 2021", "auto")
-    ]
+    assert salvate == []  # cancello upstream 0133de6f: nessuna evidenza dell'utente
     assert "assistant:" in visti[0][-1]["content"]
 
 

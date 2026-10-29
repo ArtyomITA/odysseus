@@ -320,7 +320,14 @@ _USER_FACT_ASSERTION = re.compile(
     r"\b(?:i(?:'m| am| live| work| use| have| prefer| like| love| hate| own| study| grew up)\b"
     r"|my\s+[a-z][a-z -]{0,40}\s+(?:is|are|was|works|lives)\b"
     r"|we\s+(?:are|live|work|have|own)\b"
-    r"|our\s+[a-z][a-z -]{0,40}\s+(?:is|are|was)\b)",
+    r"|our\s+[a-z][a-z -]{0,40}\s+(?:is|are|was)\b"
+    # Vergilius: the same user assertions in Italian; with English only an
+    # Italian user's facts never reach memory.
+    r"|(?:io\s+)?(?:sono|ho|abito|vivo|lavoro|faccio|uso|preferisco|amo|odio|possiedo|studio"
+    r"|mi\s+chiamo|mi\s+piace|mi\s+piacciono)\b"
+    r"|(?:(?:il|la|lo|i|gli|le)\s+)?(?:mio|mia|miei|mie|nostro|nostra|nostri|nostre)\s+\w[\w -]{0,40}?"
+    r"\s+(?:è|e'|sono|era|erano|lavora|vive|abita|si\s+chiama)(?=[\s.,;!?]|$)"
+    r"|(?:siamo|abbiamo|abitiamo|viviamo|lavoriamo)\b)",
     re.IGNORECASE,
 )
 
@@ -353,7 +360,9 @@ def _has_user_fact_evidence(fact: dict, messages) -> bool:
         # A question about one's records is not a statement of the answer.
         if utterance[clause_end:clause_end + 1] == "?" or re.match(
             r"^(?:who|what|where|when|why|how|do|does|did|can|could|would|"
-            r"show|list|find|search|tell|summarize|open|read)\b",
+            r"show|list|find|search|tell|summarize|open|read|"
+            r"chi|cosa|dove|quando|perché|perche|come|quale|quanto|mostra|elenca|trova|cerca|"
+            r"dimmi|apri|leggi|riassumi)\b",
             clause, re.IGNORECASE,
         ):
             continue
