@@ -56,6 +56,20 @@ def _to_float(x, default: float = 0.0) -> float:
         return default
 
 
+def _vergilius_skill_fidata(skill: Dict) -> bool:
+    """Vergilius: with ODYSSEUS_SKILLS_INDEX_TRUSTED=1 a skill of proven local provenance
+    (agent_loop._skill_provenance_is_local: the owner's library, never `imported`) enters the
+    index without the upstream audit pass, as before the 18 Oct merge. A recorded audit
+    failure still hides it (checked before this)."""
+    if os.getenv("ODYSSEUS_SKILLS_INDEX_TRUSTED", "0") != "1":
+        return False
+    try:
+        from src.agent_loop import _skill_provenance_is_local
+    except Exception:
+        return False
+    return _skill_provenance_is_local(skill)
+
+
 def _approval_policy(owner: Optional[str]) -> tuple[bool, float]:
     """Read the user's automatic skill-approval gate without breaking retrieval."""
     try:
@@ -701,7 +715,7 @@ class SkillsManager:
             audit_verdict = str(s.get("audit_verdict") or "").lower()
             if audit_verdict in {"needs_work", "fail"}:
                 continue
-            if s.get("source") != "builtin" and auto_approve:
+            if s.get("source") != "builtin" and auto_approve and not _vergilius_skill_fidata(s):
                 if status != "published" or audit_verdict != "pass":
                     continue
                 if _to_float(s.get("confidence"), 0.0) < min_confidence:
