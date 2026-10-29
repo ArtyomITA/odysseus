@@ -389,22 +389,6 @@ class Session:
                 resumed["reasoning_content"] = thinking
                 messages[index] = resumed
             break
-        if not _history_grants_chat_session_approval(self.history, self.id):
-            return messages
-
-        # Keep the grant close to the latest user request so route-neutral
-        # compaction/trimming preserves it. Copy the metadata instead of
-        # mutating the durable transcript object.
-        for index in range(len(messages) - 1, -1, -1):
-            if messages[index].get("role") != "user":
-                continue
-            message = dict(messages[index])
-            metadata = dict(message.get("metadata") or {})
-            metadata[CHAT_SESSION_APPROVAL_CONTEXT_MARKER] = True
-            message["metadata"] = metadata
-            messages[index] = message
-            break
-        return messages
         if concessione_per_effetti():
             # Vergilius, punto 2c: il marcatore e' l'elenco ordinato degli
             # effetti concessi (v2), solo metadata. Le concessioni v1 non valgono.
