@@ -28,7 +28,7 @@ class TestLlamaCppScanPort:
         discovery = ModelDiscovery(default_host="localhost")
         scanned_ports = []
 
-        def fake_check_port(host, port):
+        def fake_check_port(host, port, client=None):
             scanned_ports.append(port)
             return None
 

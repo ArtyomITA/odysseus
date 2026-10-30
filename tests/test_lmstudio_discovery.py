@@ -22,7 +22,7 @@ class TestModelDiscoveryPorts:
         discovery = ModelDiscovery(default_host="localhost")
         scanned_ports = []
 
-        def fake_check_port(host, port):
+        def fake_check_port(host, port, client=None):
             scanned_ports.append(port)
             return None
 
@@ -45,7 +45,7 @@ class TestModelDiscoveryPorts:
         discovery = ModelDiscovery(default_host="localhost")
         scanned = []
 
-        def fake_check_port(host, port):
+        def fake_check_port(host, port, client=None):
             scanned.append((host, port))
             return None
 
