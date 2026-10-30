@@ -37,6 +37,11 @@ test('index.html non carica piu chart.umd.js', () => {
   assert.ok(/<script[^>]+js\/charts\.js/.test(html));
 });
 
+test('sw.js precarica chart.umd.js (offline senza aver mai visto un grafico)', () => {
+  const sw = readFileSync(new URL('sw.js', ROOT), 'utf8');
+  assert.ok(sw.includes("'/static/js/vendor/chart.umd.js'"));
+});
+
 test('primo grafico: una sola fetch, poi render', async () => {
   const p = pagina();
   p.window.OdysseusCharts.renderCharts(p.container);

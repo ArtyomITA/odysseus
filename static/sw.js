@@ -7,7 +7,7 @@
 //   - Other static assets (images/fonts/libs): cache-first with bg refresh.
 //   - API / non-GET: never cached.
 // Bump CACHE_NAME whenever the precache list or SW logic changes.
-const CACHE_NAME = 'odysseus-v659-moduli-un-solo-url';
+const CACHE_NAME = 'odysseus-v660-chart-lazy';
 
 // KaTeX resolves these from its own stylesheet, so caching the CSS without them
 // gives offline math fallback glyphs instead of proper typesetting.
@@ -177,6 +177,9 @@ const PRECACHE = [
   '/static/js/tileManager.js',
   '/static/js/section-management.js',
   '/static/lib/highlight.min.js',
+  // charts.js loads Chart.js at the first chart box (no <script> in index.html),
+  // so without this it would be cached only after a chart was seen online.
+  '/static/js/vendor/chart.umd.js',
   // Math turns up in ordinary answers and KaTeX is small, so precaching it and
   // its fonts keeps formulas typeset offline. Mermaid is deliberately NOT
   // precached: at 3.5 MB it would re-download on every CACHE_NAME bump, a poor
