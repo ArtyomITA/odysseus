@@ -273,8 +273,8 @@
        announced every session to a third party. -->
   <!-- Grafici dal modello: fence ```chart -> canvas. Chart.js self-hosted
        (niente CDN: deve funzionare offline come il resto della voce/LLM);
-       charts.js e' il renderer fidato — il modello emette solo il JSON. -->
-  <script defer src="/static/js/vendor/chart.umd.js"></script>
+       charts.js e' il renderer fidato — il modello emette solo il JSON.
+       Chart.js (vendor/chart.umd.js) lo carica charts.js al primo grafico. -->
   <script defer src="/static/js/charts.js"></script>
   <!-- Preload the two faces first paint actually uses: Fira Code 400 and 600,
        the app font and the weight the sidebar and header text render at. They
