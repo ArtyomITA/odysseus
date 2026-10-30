@@ -368,6 +368,23 @@
     }
   }
 
+  // Chart.js (208 KB) is fetched when the first chart shows up, not on every
+  // page load. The promise is memoised so concurrent callers share one fetch;
+  // a failed load clears it so the next chart retries.
+  var chartLibPromise = null;
+  function loadChartLib() {
+    if (!chartLibPromise) {
+      chartLibPromise = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = '/static/js/vendor/chart.umd.js';
+        s.onload = function () { resolve(); };
+        s.onerror = function () { chartLibPromise = null; reject(new Error('chart.umd.js')); };
+        document.head.appendChild(s);
+      });
+    }
+    return chartLibPromise;
+  }
+
   /**
    * Render all unprocessed ```chart containers inside `container`
    * (or the whole document). Idempotent via the data-processed guard;
@@ -379,8 +396,13 @@
       if (!target || typeof target.querySelectorAll !== 'function') return;
       var pending = target.querySelectorAll('.chart-container:not([data-processed])');
       if (!pending.length) return;
-      // Library not loaded: keep the visible fallback, retry on a later call.
-      if (typeof window.Chart !== 'function') return;
+      // Library not loaded yet: keep the visible fallback, fetch it once, re-run.
+      if (typeof window.Chart !== 'function') {
+        loadChartLib().then(function () {
+          if (typeof window.Chart === 'function') renderCharts(container);
+        }, function () { /* fallback stays, a later call retries */ });
+        return;
+      }
       for (var i = 0; i < pending.length; i++) renderOne(pending[i]);
     } catch (e) {
       if (window.console && console.warn) console.warn('OdysseusCharts error:', e);
