@@ -1013,10 +1013,10 @@ async def serve_index(request: Request):
         if os.getenv("ODYSSEUS_AVATAR2D_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
             html = response.body.decode("utf-8")
             avatar_scripts = (
-                '<script src="/static/lib/live2dcubismcore.min.js"></script>',
-                '<script src="/static/lib/pixi.min.js"></script>',
-                '<script src="/static/lib/pixi-unsafe-eval.min.js"></script>',
-                '<script src="/static/lib/live2d-cubism4.min.js"></script>',
+                '<script defer src="/static/lib/live2dcubismcore.min.js"></script>',
+                '<script defer src="/static/lib/pixi.min.js"></script>',
+                '<script defer src="/static/lib/pixi-unsafe-eval.min.js"></script>',
+                '<script defer src="/static/lib/live2d-cubism4.min.js"></script>',
                 '<script type="module" src="/static/js/avatarCore.js"></script>',
                 '<script type="module" src="/static/js/avatarDock.js"></script>',
                 '<script type="module" src="/static/js/avatarPersona.js"></script>',
