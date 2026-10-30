@@ -30,6 +30,7 @@ from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote, urlparse, urlunparse
 
 import httpx
+from src.shared_ssl import shared_ssl_context
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +105,7 @@ def is_llamaswap(endpoint_url: str) -> bool:
         return False
     verdict = False
     try:
-        r = httpx.get(f"{base}/running", timeout=1.5)
+        r = httpx.get(f"{base}/running", timeout=1.5, verify=shared_ssl_context())
         verdict = r.is_success and isinstance(r.json().get("running"), list)
     except Exception:
         verdict = False
@@ -133,7 +134,7 @@ def _states(base: str) -> Dict[str, str]:
         return hit
     states: Dict[str, str] = {}
     try:
-        r = httpx.get(f"{base}/v1/models", timeout=2.0)
+        r = httpx.get(f"{base}/v1/models", timeout=2.0, verify=shared_ssl_context())
         if r.is_success:
             for item in r.json().get("data") or []:
                 mid = str(item.get("id") or "")
@@ -143,7 +144,7 @@ def _states(base: str) -> Dict[str, str]:
     except Exception:
         pass
     try:
-        r = httpx.get(f"{base}/running", timeout=2.0)
+        r = httpx.get(f"{base}/running", timeout=2.0, verify=shared_ssl_context())
         if r.is_success:
             for item in r.json().get("running") or []:
                 mid = str(item.get("model") or "")
@@ -179,7 +180,7 @@ def start_load(endpoint_url: str, model: str, timeout: float = 2.0) -> None:
         _props_cache.pop((base, model), None)
     try:
         model_path = quote(str(model), safe="")
-        httpx.get(f"{base}/upstream/{model_path}/health", timeout=timeout)
+        httpx.get(f"{base}/upstream/{model_path}/health", timeout=timeout, verify=shared_ssl_context())
     except Exception:
         pass
 
@@ -219,7 +220,7 @@ def props(
         return None
     try:
         model_path = quote(str(model), safe="")
-        r = httpx.get(f"{base}/upstream/{model_path}/props", timeout=timeout)
+        r = httpx.get(f"{base}/upstream/{model_path}/props", timeout=timeout, verify=shared_ssl_context())
         if not r.is_success:
             return None
         payload = r.json()

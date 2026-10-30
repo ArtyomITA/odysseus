@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
+from src.shared_ssl import shared_ssl_context
 
 logger = logging.getLogger(__name__)
 
@@ -369,7 +370,7 @@ def _proxy_catalog_context(endpoint_url: str, model: str) -> Optional[int]:
     if cat is None:
         from src.endpoint_resolver import build_models_url
         try:
-            r = httpx.get(build_models_url(endpoint_url), timeout=REQUEST_TIMEOUT)
+            r = httpx.get(build_models_url(endpoint_url), timeout=REQUEST_TIMEOUT, verify=shared_ssl_context())
         except Exception as e:
             logger.debug(f"Failed to fetch proxy catalog for context length: {e}")
             return None
@@ -444,7 +445,7 @@ def _query_context_length(endpoint_url: str, model: str) -> Tuple[int, bool]:
     if is_local_endpoint(endpoint_url):
         base = endpoint_url.split("/v1")[0] if "/v1" in endpoint_url else endpoint_url.rsplit("/", 1)[0]
         try:
-            r = httpx.get(f"{base}/slots", timeout=REQUEST_TIMEOUT)
+            r = httpx.get(f"{base}/slots", timeout=REQUEST_TIMEOUT, verify=shared_ssl_context())
             if r.is_success:
                 slots = r.json()
                 if isinstance(slots, list) and slots:
@@ -458,7 +459,7 @@ def _query_context_length(endpoint_url: str, model: str) -> Tuple[int, bool]:
         # /props endpoint still reports the active serving context, and is the
         # authoritative value for single-slot servers.
         try:
-            r = httpx.get(f"{base}/props", timeout=REQUEST_TIMEOUT)
+            r = httpx.get(f"{base}/props", timeout=REQUEST_TIMEOUT, verify=shared_ssl_context())
             if r.is_success:
                 props = r.json()
                 generation = props.get("default_generation_settings") if isinstance(props, dict) else None
@@ -484,7 +485,7 @@ def _query_context_length(endpoint_url: str, model: str) -> Tuple[int, bool]:
 
     models_url = build_models_url(endpoint_url)
     try:
-        r = httpx.get(models_url, timeout=REQUEST_TIMEOUT)
+        r = httpx.get(models_url, timeout=REQUEST_TIMEOUT, verify=shared_ssl_context())
         if r.is_success:
             data = r.json()
             models_list = data.get("data") or []
