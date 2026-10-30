@@ -38,6 +38,10 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_MODEL = "all-minilm:l6-v2"
 _DEFAULT_FASTEMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+# fastembed defaults to batch_size=256: ONNX pads every text to the longest in the batch and keeps
+# the activation arena, so the 123 built-in tool docs cost +388 MB of private RSS for the whole
+# process life. Batch 8 costs +46 MB for identical vectors (measured, MiniLM-L6-v2).
+_FASTEMBED_BATCH_SIZE = 8
 
 
 class EmbeddingClient:
@@ -214,7 +218,10 @@ class FastEmbedClient:
         if not texts:
             return np.array([], dtype="float32")
 
-        vecs = np.array(list(self._embedding.embed(texts)), dtype="float32")
+        vecs = np.array(
+            list(self._embedding.embed(texts, batch_size=_FASTEMBED_BATCH_SIZE)),
+            dtype="float32",
+        )
 
         if normalize_embeddings and vecs.size > 0:
             norms = np.linalg.norm(vecs, axis=1, keepdims=True)

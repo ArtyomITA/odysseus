@@ -150,10 +150,11 @@ class ModelDiscovery:
         _append_env_hosts(hosts)
         return hosts
 
-    def _fingerprint_provider(self, host: str, port: int) -> Optional[str]:
+    def _fingerprint_provider(self, host: str, port: int, client: Optional[httpx.Client] = None) -> Optional[str]:
         """Identify the server software via its native API, independent of port."""
+        get = client.get if client else httpx.get
         try:
-            r = httpx.get(f"http://{host}:{port}/api/v1/models", timeout=1.5)
+            r = get(f"http://{host}:{port}/api/v1/models", timeout=1.5)
             if r.is_success:
                 models = (r.json() or {}).get("models")
                 if (
@@ -170,7 +171,7 @@ class ModelDiscovery:
         # describing the loaded model, slots, and chat template — distinct from
         # LM Studio (/api/v1/models) and vLLM (/version, /metrics).
         try:
-            r = httpx.get(f"http://{host}:{port}/props", timeout=1.5)
+            r = get(f"http://{host}:{port}/props", timeout=1.5)
             if r.is_success:
                 props = r.json() or {}
                 if isinstance(props, dict) and (
@@ -183,11 +184,16 @@ class ModelDiscovery:
             pass
         return None
 
-    def _check_port(self, host: str, port: int) -> Optional[Dict[str, Any]]:
-        """Check a single host:port for models."""
+    def _check_port(self, host: str, port: int, client: Optional[httpx.Client] = None) -> Optional[Dict[str, Any]]:
+        """Check a single host:port for models.
+
+        A bare httpx.get builds a new Client, and with it a fresh SSL context (CA bundle load),
+        per call, and a scan makes dozens of probes. One client shared by the scan builds it once.
+        """
+        get = client.get if client else httpx.get
         base = f"http://{host}:{port}/v1"
         try:
-            r = httpx.get(f"{base}/models", timeout=3)
+            r = get(f"{base}/models", timeout=3)
             if not r.is_success:
                 return None
             data = r.json()
@@ -201,7 +207,7 @@ class ModelDiscovery:
                     "url": f"http://{host}:{port}{self.openai_compat_path}",
                     "models": ids,
                     "models_display": [i.lstrip("/") for i in ids],
-                    "provider": self._fingerprint_provider(host, port),
+                    "provider": self._fingerprint_provider(host, port, client),
                 }
         except Exception:
             pass
@@ -226,8 +232,8 @@ class ModelDiscovery:
             set()
         )  # dedupe by (port, model_ids) to avoid same machine via different IPs
 
-        with ThreadPoolExecutor(max_workers=50) as pool:
-            futures = {pool.submit(self._check_port, h, p): (h, p) for h, p in targets}
+        with httpx.Client() as client, ThreadPoolExecutor(max_workers=50) as pool:
+            futures = {pool.submit(self._check_port, h, p, client): (h, p) for h, p in targets}
             for future in as_completed(futures):
                 result = future.result()
                 if result:
