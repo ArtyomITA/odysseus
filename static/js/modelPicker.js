@@ -132,7 +132,7 @@ async function _ensureDefaultPendingChat() {
   if (!_deps || _defaultChatPickInFlight) return;
   if (_deps.getCurrentSessionId && _deps.getCurrentSessionId()) return;
   const pending = _deps.getPendingChat && _deps.getPendingChat();
-  if (pending && pending.modelId) return;
+  if (pending && pending.modelId && pending.source !== 'fallback') return;
   _defaultChatPickInFlight = true;
   const seq = ++_defaultPendingSeq;
   try {
@@ -972,15 +972,6 @@ export function updateModelPicker() {
     }
   }
   const latestPending = _deps.getPendingChat && _deps.getPendingChat();
-  if (
-    !currentSessionId &&
-    !_autoSelectingDefault &&
-    window.modelsModule &&
-    window.modelsModule.getCachedItems &&
-    (!modelId || (latestPending && latestPending.source === 'fallback'))
-  ) {
-    _ensureDefaultPendingChat();
-  }
 
   // Vergilius: scaldare il modello ANCHE all'apertura della chat, non solo
   // quando l'utente ne sceglie uno dal menu. Dopo il boot llama-swap non ha
@@ -1029,6 +1020,16 @@ export function updateModelPicker() {
     label.textContent = displayName;
   }
   _updateReasoningEffortUI(modelId, s, latestPending, selectedEndpoint);
+  // A cached default can resolve synchronously and re-render the picker.
+  if (
+    !currentSessionId &&
+    !_autoSelectingDefault &&
+    window.modelsModule &&
+    window.modelsModule.getCachedItems &&
+    (!modelId || (latestPending && latestPending.source === 'fallback'))
+  ) {
+    _ensureDefaultPendingChat();
+  }
 }
 
 // ── Reasoning effort control for models supporting reasoning levels ──
