@@ -187,6 +187,7 @@ AGENT_ISOLATED_TMP_DIRNAME = ".tmp"
 # admin/admin su 127.0.0.1 e la schermata di login avvisa di cambiarla se il
 # programma viene esposto in rete.
 PASSWORD_MIN_LENGTH = max(1, int(os.getenv("ODYSSEUS_PASSWORD_MIN_LENGTH", "8") or 8))
+USERNAME_MAX_LENGTH = 64
 
 # Default parameters
 # Vergilius (27 set 2026, fuori scope stanza 1): senza preset la chat manda
