@@ -189,11 +189,11 @@ export async function warmup(m) {
     } catch (_) { /* transient; keep polling */ }
 
     if (status && status.state === 'ready') {
-      // Vergilius: lfm-vista = LFM + occhi esterni (Holo su CPU). Il loader
+      // Vergilius: lfm = 1C con gli occhi sempre accesi (stesso modello). Il loader
       // resta aperto finche' anche gli occhi rispondono: il primo prefill di
-      // Holo paga 10-19s di init encoder, meglio qui che al primo messaggio.
+      // encoder visivo si paga qui, meglio che al primo messaggio.
       if (status.vista_esterna && !status.occhi_pronti) {
-        if (!shown) { shown = true; _openOverlay(display + ' + occhi (Holo)', startedAt); }
+        if (!shown) { shown = true; _openOverlay(display + ' + occhi', startedAt); }
         _publish(modelId, status);  // badge "vista" subito, non solo a occhi pronti
         await new Promise(r => setTimeout(r, POLL_MS));
         continue;
@@ -206,7 +206,7 @@ export async function warmup(m) {
       if (token === _activeToken) _closeOverlay();
       return fallback;
     }
-    // lfm-vista in caricamento: il badge "vista" e' gia' corretto ora.
+    // lfm in caricamento: il badge "vista" e' gia' corretto ora.
     if (status && status.vista_esterna) _publish(modelId, status);
 
     if (!shown && Date.now() - startedAt > SHOW_AFTER_MS) {
@@ -257,7 +257,7 @@ function _syncBadge() {
     if (existing) existing.remove();
     return;
   }
-  // Vergilius: vista esterna (lfm-vista): gli occhi sono Holo, non un mmproj.
+  // Vergilius: occhi (lfm): sono il modello stesso (1C).
   // Badge positivo "vista" con lo stesso stile del "senza vista".
   const esterna = !!caps.vista_esterna;
   if (existing && existing.dataset.kind === (esterna ? 'vista' : 'cieco')) return;
@@ -267,7 +267,7 @@ function _syncBadge() {
   badge.dataset.kind = esterna ? 'vista' : 'cieco';
   badge.textContent = esterna ? 'vista' : 'senza vista';
   badge.title = esterna
-    ? 'Occhi attivi (Holo su CPU): il modello guarda lo schermo, legge immagini e video, controlla PC e browser.'
+    ? 'Occhi attivi (1C, lo stesso modello): guarda lo schermo, legge immagini e video, controlla PC e browser.'
     : 'Nessun proiettore visivo caricato: gli strumenti di screenshot '
       + 'non vengono offerti al modello. Scegli il profilo "(vista)" per attivarli.';
   label.insertAdjacentElement('afterend', badge);

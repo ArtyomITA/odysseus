@@ -1,7 +1,7 @@
-"""Handler dei tool `vista_*` — gli occhi del cervello testuale.
+"""Handler dei tool `vista_*` — gli occhi sullo schermo.
 
 Stessa forma dei tool ShadowBroker (_Base: run() in thread, ritorno
-{"output"}/{"error"}). Holo guarda, qui si orchestra: scomposizione in UNA
+{"output"}/{"error"}). Gli occhi (1C) guardano, qui si orchestra: scomposizione in UNA
 domanda per chiamata, zoom automatico sui target piccoli, frame singoli per il
 video. Al modello arriva solo testo/JSON.
 """
@@ -64,7 +64,7 @@ def _vista_pronta():
     v = get_vista()
     if not v.attiva:
         raise VistaNonDisponibile(
-            "Gli occhi Holo non sono attivi in questo profilo/chat."
+            "Gli occhi non sono attivi in questo profilo/chat (modello lfm)."
         )
     v.avvia(attendi=True)
     return v

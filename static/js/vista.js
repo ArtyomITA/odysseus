@@ -1,11 +1,11 @@
-/* Vista — gli occhi di Vergilius (Holo VLM locale, CPU).
+/* Vista — gli occhi di Vergilius (dal 6 nov il modello stesso, 1C).
  *
- * La vista si sceglie DAI MODELLI: `lfm-vista` nel picker = LFM + Holo. Il
+ * La vista deriva DAL MODELLO: `lfm` (1C) ha sempre gli occhi accesi. Il
  * loader e' quello del picker (modelLoading.js aspetta anche `occhi_pronti`),
- * l'avvio/stop di Holo lo fa il server nel warmup (model_routes.py).
+ * il warm-up degli occhi lo fa il server (model_routes.py).
  *
  * Qui: due toggle nel menu "+" — Computer (Windows-MCP + occhi sullo schermo)
- * e Browser (Playwright MCP isolato) — visibili solo con un modello -vista.
+ * e Browser (Playwright MCP isolato) — visibili con il modello lfm.
  * Stato in localStorage; i flag viaggiano nel FormData della chat (chat.js).
  * Si auto-inietta: una riga in index.html.
  */
@@ -23,7 +23,7 @@
   }
   function attiva() {
     var m = modelloCorrente().split('/').pop();
-    return /^lfm/.test(m) && /-vista$/.test(m);
+    return /^lfm(-|$)/.test(m);  // lfm e varianti lfm-*: occhi sempre accesi
   }
   function computer() { try { return attiva() && localStorage.getItem(PREF_PC) === '1'; } catch (_) { return false; } }
   function browser()  { try { return attiva() && localStorage.getItem(PREF_BR) === '1'; } catch (_) { return false; } }
@@ -40,7 +40,7 @@
     if (bp) {
       bp.classList.toggle('active', computer());
       bp.title = computer() ? 'Computer attivo: il modello guarda lo schermo e agisce via Windows-MCP'
-                            : 'Attiva Computer: controllo del PC con gli occhi (Holo) + Windows-MCP';
+                            : 'Attiva Computer: controllo del PC con gli occhi (1C) + Windows-MCP';
     }
     if (bb) {
       bb.classList.toggle('active', browser());

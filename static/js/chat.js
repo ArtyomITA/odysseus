@@ -2846,8 +2846,8 @@ import { estraiPiano, pianoDelTurno, erroreInvioChat } from './planMode.js';
 	      try {
 	        if (window.OdysseusShadowBroker?.modoAttivo()) fd.append('osint_mode', 'true');
 	        if (window.OdysseusShadowBroker?.financialAttivo()) fd.append('financial_mode', 'true');
-	        // Vergilius: la vista deriva dal MODELLO (lfm-vista = LFM + occhi
-	        // Holo), non da un toggle. Computer/Browser nel menu "+" scelgono
+	        // Vergilius: la vista deriva dal MODELLO (lfm = 1C, occhi sempre
+	        // accesi), non da un toggle. Computer/Browser nel menu "+" scelgono
 	        // quali tool di azione forzare insieme agli occhi.
 	        if (window.OdysseusVista?.attiva()) {
 	          fd.append('vista_mode', 'true');

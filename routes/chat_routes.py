@@ -2852,8 +2852,8 @@ def setup_chat_routes(
         if os.getenv("ODYSSEUS_STARTUP_PROFILE", "").lower() == "vergilius-chat":
             osint_mode = False
             financial_mode = False
-        # Vergilius: modalita' Vista (occhi). Holo descrive schermo/allegati al
-        # posto del cervello cieco; forza i tool vista_* + Windows-MCP + browser
+        # Vergilius: modalita' Vista (occhi), sempre accesa con il modello lfm (1C).
+        # Gli occhi guardano lo schermo; forza i tool vista_* + Windows-MCP + browser
         # e appende REGOLE_VISTA. Indipendente da Intelligence: si possono
         # accendere insieme (tool set = unione).
         vista_mode = str(
@@ -4070,7 +4070,7 @@ def setup_chat_routes(
             if not _allow_browser_for_web_turn:
                 disabled_tools.update(_BROWSER_MCP_TOOLS)
 
-        # Holo is profile/mode dependent. Its handlers are registered globally
+        # The eyes are profile/mode dependent. Their handlers are registered globally
         # for schema discovery, so explicitly hide and block them unless Vista
         # is active; the handler also fails closed as a second layer.
         if not vista_mode:
