@@ -42,6 +42,7 @@ from src.llm_core import (
     dedupe_model_candidates,
     stream_llm,
     stream_llm_with_fallback,
+    _is_degenerate_stream_error,
     _strip_visible_chat_template_artifacts,
     _is_ollama_native_url,
     _normalize_http_status,
@@ -5376,7 +5377,7 @@ def _calendar_list_summary_from_tool_output(
             return raw_when
 
         def time_label(dt: datetime) -> str:
-            return dt.strftime("%-I:%M %p")
+            return dt.strftime("%I:%M %p").lstrip("0")
 
         start_date = f"{start.strftime('%b')} {start.day}"
         if start.date() == end.date():
@@ -6406,11 +6407,11 @@ def _friendly_email_date(value: str) -> str:
         return ""
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-        return parsed.strftime("%b %-d, %-I:%M %p")
+        return f"{parsed.strftime('%b')} {parsed.day}, {parsed.strftime('%I:%M %p').lstrip('0')}"
     except Exception:
         try:
             parsed = datetime.fromisoformat(text[:19])
-            return parsed.strftime("%b %-d, %-I:%M %p")
+            return f"{parsed.strftime('%b')} {parsed.day}, {parsed.strftime('%I:%M %p').lstrip('0')}"
         except Exception:
             return text
 
@@ -8544,6 +8545,21 @@ def _web_only_route_tools(text: str, disabled_tools: Set[str]) -> Set[str]:
     ):
         tools.add("private_browser")
     return tools
+
+def _web_served_by_intel_tools(
+    disabled_tools: Optional[Set[str]], forced_tools: Optional[Set[str]]
+) -> bool:
+    """Vergilius: in the Intelligence and Financial modes osint_* and fin_* answer news and prices.
+
+    The "web" domain would route such a turn to the disabled web tools only:
+    the turn is refused, or reaches the model with no tool at all.
+    """
+    disabled = set(disabled_tools or ())
+    return WEB_TOOL_NAMES.issubset(disabled) and any(
+        name.startswith(("osint_", "fin_")) and name not in disabled
+        for name in (forced_tools or ())
+    )
+
 
 _WORKSPACE_AGENT_TOOLS = (
     _DOMAIN_TOOL_MAP["files"]
@@ -23322,6 +23338,8 @@ async def stream_agent_loop(
         return
     _ody_memory_identity_turn = _looks_like_memory_identity_turn(_last_user)
     _intent = _classify_agent_request(messages, _last_user)
+    if _web_served_by_intel_tools(disabled_tools, forced_tools):
+        _intent["domains"] = set(_intent.get("domains") or ()) - {"web"}
     _carried_tool_domains = _domain_tools_from_previous_assistant_turn(
         messages,
         _last_user,
@@ -24334,6 +24352,8 @@ async def stream_agent_loop(
         _contract_prompt_domains(turn_contract)
         if turn_contract is not None else set(_intent.get("domains") or set())
     )
+    if _web_served_by_intel_tools(disabled_tools, forced_tools):
+        _intent_domains = set(_intent_domains) - {"web"}
     if turn_contract is not None:
         _intent["domains"] = set(_intent_domains)
     if not guide_only:
@@ -26728,6 +26748,8 @@ async def stream_agent_loop(
     _qwen_memory_delete_id = None
     _qwen_memory_delete_done = False
     _grounding_retry_count = 0   # Onda 4 / H4-retry: un solo rilancio per turno
+    _ripetizione_rilanci = 0     # un solo rilancio per turno dopo un ciclo di ripetizione
+    _giro_caldo = False
     # 3 come Cline/Roo: il loro contatore di errori consecutivi prima
     # dell'escalation e' il riferimento di settore.
     # Leve per modelli obbedienti (LFM): default = comportamento storico tarato sul modello precedente.
@@ -28150,7 +28172,7 @@ async def stream_agent_loop(
             from src.generation_budget import fit_output_token_budget
 
             candidate_max_tokens = fit_output_token_budget(
-                max_tokens,
+                _mt_giro,  # Vergilius: the round cap, bound below before the stream starts
                 state["context_length"],
                 request_messages,
                 candidate_tools,
@@ -28166,12 +28188,12 @@ async def stream_agent_loop(
             if _artifact_finish_nudge_sent and _artifact_finish_correction_seen:
                 candidate_max_tokens = min(candidate_max_tokens, 2048)
             state["max_tokens"] = candidate_max_tokens
-            if candidate_max_tokens != max_tokens:
+            if candidate_max_tokens != _mt_giro:
                 logger.info(
                     "[agent] bounded route output model=%s max_tokens=%s -> %s "
                     "(context=%s)",
                     candidate_model,
-                    max_tokens,
+                    _mt_giro,
                     candidate_max_tokens,
                     state["context_length"],
                 )
@@ -28183,9 +28205,9 @@ async def stream_agent_loop(
                     "tools": candidate_tools or None,
                     "tool_choice_none": state["ody_doc_finetune_mode"],
                     "temperature": (
-                        _ody_qwen_temperature_cap(_requested_temperature)
+                        _ody_qwen_temperature_cap(_temp_giro)
                         if _is_odysseus_qwen_model(candidate_model)
-                        else _requested_temperature
+                        else _temp_giro
                     ),
                     "thinking_mode": state.get("thinking_mode"),
                     "reasoning_effort": reasoning_effort,
@@ -28890,6 +28912,9 @@ async def stream_agent_loop(
         # temperatura del preset. Evidenza: BFCL/pratica harness — T bassa
         # per le tool call, piu' alta per la prosa.
         _temp_giro = min(temperature, 0.25) if all_tool_schemas else temperature
+        if _giro_caldo:
+            # A repetition loop just stopped this turn: at low T the same prompt falls back into it.
+            _temp_giro, _giro_caldo = max(_temp_giro, 0.7), False
         _tool_choice_giro = "required" if (_force_tool_next and all_tool_schemas) else None
         _force_tool_next = False
         # Onda 4 / H1a: domanda fresca al primo giro -> chiamata garantita
@@ -28941,6 +28966,7 @@ async def stream_agent_loop(
         _cap_env = _os.getenv("ODYSSEUS_AGENT_MAX_TOKENS_CAP", "").strip()
         if (not _mt_giro or _mt_giro <= 0) and _cap_env.isdigit():
             _mt_giro = int(_cap_env)
+        _full_inizio_giro = full_response
         async for chunk in stream_llm_with_fallback(
             _candidates,
             messages,
@@ -28987,6 +29013,11 @@ async def stream_agent_loop(
                     time.time() - _round_start,
                     chunk[:500],
                 )
+                if _is_degenerate_stream_error(chunk) and _ripetizione_rilanci < 1:
+                    # Vergilius: a bad sample, not a failed request. Same messages, one more round.
+                    _ripetizione_rilanci += 1
+                    _giro_caldo, _force_tool_next = True, bool(_tool_choice_giro)
+                    break
                 if (
                     _workspace_read_requires_mutation
                     and _workspace_model_error_retries < 1
@@ -29562,6 +29593,17 @@ async def stream_agent_loop(
                                         continue
                                     _delta_text = _visible_markup_tail
                                     data["delta"] = _delta_text
+                            if _tool_choice_giro:
+                                # Vergilius: the grammar forces a call in this round, its text
+                                # is a draft of that call (a JSON fence), never the answer. It
+                                # also bars EOS: past a draft's size the text only rambles on.
+                                if len(round_response) > 2000:
+                                    logger.warning(
+                                        "[agent] required round %s rambling: stopped at %s chars",
+                                        round_num, len(round_response),
+                                    )
+                                    break
+                                continue
                             full_response += _delta_text
                         if not _suppress_unavailable_web_delta:
                             _qwen_buffered_route = bool(
@@ -29622,6 +29664,11 @@ async def stream_agent_loop(
             thinking_wall_s += max(_think_last_ts - _think_first_ts, 0.0)
         _think_first_ts = None
         _think_last_ts = None
+        if _giro_caldo:
+            logger.warning("[agent] repetition loop on round %s: one more try", round_num)
+            full_response = _full_inizio_giro
+            yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1, "grounding_retry": True})}\n\n'
+            continue
         _normalized_doc_round = (
             _normalize_stream_document_fences(
                 round_response,
@@ -32487,6 +32534,22 @@ async def stream_agent_loop(
             # nativa dal nome vuoto). Senza questa guardia il turno finisce
             # con testo vuoto o coi marker a schermo. Un solo rilancio per
             # turno; mai in guide_only / force-answer (li' non ci sono tool).
+            if _tool_choice_giro and _EMPTY_TOOLCALL_RETRY and _empty_toolcall_retries < 1:
+                # A required round with no call left only a draft: never the answer.
+                _empty_toolcall_retries += 1
+                logger.info("[agent] required round %s ended with no call: asking once more", round_num)
+                if round_texts and round_texts[-1] == cleaned_round:
+                    round_texts.pop()
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        "[ERROR] You wrote text instead of calling a tool. Call the tool that "
+                        "answers the question now, or write the final answer. "
+                        "(Automated message: do not respond conversationally.)"
+                    ),
+                })
+                yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1})}\n\n'
+                continue
             if _EMPTY_TOOLCALL_RETRY and not guide_only and not _force_answer:
                 _tc_vuota, _tc_pulito = _toolcall_vuota(cleaned_round, native_tool_calls)
                 if _tc_vuota:

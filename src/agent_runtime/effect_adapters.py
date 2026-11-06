@@ -86,9 +86,10 @@ def _write_file_digest(execution_input: str, path: str) -> str:
     except (TypeError, ValueError):
         return ""
     body = args.get("content") if isinstance(args, dict) else None
-    if not isinstance(body, str) or os.linesep != "\n":
+    if not isinstance(body, str):
         return ""
-    return hashlib.sha256(_unwrap_fenced_source_body(body, path).encode("utf-8")).hexdigest()
+    # WriteFileTool writes in text mode: on Windows the bytes on disk carry the platform newline.
+    return hashlib.sha256(_unwrap_fenced_source_body(body, path).replace("\n", os.linesep).encode("utf-8")).hexdigest()
 
 
 def _pre_state_text(resource: Any, *, newline: str | None) -> str | None:
