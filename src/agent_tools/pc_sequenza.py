@@ -701,12 +701,9 @@ class _Sequenza:
         return None, prova
 
     def _livello3(self, n: int, atteso, dettaglio: str, bbox) -> str:
-        from src.vista.client import occhio_decide_acceso
         cosa = f'{atteso[0]} "{atteso[1]}"' if atteso else "the expected result"
-        stato = ("the eyes check is off" if not occhio_decide_acceso()
-                 else "the eyes check is not calibrated yet")
         return (f"after step {n} the screen changed in {bbox} but {cosa} was not confirmed"
-                f"{dettaglio}; {stato}, so the sequence stops")
+                f"{dettaglio}, so the sequence stops: look at the screen before going on")
 
     async def esegui(self) -> Dict[str, Any]:
         te = _te()

@@ -106,7 +106,7 @@ except Exception as _e:  # pragma: no cover
     OSINT_TOOL_NAMES = frozenset()
     FINANCE_TOOL_NAMES = frozenset()
 
-# Vergilius: gli occhi (Holo via llama-server CPU). Stesso import protetto.
+# Vergilius: gli occhi (1C via llama-swap, lo stesso modello della chat). Stesso import protetto.
 try:
     from .vista_tools import VISTA_TOOL_HANDLERS, VISTA_TOOL_NAMES
     TOOL_HANDLERS.update(VISTA_TOOL_HANDLERS)

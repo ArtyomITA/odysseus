@@ -239,8 +239,8 @@ def test_lettura_senza_lettere_nessuna_decisione():
 
 
 def test_modelli_ammessi_e_server_locale():
-    assert system_one.modello_ammesso("lfm") and system_one.modello_ammesso("lfm-vista")
-    for no in ("lfm-uncensored", "heretic", "", None):
+    assert system_one.modello_ammesso("lfm")  # 1C, modello unico dal 6 nov 2026
+    for no in ("lfm-vista", "lfm-uncensored", "heretic", "", None):
         assert not system_one.modello_ammesso(no)
     assert system_one.base_locale("http://127.0.0.1:8012/v1") == "http://127.0.0.1:8012"
     assert system_one.base_locale("https://api.openai.com/v1") is None

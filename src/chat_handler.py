@@ -293,7 +293,7 @@ class ChatHandler:
                 elif file_info and self.upload_handler.is_video_file(
                     file_info["name"], file_info.get("mime", "")
                 ):
-                    # Vergilius: video allegato. Gli occhi (Holo) descrivono i
+                    # Vergilius: video allegato. Gli occhi (1C) descrivono i
                     # frame uno per uno con timestamp; il cervello racconta la
                     # sequenza. Solo con Vista attiva — senza occhi il video
                     # resta un allegato muto e lo si dice.
@@ -334,7 +334,7 @@ class ChatHandler:
                     _m = meta_by_id.get(att_id)
                     if _m is not None:
                         _m["vision"] = v_desc
-                        _m["vision_model"] = "holo-3.1-0.8b (vista)"
+                        _m["vision_model"] = "lfm3-1c (vista)"
 
         user_content = build_user_content(
             enhanced_message, effective_att_ids, UPLOAD_DIR, self.upload_handler,

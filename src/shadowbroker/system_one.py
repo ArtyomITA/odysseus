@@ -80,7 +80,7 @@ PROFILI = ("Generale", "Intelligence", "Financial")
 
 SOGLIA_PREDEFINITA = 0.7
 SLOT_PREDEFINITO = 1
-MODELLI_PREDEFINITI = "lfm,lfm-vista"
+MODELLI_PREDEFINITI = "lfm"
 # Sotto questa massa sulle lettere il modello non voleva rispondere con una
 # lettera: nessuna decisione. Nel banco la massa minima era 0,72.
 MASSA_MINIMA = 0.5

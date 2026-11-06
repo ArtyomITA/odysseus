@@ -116,7 +116,7 @@ def is_llamaswap(endpoint_url: str) -> bool:
 # llama-swap usa due vocabolari per lo stesso stato: `/running` dice
 # "ready"/"starting", `/v1/models` dice "loaded"/"loading". Qui dentro ne
 # esiste UNO solo (quello di `/running`), altrimenti un profilo ALIAS
-# (`lfm-vista` e' un alias di `lfm`) resta per sempre "loaded": `/running`
+# (fino al 6 nov `lfm-vista` era un alias di `lfm`) resta per sempre "loaded": `/running`
 # elenca solo il nome reale del gruppo, quindi non lo corregge mai e chi
 # confronta con "ready" (props, warmup degli occhi) non parte piu'.
 _STATI_V1_MODELS = {"loaded": "ready", "loading": "starting"}
@@ -258,13 +258,13 @@ def supports_vision(endpoint_url: str, model: str, load: bool = False) -> Option
 
 
 def vista_esterna(model: str) -> bool:
-    """Vergilius: un profilo `*-vista` SENZA proiettore (es. `lfm-vista`) vede
-    attraverso gli occhi esterni (Holo, src/vista). Diverso dalla vista nativa
-    (`qwenpaw-vista`, mmproj): qui le immagini NON vanno al modello — le
-    descrive Holo — quindi `vision` resta False e questo flag dice alla UI
-    "ha la vista" e al warmup "avvia gli occhi"."""
+    """Vergilius: il modello locale `lfm` (e le sue varianti `lfm-*`) ha
+    SEMPRE gli occhi accesi (src/vista: screenshot, clic, descrizioni). Dal
+    6 nov 2026 gli occhi sono lo stesso modello (1C, con mmproj, quindi
+    `vision` e' anche True): questo flag dice alla UI "occhi accesi" e al
+    warmup "scalda gli occhi". `lfm3-voce` (Omni) resta fuori."""
     m = (model or "").lower().rsplit("/", 1)[-1]
-    return m.endswith("-vista") and m.startswith("lfm")
+    return m == "lfm" or m.startswith("lfm-")
 
 
 def status(endpoint_url: str, model: str) -> Dict[str, Any]:

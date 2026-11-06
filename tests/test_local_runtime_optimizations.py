@@ -237,42 +237,6 @@ def test_holo_ready_but_cold_is_warmed_for_current_generation(monkeypatch):
     assert warmed == [generation]
 
 
-def test_holo_parent_log_handle_is_closed_after_spawn(monkeypatch):
-    from src.vista import client as vista
-
-    class _Log:
-        closed = False
-
-        def close(self):
-            self.closed = True
-
-    class _Proc:
-        pid = 123
-
-        @staticmethod
-        def poll():
-            return None
-
-    v = vista.VistaClient()
-    generation = v.imposta_attiva(True)
-    log = _Log()
-    popen_stdout = []
-    monkeypatch.setattr(v, "pronto", lambda: False)
-    monkeypatch.setattr(vista.os.path, "exists", lambda _path: True)
-    monkeypatch.setattr(vista.os, "makedirs", lambda *_a, **_k: None)
-    monkeypatch.setattr(vista, "open", lambda *_a, **_k: log, raising=False)
-
-    def fake_popen(*_args, **kwargs):
-        popen_stdout.append(kwargs["stdout"])
-        return _Proc()
-
-    monkeypatch.setattr(vista.subprocess, "Popen", fake_popen)
-    v.avvia(attendi=False, expected_generation=generation)
-
-    assert popen_stdout == [log]
-    assert log.closed is True
-
-
 def test_model_warmup_route_deduplicates_same_generation_watcher(monkeypatch):
     import threading
     from types import SimpleNamespace

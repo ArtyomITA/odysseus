@@ -114,8 +114,7 @@ def _not_met(args):
 def banco(monkeypatch):
     """Desktop finto: Calcolatrice in primo piano, app fidata, niente mosse del
     proprietario, ogni azione cambia lo schermo (salvo `schermo_fermo`)."""
-    for nome in ("ODYSSEUS_PC_IRREVERSIBILI_SCHEDA", "ODYSSEUS_PC_MAPPA_ETA_MAX_S", ps.AREA_MIN_ENV,
-                 "ODYSSEUS_RIFLESSI_OCCHIO_DECIDE"):
+    for nome in ("ODYSSEUS_PC_IRREVERSIBILI_SCHEDA", "ODYSSEUS_PC_MAPPA_ETA_MAX_S", ps.AREA_MIN_ENV):
         monkeypatch.delenv(nome, raising=False)
     monkeypatch.setenv(ps.LEVA_PC_SEQUENZA, "1")
     monkeypatch.setenv("ODYSSEUS_PC_APP_FIDATE", "calculatorapp,explorer,notepad")
@@ -221,7 +220,7 @@ def test_type_valore_diverso_e_schermo_cambiato_stop_l3(banco, monkeypatch):
         _click("Annulla"),
     ])
     assert d["result"] == "stopped" and d["stopped_at"] == 1
-    assert "eyes check is off" in d["reason"]
+    assert "so the sequence stops" in d["reason"]
     assert len(mcp.azioni()) == 1
 
 
@@ -467,7 +466,7 @@ def test_diff_vuoto_stop_mai_riuscito(banco, monkeypatch):
 def test_atteso_non_confermato_e_schermo_cambiato_stop_l3(banco, monkeypatch):
     mcp = FakeMCP([CALC], waitfor=_not_met)
     d = _esegui(banco, monkeypatch, mcp, "Calcolatrice", [_click("Uguale a", {"testo": "56"}), _click("Otto")])
-    assert d["stopped_at"] == 1 and "eyes check is off" in d["reason"]
+    assert d["stopped_at"] == 1 and "so the sequence stops" in d["reason"]
     assert len(mcp.azioni()) == 1
 
 

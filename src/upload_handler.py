@@ -423,7 +423,7 @@ class UploadHandler:
         return False
 
     def is_video_file(self, filename: str, content_type: str = None) -> bool:
-        """Vergilius: video in chat (descritti frame per frame dagli occhi Holo).
+        """Vergilius: video in chat (descritti frame per frame dagli occhi, 1C).
         `.webm` resta audio per estensione (registrazioni del microfono): conta
         come video solo se il mime dice video/*."""
         video_extensions = {'.mp4', '.mov', '.mkv', '.m4v', '.avi'}

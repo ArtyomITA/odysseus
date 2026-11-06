@@ -1,14 +1,14 @@
-"""Client Holo: avvio on-demand del llama-server CPU, grounding, descrizione,
-screenshot. Bloccante (urllib): va chiamato da thread (come _Base.execute).
+"""Client degli occhi: grounding, descrizione, screenshot. Bloccante (urllib):
+va chiamato da thread (come _Base.execute).
 
-Processo Holo:
-- porta dedicata (VISTA_PORT, default 8095), CUDA_VISIBLE_DEVICES="" cosi'
-  la VRAM della 1080 resta tutta al cervello testuale (misurato: zero contesto CUDA);
-- --reasoning off + --chat-template-kwargs enable_thinking=false AL LANCIO
-  (per-request e' ignorato silenziosamente da llama.cpp);
-- --image-min-tokens 1024 (warning llama.cpp: sotto, il grounding Qwen-VL
-  degrada); max 2304 = 1080p a risoluzione nativa;
-- warm-up con una chiamata finta: il primo prefill paga 10-19s di init encoder.
+Dal 6 nov 2026 gli occhi sono il cervello stesso: il fuso LFM3 1C, servito da
+llama-swap come `lfm`, con il proiettore di LFM3-VL; gli occhi sono sempre accesi.
+Niente processo a parte (Holo e' uscito): le chiamate vanno a
+/upstream/<modello>/ di llama-swap, su uno slot fisso (2) per non toccare la
+cache della chat (slot 0). Formato misurato sulla 1080 il 1 nov 2026
+(E:/vergilius-lab/lfm3-banco/banco_occhi.py, ss2 89,7 sui 300): temperatura 0,
+pensiero spento per richiesta, punto `point_2d` normalizzato 0-1000,
+tetto immagine 2048 token (nel config di llama-swap).
 """
 from __future__ import annotations
 
@@ -23,42 +23,31 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PORT = 8095
-# Radice di Vergilius = la cartella che contiene odysseus/ (questo file sta in odysseus/src/vista/).
-# Sovrascrivibile con VERGILIUS_DIR; i singoli percorsi restano sovrascrivibili con le loro variabili.
-_RADICE = os.environ.get("VERGILIUS_DIR") or os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-
-
-def _server_predefinito() -> str:
-    # il binario CUDA 12.4 dedicato agli occhi se c'e', altrimenti la release in llama/
-    for cartella in ("llama-cuda124-new", "llama"):
-        candidato = os.path.join(_RADICE, cartella, "llama-server.exe")
-        if os.path.exists(candidato):
-            return candidato
-    return os.path.join(_RADICE, "llama", "llama-server.exe")
-
-
-DEFAULT_SERVER = _server_predefinito()
-DEFAULT_MODELLO = os.path.join(_RADICE, "models", "vlm", "Holo-3.1-0.8B.Q6_K.gguf")
-DEFAULT_MMPROJ = os.path.join(_RADICE, "models", "vlm", "Holo-3.1-0.8B.mmproj-f16.gguf")
-DEFAULT_THREADS = "6"
+DEFAULT_SWAP = "http://127.0.0.1:8012"   # llama-swap (VISTA_SWAP)
+DEFAULT_MODELLO_SWAP = "lfm"             # 1C (VISTA_MODELLO)
+SLOT_OCCHI = 2  # 0 chat, 1 System One, 3 servizi (vergilius-hardware.env)
 
 _TIMEOUT_CHIAMATA = 90.0
 _TIMEOUT_AVVIO = 240.0
 
-# Prompt ufficiale H Company (hub.hcompany.ai/element-localization.md):
-# temp 0, thinking off, JSON {x,y} normalizzato 0-1000 sull'immagine inviata.
+# Prompt di LFM3-VL usato nel banco del 1 nov (banco.py PUNTO): lista JSON di
+# punti, x e y interi normalizzati 0-1000 sull'immagine inviata.
 PROMPT_GROUNDING = (
-    "Localize an element on the GUI image according to the provided target and output a click position.\n"
-    " * You must output a valid JSON following the format: {\"x\": int, \"y\": int}\n"
-    " Your target is:\n{target}"
+    'Point to the UI element to click for this instruction: "{target}". Answer in JSON as a list of points: '
+    '[{"point_2d": [x, y], "label": "<short label>"}, ...], with x and y as integers normalized to 0-1000.'
 )
+_RE_PUNTO = re.compile(r'"point_2d"\s*:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)')
+_RE_PENSIERO = re.compile(r"<think>.*?</think>", re.S)
+SCHEMA_PUNTO = {"type": "array", "minItems": 1, "maxItems": 1, "items": {
+    "type": "object", "required": ["point_2d", "label"], "properties": {
+        "point_2d": {"type": "array", "minItems": 2, "maxItems": 2,
+                     "items": {"type": "integer", "minimum": 0, "maximum": 1000}},
+        "label": {"type": "string", "maxLength": 80}}}}
 
 # Soglia sotto cui un target viene considerato "piccolo" e si zooma in automatico.
 _PAROLE_PICCOLO = ("checkbox", "check box", "icon", "icona", "close button", "x button", "the x ",
@@ -69,99 +58,11 @@ class VistaNonDisponibile(RuntimeError):
     pass
 
 
-# ── Stanza 2 (W3): l'occhio che decide ────────────────────────────────────
-# Holo come System One: domanda chiusa a lettere, un token, probabilita' della
-# lettera dai logit grezzi. Formato congelato dal pilota (D:\vergilius-lab\
-# chatroom\stanza2-occhio-decide\materiale\sezioni\OCCHIO.md), identico nel
-# banco W2 e in produzione:
-#   * /completion grezzo, immagine in `multimodal_data`, marker media CASUALE
-#     per avvio del server, letto una volta da /apply-template;
-#   * layout "due": immagine in un messaggio user a parte + message_delimiters
-#     = checkpoint subito dopo l'immagine (Holo e' ibrido: senza, cache_n 0);
-#   * prefill "Answer:" (senza: massa sulle lettere 0,04 e 0,38 in 2/12);
-#   * id_slot fisso e dedicato (senza, le richieste ruotano sui 4 slot);
-#   * testo in inglese (Holo e' addestrato in inglese).
-# Leva ODYSSEUS_RIFLESSI_OCCHIO_DECIDE (vuota o 0 = spenta): nessun chiamante
-# di produzione. decidi() e' API interna pronta per L3 di pc_sequenza e per il
-# banco W2; il livello 3 resta "stop" finche' il banco non congela soglia e
-# categorie.
-LEVA_OCCHIO_DECIDE = "ODYSSEUS_RIFLESSI_OCCHIO_DECIDE"
-SLOT_DECIDI = 1  # lo 0 resta alle chiamate libere (_chiama); mai ODYSSEUS_VISTA_ID_SLOT=1
-LETTERE_DECIDI = "ABCDEFGH"
-MASSA_MINIMA_DECIDI = 0.5  # come system_one.MASSA_MINIMA: sotto = rinvio
-N_PROBS_DECIDI = 20
-DELIMITATORI_DECIDI = [{"role": "user", "delimiter": "<|im_start|>user\n"},
-                       {"role": "assistant", "delimiter": "<|im_start|>assistant\n"}]
-_RE_MARCATORE = re.compile(r"<__media_[^<>\s]*__>")
-
-
-def occhio_decide_acceso() -> bool:
-    return os.getenv(LEVA_OCCHIO_DECIDE, "0").strip() == "1"
-
-
-def _pulisci_decidi(testo: Any, massimo: int) -> str:
-    """Una riga, niente marcatori del template ne' marker media: il prompt va
-    a /completion grezzo, dove `<|im_end|>` o `<__media_...__>` scritti in
-    un'opzione diventerebbero token veri."""
-    t = re.sub(r"\s+", " ", str(testo or "")).strip()
-    t = t.replace("<|", "< |").replace("|>", "| >").replace("<__", "< __")
-    return t[:massimo]
-
-
-def testo_domanda_decidi(domanda: str, opzioni: Sequence[str]) -> str:
-    opz = "\n".join(f"{LETTERE_DECIDI[i]}. {_pulisci_decidi(o, 300)}" for i, o in enumerate(opzioni))
-    return (f"Question: {_pulisci_decidi(domanda, 400)}\nOptions:\n{opz}\n"
-            "Answer with the letter of the correct option.")
-
-
-def prompt_decidi(marcatore: str, domanda: str, opzioni: Sequence[str]) -> str:
-    """Layout "due" (Qwen3.5, thinking chiuso come lo rende il template con
-    enable_thinking=false), turno assistente aperto dal prefill "Answer:"."""
-    return (f"<|im_start|>user\n{marcatore}<|im_end|>\n"
-            f"<|im_start|>user\n{testo_domanda_decidi(domanda, opzioni)}<|im_end|>\n"
-            "<|im_start|>assistant\n<think>\n\n</think>\n\nAnswer:")
-
-
-def corpo_decidi(marcatore: str, immagine_b64: str, domanda: str, opzioni: Sequence[str],
-                 id_slot: int = SLOT_DECIDI) -> Dict[str, Any]:
-    """Corpo della richiesta a /completion (OCCHIO.md, "Corpo della richiesta").
-    La grammatica e' solo di controllo: le probabilita' si leggono prima."""
-    from src.shadowbroker.system_one import grammatica
-    return {
-        "prompt": {"prompt_string": prompt_decidi(marcatore, domanda, opzioni),
-                   "multimodal_data": [immagine_b64]},
-        "n_predict": 1, "temperature": 0.0, "n_probs": N_PROBS_DECIDI, "cache_prompt": True,
-        "id_slot": int(id_slot), "grammar": grammatica(len(opzioni)),
-        "message_delimiters": DELIMITATORI_DECIDI,
-    }
-
-
-@dataclass(frozen=True)
-class Decisione:
-    """Esito di decidi(). `indice` e `probabilita` sono nell'ordine delle
-    opzioni passate; indice None = rinvio (nessuna decisione)."""
-    indice: Optional[int]
-    confidenza: float
-    massa: float
-    probabilita: Tuple[float, ...]
-    ordini: int
-    secondi: float
-    motivo: str = ""
-
-    @property
-    def rinvio(self) -> bool:
-        return self.indice is None
-
-
 class VistaClient:
     def __init__(self) -> None:
-        self.port = int(os.getenv("VISTA_PORT") or DEFAULT_PORT)
-        self.base = f"http://127.0.0.1:{self.port}"
-        self.server = os.getenv("VISTA_SERVER") or DEFAULT_SERVER
-        self.modello = os.getenv("VISTA_MODELLO") or DEFAULT_MODELLO
-        self.mmproj = os.getenv("VISTA_MMPROJ") or DEFAULT_MMPROJ
-        self.threads = os.getenv("VISTA_THREADS") or DEFAULT_THREADS
-        self._proc: Optional[subprocess.Popen] = None
+        self.modello = os.getenv("VISTA_MODELLO") or DEFAULT_MODELLO_SWAP
+        self.base = f"{(os.getenv('VISTA_SWAP') or DEFAULT_SWAP).rstrip('/')}/upstream/{self.modello}"
+        self._proc: Optional[subprocess.Popen] = None  # sempre None: il server e' di llama-swap
         self._lock = threading.Lock()
         self._inference_lock = threading.Lock()
         self._warmup_thread: Optional[threading.Thread] = None
@@ -169,13 +70,8 @@ class VistaClient:
         self._lifecycle_generation = 0
         self._caldo = False
         self._ultimo_uso = 0.0
-        # Stanza 2 (W3): marker media del processo Holo in corso (casuale a
-        # ogni avvio), letto una volta da /apply-template.
-        self._marcatore: Optional[str] = None
-        self._marcatore_chiave: Any = None
-        self._lock_marcatore = threading.Lock()
-        # Modalita' "vista" accesa dall'utente (toggle in chat). Quando e' vera,
-        # gli allegati immagine passano da Holo e i tool vista_* sono forzati.
+        # Modalita' "vista": sempre accesa con il modello lfm. Quando e' vera,
+        # gli allegati immagine passano dagli occhi e i tool vista_* sono forzati.
         self.attiva = False
 
     def imposta_attiva(self, valore: bool) -> int:
@@ -202,16 +98,17 @@ class VistaClient:
             return False
 
     def stato(self) -> Dict[str, Any]:
-        vivo = self._proc is not None and self._proc.poll() is None
-        return {"pronto": self.pronto(), "processo": vivo, "caldo": self._caldo,
-                "porta": self.port, "modello": os.path.basename(self.modello)}
+        pronto = self.pronto()
+        return {"pronto": pronto, "processo": pronto, "caldo": self._caldo,
+                "porta": int(self.base.split(":")[2].split("/")[0]), "modello": self.modello}
 
     def avvia(
         self,
         attendi: bool = True,
         expected_generation: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Avvia Holo se non gira. Idempotente. Ritorna lo stato."""
+        """Aspetta che il modello di llama-swap risponda e lo scalda una volta.
+        Nessun processo da lanciare: e' lo stesso modello della chat. Idempotente."""
         with self._lock:
             if expected_generation is None:
                 expected_generation = self._lifecycle_generation
@@ -219,56 +116,19 @@ class VistaClient:
                 not self.attiva
                 or expected_generation != self._lifecycle_generation
             ):
-                raise VistaNonDisponibile("avvio Holo annullato da un cambio profilo")
-            if self.pronto():
-                pass  # already serving; an awaited call may still need warm-up
-            elif self._proc is not None and self._proc.poll() is None:
-                pass  # in avvio da una chiamata precedente
-            else:
-                if not os.path.exists(self.modello) or not os.path.exists(self.mmproj):
-                    raise VistaNonDisponibile("modello Holo o mmproj non trovati in models/vlm")
-                env = dict(os.environ, CUDA_VISIBLE_DEVICES="")
-                cmd = [self.server, "--host", "127.0.0.1", "--port", str(self.port),
-                       "-m", self.modello, "--mmproj", self.mmproj,
-                       "-ngl", "0", "-t", self.threads, "-c", "8192", "--jinja",
-                       "--reasoning", "off", "--chat-template-kwargs", '{"enable_thinking":false}',
-                       "--image-min-tokens", "1024", "--image-max-tokens", "2304"]
-                flags = 0x08000000 | 0x00000200 if os.name == "nt" else 0  # NO_WINDOW | NEW_PROCESS_GROUP
-                log_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "logs")
-                os.makedirs(log_dir, exist_ok=True)
-                log = open(os.path.join(log_dir, "vista-holo.log"), "ab")
-                try:
-                    proc = subprocess.Popen(
-                        cmd,
-                        env=env,
-                        stdout=log,
-                        stderr=subprocess.STDOUT,
-                        creationflags=flags,
-                    )
-                finally:
-                    # Popen duplicates/inherits the redirection handle it needs;
-                    # keeping the parent's file object open leaks one handle on
-                    # every Holo restart (especially visible on Windows).
-                    log.close()
-                self._proc = proc
-                self._caldo = False
-                self.dimentica_marcatore()  # processo nuovo = marker nuovo
-                logger.info("[vista] Holo avviato pid=%s porta=%s", self._proc.pid, self.port)
+                raise VistaNonDisponibile("avvio degli occhi annullato da un cambio profilo")
         if attendi:
             t0 = time.time()
             while not self.pronto():
                 with self._lock:
                     if expected_generation != self._lifecycle_generation:
-                        raise VistaNonDisponibile("avvio Holo annullato da un cambio profilo")
-                    proc = self._proc
-                if proc is not None and proc.poll() is not None:
-                    raise VistaNonDisponibile(f"Holo terminato in avvio (exit {proc.returncode}), vedi logs/vista-holo.log")
+                        raise VistaNonDisponibile("avvio degli occhi annullato da un cambio profilo")
                 if time.time() - t0 > _TIMEOUT_AVVIO:
-                    raise VistaNonDisponibile("Holo non risponde dopo l'avvio")
+                    raise VistaNonDisponibile(f"il modello {self.modello} non risponde su llama-swap")
                 time.sleep(0.5)
             with self._lock:
                 if expected_generation != self._lifecycle_generation:
-                    raise VistaNonDisponibile("warm-up Holo annullato da un cambio profilo")
+                    raise VistaNonDisponibile("warm-up degli occhi annullato da un cambio profilo")
             self._scalda(expected_generation=expected_generation)
         return self.stato()
 
@@ -276,7 +136,7 @@ class VistaClient:
         self,
         expected_generation: Optional[int] = None,
     ) -> None:
-        """Start/warm Holo once without spawning one waiter per UI poll."""
+        """Warm the eyes once without spawning one waiter per UI poll."""
         with self._lock:
             if not self.attiva:
                 return
@@ -308,7 +168,7 @@ class VistaClient:
 
             self._warmup_thread = threading.Thread(
                 target=_worker,
-                name=f"vista-holo-warmup-{generation}",
+                name=f"vista-warmup-{generation}",
                 daemon=True,
             )
             self._warmup_generation = generation
@@ -345,12 +205,8 @@ class VistaClient:
                 or self.attiva
             ):
                 return
-            if self._proc is not None and self._proc.poll() is None:
-                self._proc.kill()
-                self._proc.wait(timeout=10)
-            self._proc = None
+            # Niente da uccidere: il server e' il cervello, resta acceso.
             self._caldo = False
-            self.dimentica_marcatore()
 
     # ------------------------------------------------------------ chiamata
     @staticmethod
@@ -358,7 +214,7 @@ class VistaClient:
         # Vergilius (27 set 2026, fuori scope stanza 2): codificare uno
         # screenshot in PNG costa 100-250 ms a chiamata su questo PC, JPEG q90
         # 8-9 ms. Leva spenta (vuota = PNG come oggi) finche' il banco
-        # "occhio decide" non misura che la precisione di Holo non cambia.
+        # occhi non misura che la precisione dei clic non cambia.
         qualita = os.environ.get("ODYSSEUS_VISTA_JPEG_QUALITY", "").strip()
         buf = io.BytesIO()
         if qualita.isdigit() and 1 <= int(qualita) <= 100:
@@ -368,40 +224,37 @@ class VistaClient:
         return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
     @staticmethod
-    def _slot_fisso() -> Optional[int]:
-        """Slot di llama-server su cui tenere Holo (leva spenta = None).
+    def _slot_fisso() -> int:
+        """Slot di llama-server per gli occhi (ODYSSEUS_VISTA_ID_SLOT, vuota = 2).
 
-        Vergilius (27 set 2026, fuori scope stanza 2): le chiamate sono gia'
-        serializzate, ma senza `id_slot` il server le distribuisce sui suoi 4
-        slot e il prefisso dell'immagine non viene quasi mai riusato.
+        Il server e' quello della chat: senza `id_slot` una chiamata degli
+        occhi puo' finire sullo slot 0 e buttare la cache della conversazione.
         """
         valore = os.environ.get("ODYSSEUS_VISTA_ID_SLOT", "").strip()
-        return int(valore) if valore.isdigit() else None
+        return int(valore) if valore.isdigit() else SLOT_OCCHI
 
     def _chiama(self, immagini: List[Any], prompt: str, max_tokens: int, temp: float,
                 schema: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, Any]]:
         content = [{"type": "image_url", "image_url": {"url": self._b64(im)}} for im in immagini]
         content.append({"type": "text", "text": prompt})
-        corpo: Dict[str, Any] = {"model": "holo", "max_tokens": max_tokens, "temperature": temp,
-                                 "messages": [{"role": "user", "content": content}]}
+        corpo: Dict[str, Any] = {"model": self.modello, "max_tokens": max_tokens, "temperature": temp,
+                                 "messages": [{"role": "user", "content": content}],
+                                 "chat_template_kwargs": {"enable_thinking": False}}
         if schema:
             corpo["response_format"] = {"type": "json_schema", "json_schema": {"name": "r", "schema": schema}}
-        slot = self._slot_fisso()
-        if slot is not None:
-            corpo["id_slot"] = slot
+        corpo["id_slot"] = self._slot_fisso()
         req = urllib.request.Request(f"{self.base}/v1/chat/completions", data=json.dumps(corpo).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
-            # llama-server has one CPU-heavy Holo slot; serialising calls avoids
-            # two chats oversubscribing the 4300GE and delaying the main model.
+            # Un solo slot per gli occhi: chiamate in fila, mai due sullo stesso slot.
             with self._inference_lock:
                 with urllib.request.urlopen(req, timeout=_TIMEOUT_CHIAMATA) as r:
                     d = json.loads(r.read().decode())
         except (urllib.error.URLError, OSError) as e:
-            raise VistaNonDisponibile(f"Holo non raggiungibile: {e}") from e
+            raise VistaNonDisponibile(f"modello degli occhi non raggiungibile: {e}") from e
         self._ultimo_uso = time.time()
         msg = d["choices"][0]["message"]
-        return (msg.get("content") or "").strip(), d.get("timings", {})
+        return _RE_PENSIERO.sub("", msg.get("content") or "").strip(), d.get("timings", {})
 
     def _assicura(self) -> None:
         if not self.pronto():
@@ -418,12 +271,18 @@ class VistaClient:
 
     # ------------------------------------------------------------ grounding
     def _ground_una(self, im, target: str) -> Tuple[Optional[float], Optional[float], str]:
-        txt, _ = self._chiama([im], PROMPT_GROUNDING.replace("{target}", target), 40, 0.0)
-        m = re.search(r'"x"\s*:\s*(\d+)\s*,\s*"y"\s*:\s*(\d+)', txt)
+        prompt = PROMPT_GROUNDING.replace("{target}", target.replace('"', "'"))
+        txt, _ = self._chiama([im], prompt, 80, 0.0)
+        m = _RE_PUNTO.search(txt)
+        if not m:
+            # 1C a volte rompe il secondo numero ("[500,  landscape]"): un solo
+            # nuovo tentativo con l'uscita vincolata a due interi 0-1000.
+            txt, _ = self._chiama([im], prompt, 80, 0.0, SCHEMA_PUNTO)
+            m = _RE_PUNTO.search(txt)
         if not m:
             return None, None, txt
         W, H = im.size
-        return int(m.group(1)) / 1000 * W, int(m.group(2)) / 1000 * H, txt
+        return float(m.group(1)) / 1000 * W, float(m.group(2)) / 1000 * H, txt
 
     def trova(self, im, target: str, zoom: Optional[bool] = None) -> Dict[str, Any]:
         """Coordinate pixel del target sull'immagine `im`.
@@ -524,112 +383,6 @@ class VistaClient:
         txt, t = self._chiama([im], domanda.strip() + " Answer factually in one or two sentences.", max_tokens, 0.1)
         return {"risposta": txt, "secondi": round(t.get("prompt_ms", 0) / 1000 + t.get("predicted_ms", 0) / 1000, 1)}
 
-    # ------------------------------------------------------------ decisore (stanza 2, W3)
-    def _post(self, percorso: str, corpo: Dict[str, Any], timeout: float = _TIMEOUT_CHIAMATA) -> Dict[str, Any]:
-        req = urllib.request.Request(f"{self.base}{percorso}", data=json.dumps(corpo).encode(),
-                                     headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                testo = r.read().decode("utf-8", "replace")
-        except (urllib.error.URLError, OSError) as e:
-            raise VistaNonDisponibile(f"Holo non raggiungibile: {e}") from e
-        try:
-            return json.loads(testo) if testo.strip() else {}
-        except ValueError as e:
-            raise VistaNonDisponibile(f"Holo non raggiungibile: risposta non JSON ({e})") from e
-
-    def _chiave_processo(self) -> Any:
-        proc = self._proc
-        return (self.base, proc.pid if proc is not None else None)
-
-    def dimentica_marcatore(self) -> None:
-        """Da chiamare dopo un riavvio di Holo fatto da fuori (il banco)."""
-        with self._lock_marcatore:
-            self._marcatore = None
-            self._marcatore_chiave = None
-
-    def marcatore(self) -> str:
-        """Marker media del processo in corso: casuale a ogni avvio del server,
-        letto UNA volta da /apply-template (mai scritto a mano)."""
-        chiave = self._chiave_processo()
-        with self._lock_marcatore:
-            if self._marcatore and self._marcatore_chiave == chiave:
-                return self._marcatore
-        from PIL import Image
-        immagine = self._b64(Image.new("RGB", (64, 64), (128, 128, 128)))
-        corpo = {"messages": [{"role": "user", "content": [
-            {"type": "image_url", "image_url": {"url": immagine}},
-            {"type": "text", "text": "X"},
-        ]}]}
-        d = self._post("/apply-template", corpo, timeout=10.0)
-        m = _RE_MARCATORE.search(str(d.get("prompt") or ""))
-        if not m:
-            raise VistaNonDisponibile("marker immagine non trovato in /apply-template")
-        with self._lock_marcatore:
-            self._marcatore, self._marcatore_chiave = m.group(0), chiave
-        return m.group(0)
-
-    def decidi(self, im, domanda: str, opzioni: Sequence[str], *, correzione_posizione: bool = False,
-               soglia: Optional[float] = None, id_slot: Optional[int] = None,
-               timeout: float = _TIMEOUT_CHIAMATA) -> Decisione:
-        """UNA domanda chiusa sull'immagine, risposta = lettera con probabilita'.
-
-        Opzioni tutte positive (Holo non riceve mai "no/niente" come unica via
-        giusta). Probabilita' = logit grezzi con la stessa leggi_probabilita di
-        System One (forme "A" e " A" sommate, normalizzate sulle lettere
-        valide); massa sulle lettere < 0,5 = rinvio. `correzione_posizione`:
-        media dei 2 ordini (dritto e rovescio; la seconda domanda sulla stessa
-        immagine riusa il checkpoint, ~+0,5 s). `soglia`: sotto = rinvio (tau
-        del banco). Holo spento = rinvio: mai avvio a freddo. Bloccante."""
-        n = len(opzioni)
-        if not 2 <= n <= len(LETTERE_DECIDI):
-            raise ValueError(f"decidi: da 2 a {len(LETTERE_DECIDI)} opzioni, ricevute {n}")
-        t0 = time.time()
-
-        def _rinvio(motivo: str, massa: float = 0.0, ordini: int = 0) -> Decisione:
-            return Decisione(None, 0.0, massa, tuple(), ordini, round(time.time() - t0, 2), motivo)
-
-        if not self.pronto():
-            return _rinvio("holo spento")
-        from src.shadowbroker.system_one import LETTERE, leggi_probabilita
-        try:
-            marcatore = self.marcatore()
-        except VistaNonDisponibile as e:
-            return _rinvio(str(e)[:160])
-        immagine = self._b64(im).split(",", 1)[1]
-        slot = SLOT_DECIDI if id_slot is None else int(id_slot)
-        ordini = [list(range(n))]
-        if correzione_posizione:
-            ordini.append(list(reversed(range(n))))
-        somme = [0.0] * n
-        massa_min = 1.0
-        for k, ordine in enumerate(ordini, 1):
-            corpo = corpo_decidi(marcatore, immagine, domanda, [opzioni[i] for i in ordine], slot)
-            try:
-                with self._inference_lock:
-                    risposta = self._post("/completion", corpo, timeout)
-            except VistaNonDisponibile as e:
-                # Un server riavviato da fuori ha un marker nuovo: si rilegge.
-                self.dimentica_marcatore()
-                return _rinvio(str(e)[:160], ordini=k)
-            self._ultimo_uso = time.time()
-            voto = leggi_probabilita(risposta, n)
-            if voto is None:
-                return _rinvio("nessuna lettera fra i token piu' probabili", ordini=k)
-            massa_min = min(massa_min, voto.massa)
-            if voto.massa < MASSA_MINIMA_DECIDI:
-                return _rinvio(f"massa sulle lettere {voto.massa:.2f} < {MASSA_MINIMA_DECIDI}",
-                               voto.massa, k)
-            for posizione, i in enumerate(ordine):
-                somme[i] += voto.probabilita[LETTERE[posizione]]
-        prob = tuple(s / len(ordini) for s in somme)
-        scelta = max(range(n), key=lambda i: (prob[i], -i))
-        secondi = round(time.time() - t0, 2)
-        if soglia is not None and prob[scelta] < soglia:
-            return Decisione(None, prob[scelta], massa_min, prob, len(ordini), secondi,
-                             f"confidenza {prob[scelta]:.2f} < soglia {soglia}")
-        return Decisione(scelta, prob[scelta], massa_min, prob, len(ordini), secondi)
-
     @staticmethod
     def _json(txt: str, t: Dict[str, Any]) -> Dict[str, Any]:
         try:
@@ -642,9 +395,9 @@ class VistaClient:
 
     # ------------------------------------------------------------ video
     def descrivi_video(self, percorso: str, fps: float = 0.5, max_frame: int = 12) -> Dict[str, Any]:
-        """Frame via ffmpeg -> UNA chiamata Holo per frame -> lista con timestamp.
+        """Frame via ffmpeg -> UNA chiamata degli occhi per frame -> lista con timestamp.
         Il ragionamento temporale lo fa il cervello testuale: misurato, 4 frame
-        in una richiesta fanno ancorare Holo al primo frame."""
+        in una richiesta ancoravano il modello al primo frame (misurato su Holo)."""
         import shutil
         import tempfile
         from PIL import Image

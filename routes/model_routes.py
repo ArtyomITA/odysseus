@@ -1873,8 +1873,8 @@ def setup_model_routes(model_discovery):
         from src import llamaswap
         out = llamaswap.status(base, model)
         # Status is deliberately read-only. A late poll for a previously
-        # selected lfm-vista profile must never resurrect Holo after the user
-        # has switched back to plain LFM.
+        # selected profile must never switch the eyes back on after the user
+        # has picked a model without them (lfm3-voce).
         return out
 
     @router.post("/model-runtime/warmup")
@@ -1905,10 +1905,10 @@ def setup_model_routes(model_discovery):
                 daemon=True,
             ).start()
             state = "starting"
-        # Vergilius: `lfm-vista` = LFM + occhi esterni (Holo su CPU). Holo
-        # parte SOLO dopo che LFM e' ready (nel route status sopra); il loader
-        # lato UI aspetta entrambi. Scegliere un profilo senza -vista spegne
-        # gli occhi: niente RAM sprecata e modalita' vista coerente col modello.
+        # Vergilius: `lfm` (1C) ha sempre gli occhi, che sono lo stesso modello:
+        # si scaldano SOLO dopo che il modello e' ready; il loader lato UI
+        # aspetta entrambi. Un profilo senza occhi (lfm3-voce) li spegne:
+        # modalita' vista coerente col modello.
         try:
             from src.vista.client import get_vista
             _v = get_vista()

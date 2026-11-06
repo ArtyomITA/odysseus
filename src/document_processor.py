@@ -442,9 +442,9 @@ def analyze_image_with_vl_result(image_path: str, owner: str | None = None) -> d
         settings = _load_vl_settings()
         if not settings.get("vision_enabled", True):
             return {"text": "[Vision is disabled — enable it in Settings → Vision]", "model": ""}
-        # Vista (occhi locali): se la modalita' e' accesa, Holo descrive l'allegato
+        # Vista (occhi locali): se la modalita' e' accesa, gli occhi (1C) descrivono l'allegato
         # al posto del modello vision configurato. JSON a schema -> testo compatto
-        # per il cervello cieco. Se Holo non parte, si ricade sulla catena normale.
+        # per un modello principale senza vista. Se non rispondono, si ricade sulla catena normale.
         try:
             from src.vista.client import get_vista
             _v = get_vista()
@@ -456,7 +456,7 @@ def analyze_image_with_vl_result(image_path: str, owner: str | None = None) -> d
                           f"soggetti: {', '.join(_d.get('soggetti') or [])}",
                           f"testo visibile: {_d.get('testo_visibile','')}",
                           f"ambiente: {_d.get('luogo_o_ambiente','')}"]
-                return {"text": "\n".join(_righe), "model": "holo-3.1-0.8b (vista)"}
+                return {"text": "\n".join(_righe), "model": "lfm3-1c (vista)"}
         except Exception as _ve:
             logger.warning("[vista] descrizione allegato fallita, uso il modello vision configurato: %s", _ve)
         vl_model = settings.get("vision_model", "")

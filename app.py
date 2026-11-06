@@ -843,7 +843,7 @@ app.include_router(setup_model_routes(model_discovery))
 from routes.shadowbroker_routes import setup_shadowbroker_routes
 app.include_router(setup_shadowbroker_routes())
 
-# Vergilius: Vista (gli occhi) — avvio on-demand di Holo e stato per il loader
+# Vergilius: Vista (gli occhi, il modello stesso: 1C) — stato e warm-up per il loader
 from routes.vista_routes import setup_vista_routes
 app.include_router(setup_vista_routes())
 
