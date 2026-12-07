@@ -479,8 +479,10 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "snow, rain, fog, queues, crowds). Use for 'telecamere a X', "
                 "'com'e' il traffico/la neve al passo X', 'webcam vicino a X'. "
                 "Coverage: USA, Canada, UK, Spain, Netherlands, Finland, "
-                "Nordics, Hong Kong, Taiwan, Australia, New Zealand; not "
-                "Italy. It never identifies people or reads plates."
+                "Nordics, Hong Kong, Taiwan, Australia, New Zealand, Italy "
+                "(ASPI motorways). Call it for any place and report what it "
+                "returns; only if it returns none, say there is no camera there. "
+                "It never identifies people or reads plates."
             ),
             "parameters": {
                 "type": "object",

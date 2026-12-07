@@ -1299,7 +1299,7 @@ class CamereTool(_Base):
              "fotogramma": x.get("snapshot")} for x in trovate]}
         if not trovate:
             out["nota"] = ("No public camera in the catalogue within this radius. The catalogue covers the USA, Canada, UK, "
-                           "Spain, Netherlands, Finland, Nordics, Hong Kong, Taiwan, Australia and New Zealand, not Italy. "
+                           "Spain, Netherlands, Finland, Nordics, Hong Kong, Taiwan, Australia, New Zealand and Italian motorways (ASPI). "
                            "Say so; do not invent a camera. A larger raggio_km (max 50) may help.")
             return _consegna(out)
         domanda = str(a.get("domanda") or "").strip()

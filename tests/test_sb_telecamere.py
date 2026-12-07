@@ -104,7 +104,7 @@ def test_solo_video_lo_dice(mondo):
 def test_nessuna_telecamera_non_inventa(mondo):
     mondo([])
     r, d = _esegui({"luogo": "41.9,12.5", "domanda": "traffic?"})
-    assert d["telecamere"] == [] and "not Italy" in d["nota"] and "guardata" not in d
+    assert d["telecamere"] == [] and "do not invent" in d["nota"] and "guardata" not in d
 
 
 def test_le_telecamere_ALPR_non_arrivano_al_modello(mondo):

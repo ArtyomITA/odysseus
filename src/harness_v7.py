@@ -225,7 +225,7 @@ RICETTA_CAMERE = ("- Public traffic cameras (USA, Canada, UK, Spain, Netherlands
 # camere2 (T21, c3 vivo): con "not Italy" il modello rifiutava Roma senza chiamare; il catalogo cresce e lo strumento
 # da' comunque le piu' vicine con la distanza: si chiama una volta anche fuori lista e si dice cosa torna.
 RICETTA_CAMERE2 = ("- Public traffic cameras near a place: ONE call to osint_telecamere(luogo, domanda), also for a place "
-                   "outside the listed countries (Italy too): the catalog grows and the call returns the nearest cameras "
+                   "outside the listed countries (Italy too, ASPI motorways): the call returns the nearest cameras "
                    "with their distance. domanda = ONE question about the scene (traffic, snow, rain, visibility); the frame "
                    "is looked at inside the call. Say what the frame shows and which camera; never identify people or read "
                    "plates; if none is near, say there is no public camera there and how far the nearest one is.")
