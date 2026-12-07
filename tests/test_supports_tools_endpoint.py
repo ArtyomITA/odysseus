@@ -648,6 +648,9 @@ def test_browser_harness_port_selection_and_isolation():
         pytest.skip("node binary not on PATH")
     repo_root = Path(__file__).resolve().parent.parent
     test_script = repo_root / "tests" / "browser" / "test_added_models_tools_toggle.mjs"
+    # il .mjs importa 'playwright' (solo test, mai a runtime): senza npm install il modulo manca
+    if not (repo_root / "node_modules" / "playwright").exists():
+        pytest.skip("modulo npm 'playwright' non installato in odysseus/node_modules")
     check_code = f"""
     import {{ resolveAppPort, getEphemeralPort }} from '{test_script.as_uri()}';
 
