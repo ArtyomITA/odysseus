@@ -7417,7 +7417,7 @@ import { estraiPiano, pianoDelTurno, erroreInvioChat } from './planMode.js';
 
       // Everything after the original reply to this message would also be
       // destroyed. Cancelling leaves the editor open with the draft intact.
-      const extraCount = allMsgs.length - msgIndex - 2;
+      const extraCount = _countMessagesAfter(allMsgs, msgIndex + 2);
       const choice = await _confirmTruncateIfDestructive(extraCount, 'edit');
       if (!choice) return;
       if (choice === 'fork') {
@@ -7485,6 +7485,13 @@ import { estraiPiano, pianoDelTurno, erroreInvioChat } from './planMode.js';
     resend: { lead: 'Resending this message', confirmText: 'Delete and resend' },
     edit: { lead: 'Sending this edit', confirmText: 'Delete and send' },
   };
+  // Messages from `fromIndex` on that the user would lose. An agent turn is
+  // rendered as several bubbles (msg-continuation); they belong to the turn
+  // before them and are not separate messages, so a last turn with several
+  // rounds must not trigger the warning.
+  function _countMessagesAfter(allMsgs, fromIndex) {
+    return allMsgs.slice(fromIndex).filter(m => !m.classList.contains('msg-continuation')).length;
+  }
   async function _confirmTruncateIfDestructive(extraCount, action = 'regenerate') {
     if (extraCount <= 0) return 'proceed';
     const { lead, confirmText } = _TRUNCATE_ACTIONS[action] || _TRUNCATE_ACTIONS.regenerate;
@@ -7576,7 +7583,7 @@ import { estraiPiano, pianoDelTurno, erroreInvioChat } from './planMode.js';
         // Everything strictly after the immediate AI reply to this user
         // message would also be destroyed — that's the part a click on
         // Resend / "Regenerate message" doesn't expect to lose.
-        const extraCount = allMsgs.length - msgIndex - 2;
+        const extraCount = _countMessagesAfter(allMsgs, msgIndex + 2);
         const choice = await _confirmTruncateIfDestructive(extraCount, 'resend');
         if (!choice) return;
         if (choice === 'fork') {
@@ -7652,7 +7659,7 @@ import { estraiPiano, pianoDelTurno, erroreInvioChat } from './planMode.js';
     // Everything strictly after the AI reply being regenerated would also
     // be destroyed — that's the part a click on "Regenerate from here"
     // doesn't expect to lose.
-    const extraCount = allMsgs.length - aiIndex - 1;
+    const extraCount = _countMessagesAfter(allMsgs, aiIndex + 1);
     const choice = await _confirmTruncateIfDestructive(extraCount, 'regenerate');
     if (!choice) return;
 

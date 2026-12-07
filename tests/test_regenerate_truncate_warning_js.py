@@ -136,7 +136,8 @@ _HARNESS_PREAMBLE = """
           body.textContent = m === 'user' ? `question ${i}` : `answer ${i}`;
           body.innerHTML = body.textContent;
           return {
-            classList: { contains: (c) => c === (m === 'user' ? 'msg-user' : 'msg-ai') },
+            // 'cont' = an agent turn's extra bubble (msg-ai msg-continuation).
+            classList: { contains: (c) => m === 'user' ? c === 'msg-user' : (c === 'msg-ai' || (m === 'cont' && c === 'msg-continuation')) },
             dataset: { raw: m === 'user' ? `question ${i}` : '' },
             querySelector: (sel) => sel === '.body' ? body : null,
             querySelectorAll: () => [],
@@ -539,3 +540,47 @@ def test_refused_regenerate_does_not_leak_queued_attachments():
     assert result["truncateCalled"] is True
     assert result["sendClicks"] == []
     assert result["pendingAttachments"] is None
+
+
+# ---------------------------------------------------------------------------
+# Agent turns render as several bubbles (msg-continuation): those belong to the
+# turn before them and must not count as messages that would be deleted.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skipif(not _HAS_NODE, reason="node binary not on PATH")
+def test_regenerate_last_turn_with_continuations_skips_prompt():
+    roles = ["user", "ai", "cont", "cont"]  # target (index 1): only its own extra bubbles follow
+    script = _scenario_script("chat.regenerateFrom(target)", roles, 1, confirm_resolution=True)
+    result = _run_node(script)
+    assert result["confirmShown"] is False
+    assert result["truncateCalled"] is True
+
+
+@pytest.mark.skipif(not _HAS_NODE, reason="node binary not on PATH")
+def test_regenerate_counts_messages_not_continuation_bubbles():
+    roles = ["user", "ai", "cont", "user", "ai", "cont", "cont"]  # one later turn = 2 messages
+    script = _scenario_script("chat.regenerateFrom(target)", roles, 1, confirm_resolution=True)
+    result = _run_node(script)
+    assert result["confirmShown"] is True
+    assert "2 messages" in result["confirmMessage"]
+
+
+@pytest.mark.skipif(not _HAS_NODE, reason="node binary not on PATH")
+def test_resend_last_pair_with_continuations_skips_prompt():
+    roles = ["user", "ai", "cont", "cont"]
+    script = _scenario_script(
+        "chat.resendUserMessage(target, { replaceFromHere: true })", roles, 0, confirm_resolution=True,
+    )
+    result = _run_node(script)
+    assert result["confirmShown"] is False
+    assert result["truncateCalled"] is True
+
+
+@pytest.mark.skipif(not _HAS_NODE, reason="node binary not on PATH")
+def test_edit_last_message_with_continuations_skips_prompt():
+    roles = ["user", "ai", "cont", "cont"]
+    script = _scenario_script("chat.editUserMessage(target)", roles, 0, True, _EDIT_AND_SEND)
+    result = _run_node(script)
+    assert result["confirmShown"] is False
+    assert result["truncateCalled"] is True
+    assert result["sendClicks"] == ["edited question"]
