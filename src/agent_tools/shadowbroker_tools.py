@@ -1314,6 +1314,30 @@ class CamereTool(_Base):
         return _consegna(out)
 
 
+class ArticoloTool(_Base):
+    """osint_articolo: apre sul cruscotto di Adrian il dossier di una notizia che e' gia' nel feed (comando show_article,
+    solo vista). Non legge l'articolo: quello e' osint_notizie con l'url. Mai un indirizzo libero: lo risolve ShadowBroker."""
+
+    def run(self, a, ctx):
+        from src.shadowbroker.client import get_client
+        url = str(a.get("url") or "").strip()
+        query = str(a.get("query") or a.get("titolo") or a.get("_testo") or "").strip()
+        if not url and not query:
+            return _errore("osint_articolo: serve l'url esatto di una notizia (da osint_notizie) o parole del titolo")
+        args = {"url": url} if url else {"query": query[:200]}
+        try:
+            r = get_client().comando("show_article", args, timeout=15)
+        except Exception as e:
+            if "not found" in str(e):
+                return _errore("osint_articolo: that news item is not in the current feed. Call osint_notizie first "
+                               "and pass the exact url of a result (or words of its title).")
+            return _errore(f"osint_articolo: {str(e)[:180]}")
+        art = (r or {}).get("article") or {}
+        return _consegna({"richiesto": art.get("query") or query, "url": art.get("url") or url,
+                          "nota": "Only requested: the dossier opens if the user's dashboard is open. Say 'requested', "
+                                  "never 'opened' or 'on screen'."})
+
+
 SHADOWBROKER_TOOL_HANDLERS = {
     "osint_situazione": SituazioneTool().execute,
     "osint_notizie": NotizieTool().execute,
@@ -1334,6 +1358,7 @@ SHADOWBROKER_TOOL_HANDLERS = {
     "osint_satellite": SatelliteTool().execute,
     "osint_sar": SarTool().execute,
     "osint_telecamere": CamereTool().execute,
+    "osint_articolo": ArticoloTool().execute,
     "fin_mercati": MercatiTool().execute,
     "fin_appalti": AppaltiTool().execute,
     "fin_insider": InsiderTool().execute,

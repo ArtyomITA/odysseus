@@ -499,6 +499,28 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "osint_articolo",
+            "description": (
+                "Open, on the user's dashboard, the dossier of a news item that "
+                "is already in the news feed. It SHOWS, it does not read: to "
+                "read an article use osint_notizie with its url. Pass the exact "
+                "`url` from an earlier osint_notizie or osint_dettaglio result, "
+                "or words of the title. It only queues the request: the user "
+                "sees it if the dashboard is open, so say 'requested', never "
+                "'opened'."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "Exact url of the news item, from a previous result"},
+                    "query": {"type": "string", "description": "Words of the title, when there is no url"},
+                },
+            },
+        },
+    },
 ]
 
 

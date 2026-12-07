@@ -226,7 +226,7 @@ _PLAN_MODE_KNOWN_MUTATORS = {
     # (anche in una sola azione). Hanno schema, ma se l'import degli schemi
     # fallisce restano bloccati lo stesso (fail closed).
     "osint_mappa", "osint_sar", "osint_sorveglianza", "osint_storico",
-    "osint_rischio", "osint_situazione",
+    "osint_rischio", "osint_situazione", "osint_articolo",
 }
 
 

@@ -43,7 +43,7 @@ from src import harness_p5 as h
 # Variante scelta dal banco vero: H9 la notte del 6 dic (72/76), H10d il pomeriggio (87/88 contro 82/88 di H9, banco v3),
 # H11c la sera (H10d + confine, memoria, scrivi: banco v4 con turni PC e memoria, H11b 96/98 contro 91/98, m7 4/4),
 # H12b la notte del 7 (H11c + meteo2: get_weather sulle domande di meteo, 117/118 contro 114/118 su 59 domande)
-PREDEFINITI = ("appunti,browser,ciclo,confine,descrizioni,descrizioni2,descrizioni3,fresco,giorno2,intenti,lingua,"
+PREDEFINITI = ("appunti,articolo,browser,ciclo,confine,descrizioni,descrizioni2,descrizioni3,fresco,giorno2,intenti,lingua,"
                "memoria,meteo2,obbligo,obbligo2,panoramica,prossimo,pulisci,recon,ricette,rilancio,scrivi,strumenti,"
                "telecamere,tetto8k")
 _FILE_STRUMENTI = Path(__file__).with_name("harness_v7_strumenti.json")
@@ -237,6 +237,26 @@ def schemi_telecamere(domanda: str) -> list:
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_CAMERE]
 
 
+# "articolo" (7 dic notte, T9): osint_articolo apre sul cruscotto il dossier di una notizia del feed. Entra solo se la
+# domanda dice "apri/mostrami + la notizia/l'articolo/il dossier". "leggi / riassumi l'articolo" e' osint_notizie.
+_ARTICOLO = re.compile(
+    r"(?i)\b(?:apri|aprimi|apra|mostrami|mostra|fammi\s+vedere|portami|open|show\s+me|bring\s+up|pull\s+up)\s+"
+    r"(?:(?:la|il|lo|l['’]|the|an?|that|quella|quello|questa|questo)\s*)?"
+    r"(?:notizia|articolo|dossier|article|story|news\s+item)\b|\bdossier\s+della\s+notizia\b")
+RICETTA_ARTICOLO = ("- To SHOW a news item to the user on the dashboard: osint_articolo(url) with the exact url of an "
+                    "osint_notizie / osint_dettaglio result; with no url, call osint_notizie first. It only requests the "
+                    "display: say 'requested', never 'opened'. To READ an article, use osint_notizie with its url.")
+_NOME_ARTICOLO = "osint_articolo"
+
+
+def schemi_articolo(domanda: str) -> list:
+    """osint_articolo (copia) se la domanda chiede di aprire una notizia; [] se no."""
+    if not _ARTICOLO.search(h.pulisci(domanda)):
+        return []
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_ARTICOLO]
+
+
 def data_italiana(testo: str) -> str:
     """'Today is Sunday, ... (2026-12-06)' del blocco di contesto -> 'domenica 6 dicembre 2026' ('' se manca)."""
     t = _OGGI.search(str(testo or ""))
@@ -274,6 +294,8 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
         lista += [s for s in schemi_recon(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "telecamere" in flag():  # solo sulle domande di telecamere pubbliche (T8); dopo recon, prima dell'intento
         lista += [s for s in schemi_telecamere(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
+    if "articolo" in flag():  # solo sulle domande "apri la notizia / l'articolo" (T9); dopo le telecamere
+        lista += [s for s in schemi_articolo(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "intenti" in flag():
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
@@ -499,6 +521,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_RECON)
         if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # T8: solo se offerta
             righe.append(RICETTA_CAMERE)
+        if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in p.get("tools") or []):  # T9: solo se offerto
+            righe.append(RICETTA_ARTICOLO)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente
