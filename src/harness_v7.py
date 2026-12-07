@@ -324,15 +324,15 @@ _SORV_NO = re.compile(
     r"|\b(?:il\s+mio|la\s+mia|i\s+miei|le\s+mie|my)\s+(?:vol[oi]|aere[oi]|nav[ei]|flights?|planes?|ships?)\b")
 _STORICO = re.compile(
     r"(?i)\bsnapshot\w*|\btime\s*machine\b|\bmacchina\s+del\s+tempo\b"
-    r"|\bcom['’]?\s*era\s+(?:la\s+)?(?:situazione|mappa|quadro|mondo)\b[^.?!]{0,40}\b(?:ore|ora|minuti|giorni|ieri|stamattina|stanotte)\b"
-    r"|\b(?:situazione|mappa|quadro|mondo)\b[^.?!]{0,30}\b(?:\d+|un[’']?)\s*(?:ore|ora|minuti|giorni)\s+fa\b"
+    r"|\bcom['’]?\s*era\s+(?:la\s+)?(?:situazione|mappa|quadro|mondo)\b[^.?!]{0,60}\b(?:ore|ora|minuti|giorni|ieri|stamattina|stanotte)\b"
+    r"|\b(?:situazione|mappa|quadro|mondo)\b[^.?!]{0,50}\b(?:\d+|un[’']?)\s*(?:ore|ora|minuti|giorni)\s+fa\b"
     r"|\bsalva\s+(?:lo\s+)?(?:stato|situazione|quadro)\b"
     r"|\bhow\s+(?:did|was)\s+(?:the\s+)?(?:situation|map|world)\b[^.?!]{0,40}\b(?:hours?|minutes?|days?|yesterday)\b"
     r"|\b(?:replay|riproduci)\s+(?:the\s+)?(?:snapshot|situazione)\w*")
 _STORICO_NO = re.compile(
     r"(?i)\b(?:schermo|screen|desktop|finestra|window|pc|computer|browser|vm|disco|database|db|docker|container|prezz\w*|quotaz\w*"
     r"|azion\w*|borsa|stock|price|bitcoin|crypto|titol\w*|chat|conversazion\w*|email|mail|file|document\w*|foto|git|commit|backup"
-    r"|progett\w*|repository|repo|medioev\w*|medieval|studiar\w*|scuola|school)\b|\bstato\s+della\s+partita\b")
+    r"|progett\w*|repository|repo|medioev\w*|medieval|compiti|homework)\b|\bstato\s+della\s+partita\b|\bper\s+la\s+scuola\b")
 _RISCHIO = re.compile(
     r"(?i)\brischio\s+(?:geopolitic\w*|strategic\w*)|\bgeopolitical\s+risk\b"
     r"|\b(?:regioni|region|regions|paesi|countries|aree|zone|areas)\b[^.?!]{0,40}\b(?:rischio|risk)\b"
@@ -364,7 +364,7 @@ _SAT = re.compile(
     r"|\b(?:quando|when)\b[^.?!]{0,30}\b(?:iss|stazione\s+spaziale|space\s+station)\b")
 _SAT_NO = re.compile(
     r"(?i)\b(?:radar|abbonament\w*|parabola|sky|decoder|tv|televisi\w*|dazn|starlink|navigatore|gps|google\s+(?:maps|earth)|street\s+view"
-    r"|meteo\w*|previsioni|geostazionar\w*|spiega\w*|explain|pc|computer|laptop|notebook|cpu|gpu|processore|server)\b")
+    r"|meteo\w*|previsioni|geostazionar\w*|spiega\w*|explain|cpu|gpu|processore)\b|\b(?:il\s+mio|my)\s+(?:pc|server|computer|laptop|notebook)\b")
 _SAR = re.compile(
     r"(?-i:\bSAR\b)|(?i:\bradar\s+satellit\w*|\bsatellit\w*\s+radar\b|\bsynthetic[-\s]aperture\b|\bsentinel[-\s]?1\b|\binsar\b"
     r"|\bcosa\s+vede\s+il\s+radar\b|\banomali\w+\s+radar\b|\bradar\s+anomal\w+|\b(?:scene|passaggi|copertura)\s+radar\b"
