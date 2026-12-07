@@ -242,8 +242,10 @@ def schemi_telecamere(domanda: str) -> list:
 # domanda dice "apri/mostrami + la notizia/l'articolo/il dossier". "leggi / riassumi l'articolo" e' osint_notizie.
 _ARTICOLO = re.compile(
     r"(?i)\b(?:apri|aprimi|apra|mostrami|mostra|fammi\s+vedere|portami|open|show\s+me|bring\s+up|pull\s+up)\s+"
+    r"(?:(?:sul\s+cruscotto|sulla\s+dashboard|sullo\s+schermo|on\s+the\s+dashboard|on\s+screen)\s+)?"
     r"(?:(?:la|il|lo|l['’]|the|an?|that|quella|quello|questa|questo)\s*)?"
-    r"(?:notizia|articolo|dossier(?!\s+(?:su|sul|sull\w*|sui|sugli|sulle|di|del|dell\w*|dello|della|dei|degli|delle|on|about|for|per)\b)"
+    r"(?:notizia|articolo(?!\s+(?:di\s+legge|\d|del\s+codice|della\s+(?:legge|costituzione)|del\s+(?:regolamento|trattato|contratto)))"
+    r"|dossier(?!\s+(?:su|sul|sull\w*|sui|sugli|sulle|di|del|dell\w*|dello|della|dei|degli|delle|on|about|for|per)\b)"
     r"|article|story|news\s+item)\b|\bdossier\s+della\s+notizia\b")
 RICETTA_ARTICOLO = ("- To SHOW a news item to the user on the dashboard: osint_articolo(url) with the exact url of an "
                     "osint_notizie / osint_dettaglio result; with no url, call osint_notizie first. It only requests the "
@@ -292,6 +294,134 @@ def schemi_percorso(domanda: str) -> list:
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_PERCORSO]
 
 
+# "4b" (7 dic notte): sette strumenti OSINT scritti e provati da tempo ma fuori dalla lista fissa (tutti insieme sarebbero
+# +22,8% di schemi per ogni domanda e cambierebbero il prefisso di ogni cattura). Ognuno ha il suo flag e entra nella lista del
+# turno solo se la domanda lo chiama, con un lessico stretto e i suoi esempi negativi; al massimo DUE per domanda, nell'ordine
+# di _FAMIGLIE_4B. Lessico di sola lettura: mai una parola che da sola sposti un'altra domanda verso lo strumento sbagliato.
+_AEREO_NAVE = (r"(?:yacht|superyacht|jet\s+privat\w*|private\s+jet|aere[oi]\s+(?:presidenzial\w*|privat\w*|di\s+stato|governativ\w*)"
+               r"|air\s*force\s+one|nave|navi|imbarcazion\w*|vessel|ship|tanker|petrolier\w*|portacontainer|cargo|aircraft"
+               r"|airplane|plane|aereo|elicottero|helicopter|callsign|nominativo|matricola|tail\s+number|registrazione)")
+_DOVE = (r"(?:dov(?:['’]\s*[eè]|e\s+[eè]|['’]?e['’]|e\s+(?:si\s+trova|sta|vola|naviga|risulta))|where\s+(?:is|are)"
+         r"|locate|track|trova\w*|localizz\w*|rintracc\w*|profilo|profile|propriet\w+|owner\w*|owns?|possied\w+|appartiene|di\s+chi\s+[eè])")
+_CERCA = re.compile(
+    r"(?i)\b" + _DOVE + r"(?=\W|$)[^.?!]{0,60}?\b" + _AEREO_NAVE + r"\b|\b" + _AEREO_NAVE + r"\b[^.?!]{0,60}?\b" + _DOVE
+    + r"(?=\W|$)|\bmmsi\s*:?\s*\d{7,9}\b|\bimo\s*:?\s*\d{7}\b|\bair\s*force\s+one\b|\byacht\s+(?:di|of|owned\s+by)\s+\w")
+_CERCA_NO = re.compile(
+    r"(?i)\b(?:prenot\w*|biglietto|biglietti|crociera|vacanz\w*|quanto|cost\w*|prezz\w*|compr\w*|vend\w*|noleggi\w*|lego|gioc\w*"
+    r"|game|minecraft|film|serie|ricetta|libro|canzone)\b")
+_SORV = re.compile(
+    r"(?i)\b(?:avvis\w+|avvert\w+|notific\w+|fammi\s+(?:sapere|avvisare)|tieni\s+d['’]\s*occhio|tenere\s+d['’]\s*occhio|sorveglia\w*"
+    r"|monitora\w*|segnalami|alert\s+me|notify\s+me|let\s+me\s+know|keep\s+(?:an\s+)?eye|watch\s+(?:for|out))\b"
+    r"[^.?!]{0,80}?\b(?:aere\w*|aereo|voli?|nav[ei]|yacht|jet|militar\w*|elicotter\w*|drone|bombardier\w*|decoll\w*|atterr\w*"
+    r"|sorvol\w*|confine|aeroporto|callsign|nominativo|matricola|vessel|ship|aircraft|flight|plane|military|airport|border"
+    r"|notizi\w*|news|parola\s+chiave|keyword)\b"
+    r"|\bquali\s+sorveglianz\w*|\bsorveglianz\w+\s+(?:attiv\w+|ho\b)|\b(?:elenca|mostra|lista|rimuovi|cancella|togli|elimina)\s+"
+    r"(?:le\s+|la\s+)?sorveglianz\w*|\bwatchlist\b|\b(?:my|active)\s+watches\b|\b(?:list|remove|clear)\s+(?:my\s+)?watches\b|\bgeofenc\w*")
+_SORV_NO = re.compile(
+    r"(?i)\b(?:videosorveglian\w*|sanitari\w*|epidemiolog\w*|baby|bambin\w*|neonat\w*|figli\w*|cane|gatto|ricordami|promemoria"
+    r"|reminder|sveglia|calendario|appuntamento|riunione|meeting|compleanno|email|mail|prezzo|quotazion\w*|borsa|bitcoin|azion\w*"
+    r"|pacco|spedizion\w*|treno|autobus|pioggia|meteo|temperatura|batteria|download|build|test|cron)\b")
+_STORICO = re.compile(
+    r"(?i)\bsnapshot\w*|\btime\s*machine\b|\bmacchina\s+del\s+tempo\b"
+    r"|\bcom['’]?\s*era\s+(?:la\s+)?(?:situazione|mappa|quadro|mondo)\b[^.?!]{0,40}\b(?:ore|ora|minuti|giorni|ieri|stamattina|stanotte)\b"
+    r"|\b(?:situazione|mappa|quadro|mondo)\b[^.?!]{0,30}\b(?:\d+|un[’']?)\s*(?:ore|ora|minuti|giorni)\s+fa\b"
+    r"|\bsalva\s+(?:lo\s+)?(?:stato|situazione|quadro)\b"
+    r"|\bhow\s+(?:did|was)\s+(?:the\s+)?(?:situation|map|world)\b[^.?!]{0,40}\b(?:hours?|minutes?|days?|yesterday)\b"
+    r"|\b(?:replay|riproduci)\s+(?:the\s+)?(?:snapshot|situazione)\w*")
+_STORICO_NO = re.compile(
+    r"(?i)\b(?:schermo|screen|desktop|finestra|window|pc|computer|browser|vm|disco|database|db|docker|container|prezz\w*|quotaz\w*"
+    r"|azion\w*|borsa|stock|price|bitcoin|crypto|titol\w*|chat|conversazion\w*|email|mail|file|document\w*|foto|git|commit|backup)\b")
+_RISCHIO = re.compile(
+    r"(?i)\brischio\s+(?:geopolitic\w*|strategic\w*)|\bgeopolitical\s+risk\b"
+    r"|\b(?:regioni|region|regions|paesi|countries|aree|zone|areas)\b[^.?!]{0,40}\b(?:rischio|risk)\b"
+    r"|\b(?:rischio|risk)\b[^.?!]{0,40}\b(?:regioni|regions?|paesi|countries)\b"
+    r"|\b(?:classifica|ranking)\s+(?:del\s+|di\s+|of\s+)?(?:rischio|risk)\b|\bdossier\s+(?:di\s+)?rischio\b"
+    r"|\brisk\s+(?:dossier|ranking|model|score)\b"
+    r"|\bdove\s+sta\s+(?:salendo|crescendo|aumentando)\s+(?:il\s+)?rischio\b|\bwhere\s+is\s+(?:the\s+)?risk\s+(?:rising|building|growing)\b"
+    r"|\bhotspot\w*|\bpunti\s+caldi\b|\bprossim[ae]\s+(?:crisi|guerra)\b")
+_RISCHIO_NO = re.compile(
+    r"(?i)\b(?:salute|cardio\w*|allergi\w*|malatti\w*|tumor\w*|diabet\w*|finanziari\w*|credito|mercato|investimen\w*|assicura\w*"
+    r"|sismic\w*|terremot\w*|alluvion\w*|frana|incendi\w*|vulcan\w*|informatic\w*|cibernetic\w*|cyber|privacy|gdpr|lavoro|wi-?fi"
+    r"|telefon\w*|cellulare|router|internet)\b")
+_RADIO = re.compile(
+    r"(?i)\bkiwi\s*sdr\b|\bsdr\s+(?:receivers?|ricevitor\w*|online|vicin\w*|near)\b|\bacars\b|\bhfdl\b|\bvdl\s*2\b|\bdatalink\b"
+    r"|\bbroadcastify\b|\bopenmhz\b|\b(?:police|fire|ems|public[-\s]safety)\s+(?:scanner|radio)s?\b"
+    r"|\bscanner\s+(?:radio|della\s+polizia|dei\s+pompieri|di\s+polizia|feeds?|vicin\w*|near)\b"
+    r"|\bradio\s+(?:della|dei|di)\s+(?:polizia|pompieri|vigili\s+del\s+fuoco|carabinieri|soccorso)\b"
+    r"|\bfrequenz\w*\s+(?:della|dei|di)\s+(?:polizia|pompieri|vigili|carabinieri)\b")
+_RADIO_NO = re.compile(
+    r"(?i)\b(?:radio\s+(?:fm|am|dab|deejay|rai|italia|kiss|capital|zeta|m2o|maria|virgin)|autoradio|radiograf\w*|radioterap\w*"
+    r"|radioattiv\w*|podcast|playlist|musica|stampante|pdf|ocr|osi|layer|tcp)\b")
+_SAT = re.compile(
+    r"(?i)\bsatellit\w*[^.?!]{0,40}\b(?:pass\w+|sorvol\w+|sopra|overfl\w+|overhead|termic\w*|thermal|incendi\w*|fiamme|esplosion\w*|fuoco)\b"
+    r"|\b(?:pass\w+|sorvol\w+|overfl\w+|overpass\w*)\b[^.?!]{0,30}\bsatellit\w*|\bquali\s+satellit\w*|\bwhich\s+satellites?\b"
+    r"|\b(?:firma|firme|signature|signatures|anomali\w+)\s+(?:termic\w*|thermal)\b|\bthermal\s+(?:signature|anomal\w+|hotspot|check)\w*"
+    r"|\bsentinel[-\s]?2\b|\bswir\b|\bnasa\s+firms\b|\bviirs\b|\bmodis\b")
+_SAT_NO = re.compile(
+    r"(?i)\b(?:radar|abbonament\w*|parabola|sky|decoder|tv|televisi\w*|dazn|starlink|navigatore|gps|google\s+(?:maps|earth)|street\s+view"
+    r"|meteo\w*|previsioni|geostazionar\w*|spiega\w*|explain)\b")
+_SAR = re.compile(
+    r"(?-i:\bSAR\b)|(?i:\bradar\s+satellit\w*|\bsatellit\w*\s+radar\b|\bsynthetic[-\s]aperture\b|\bsentinel[-\s]?1\b|\binsar\b"
+    r"|\bcosa\s+vede\s+il\s+radar\b|\banomali\w+\s+radar\b|\bradar\s+anomal\w+|\b(?:scene|passaggi|copertura)\s+radar\b"
+    r"|\bradar\b[^.?!]{0,40}\b(?:sotto\s+le\s+nuvole|di\s+notte|night|clouds?|nuvol\w+)\b"
+    r"|\b(?:sotto\s+le\s+nuvole|through\s+(?:the\s+)?clouds?|under\s+the\s+clouds?)\b[^.?!]{0,40}\bradar\b)")
+_SAR_NO = re.compile(
+    r"(?i)\b(?:search\s+and\s+rescue|ricerca\s+e\s+soccorso|soccorso|salvataggio|rescue|riyal\w*|valut\w*|cambi\w*|convert\w*"
+    r"|eur|euro|usd|dollar\w*|assorbimento|absorption|wi-?fi|smartphone|cellulare|telefon\w*)\b|\bSAR\s*\d|\d+\s*SAR\b")
+RICETTA_CERCA = ("- One precise aircraft, ship or yacht, or who owns it: osint_cerca(query) with the name, callsign, registration or "
+                 "MMSI; relazioni=true adds sanctions and links, contesto=true what is around it. No match = say it is not in "
+                 "the live feeds (state aircraft and ships with the transponder off often are not).")
+RICETTA_SORV = ("- Persistent watch: call osint_sorveglianza(azione='elenca') first, then 'aggiungi' with bersaglio (callsign, ship, "
+                "keyword) or luogo + raggio_km; 'rimuovi' needs the id from the list. Say what was set. What already fired: "
+                "azione='avvisi'. It watches new events, it does not look back.")
+RICETTA_STORICO = ("- Map state in the past: osint_storico(azione='elenca') lists the saved snapshots, 'riproduci' (with id) replays "
+                   "one, 'cattura' saves the situation now. Only the snapshots that exist can be replayed: say which times are "
+                   "available. Prices and companies over past days are fin_archivio, not this.")
+RICETTA_RISCHIO = ("- Where risk is building: osint_rischio(azione='classifica') for the ranking, 'dossier' with a region for one "
+                   "place. It is a forward-looking model, not live incidents (those are osint_allerte): say it is a model score.")
+RICETTA_RADIO = ("- Radio near a place or an aircraft: osint_radio(azione='scanner' | 'kiwisdr', luogo) or azione='acars' with aereo "
+                 "(icao24, registration or callsign). Report what the feed lists; no result = nothing in the feeds there, "
+                 "not silence on the air.")
+RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
+               "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
+               "pass is not proof that nothing happened.")
+RICETTA_SAR = ("- Radar satellite: osint_sar(azione='scene' or 'copertura' with luogo) says which radar passes cover an area; "
+               "'anomalie' lists detections when the service has them. Say what is listed; no detection is not proof of calm.")
+# (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
+_FAMIGLIE_4B = (("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),
+                ("sorveglianza", "osint_sorveglianza", _SORV, _SORV_NO, RICETTA_SORV),
+                ("storico", "osint_storico", _STORICO, _STORICO_NO, RICETTA_STORICO),
+                ("rischio", "osint_rischio", _RISCHIO, _RISCHIO_NO, RICETTA_RISCHIO),
+                ("radio", "osint_radio", _RADIO, _RADIO_NO, RICETTA_RADIO),
+                ("satellite", "osint_satellite", _SAT, _SAT_NO, RICETTA_SAT),
+                ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR))
+MAX_4B = 2
+
+
+def nomi_4b(domanda: str, fl=None) -> list:
+    """Strumenti 4b chiamati dalla domanda: solo quelli con il flag acceso, al massimo MAX_4B, nell'ordine di _FAMIGLIE_4B."""
+    fl = flag() if fl is None else fl
+    t = h.pulisci(domanda)
+    voluti = [nome for f, nome, si, no, _r in _FAMIGLIE_4B if f in fl and si.search(t) and not no.search(t)]
+    return voluti[:MAX_4B]
+
+
+def schemi_4b(domanda: str, fl=None) -> list:
+    """Copie degli schemi 4b chiamati dalla domanda, nell'ordine di nomi_4b."""
+    voluti = nomi_4b(domanda, fl)
+    if not voluti:
+        return []
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    per_nome = {_nome(s): s for s in OSINT_TOOL_SCHEMAS}
+    return [copy.deepcopy(per_nome[n]) for n in voluti if n in per_nome]
+
+
+def ricette_4b(offerti, fl=None) -> list:
+    """Le ricette dei soli strumenti 4b che stanno nella lista del turno (con il loro flag acceso)."""
+    fl = flag() if fl is None else fl
+    return [r for f, nome, _si, _no, r in _FAMIGLIE_4B if f in fl and nome in offerti]
+
+
 def data_italiana(testo: str) -> str:
     """'Today is Sunday, ... (2026-12-06)' del blocco di contesto -> 'domenica 6 dicembre 2026' ('' se manca)."""
     t = _OGGI.search(str(testo or ""))
@@ -333,6 +463,7 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
         lista += [s for s in schemi_articolo(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "percorso" in flag():  # solo sulle domande di strada fra due luoghi (T10)
         lista += [s for s in schemi_percorso(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
+    lista += [s for s in schemi_4b(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
     if "intenti" in flag():
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
@@ -562,6 +693,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_ARTICOLO)
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
+        righe += ricette_4b({_nome(t) for t in p.get("tools") or []})  # 4b: solo gli strumenti offerti, ognuno col suo flag
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente
