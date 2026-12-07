@@ -7525,11 +7525,15 @@ def _tool_cache_ttl() -> int:
         return 0
 
 
-def _tool_dedup_key(tool_type: str, command: str):
-    if _os.getenv("ODYSSEUS_TOOL_DEDUP", "0") != "1" and _tool_cache_ttl() <= 0:
-        return None
+def _tool_dedup_key(tool_type: str, command: str, p5: bool = False):
     t = str(tool_type or "")
-    if not (t.startswith(("osint_", "fin_")) or t in _DEDUP_TOOLS_EXACT):
+    if p5:
+        # Harness P5 (+g): sempre acceso, ma solo strumenti di sola lettura dei dati (niente file: niente stantii)
+        if not (t.startswith(("osint_", "fin_")) or t in {"web_search", "web_fetch"}):
+            return None
+    elif _os.getenv("ODYSSEUS_TOOL_DEDUP", "0") != "1" and _tool_cache_ttl() <= 0:
+        return None
+    elif not (t.startswith(("osint_", "fin_")) or t in _DEDUP_TOOLS_EXACT):
         return None
     c = str(command or "").strip()
     try:
@@ -8553,9 +8557,11 @@ def _web_served_by_intel_tools(
 
     The "web" domain would route such a turn to the disabled web tools only:
     the turn is refused, or reaches the model with no tool at all.
+    30 nov 2026: vale anche quando i tool web restano accesi (Vista sommata al profilo). Prima la regola
+    "solo web" toglieva fin_mercati e "prezzo attuale di Leonardo" arrivava al modello con web_search e basta.
     """
     disabled = set(disabled_tools or ())
-    return WEB_TOOL_NAMES.issubset(disabled) and any(
+    return any(
         name.startswith(("osint_", "fin_")) and name not in disabled
         for name in (forced_tools or ())
     )
@@ -17205,7 +17211,14 @@ def _append_tool_results(
     # Most models need only the newest reasoning turn and can otherwise grow
     # context without bound. DeepSeek is stricter: every historical assistant
     # tool-call message must retain the reasoning_content returned with it.
-    if not preserve_all_reasoning_content:
+    # Vergilius, harness v7 "pensiero" (F6 della revisione di Fable): con LFM il pensiero dei giri con strumenti del
+    # turno in corso torna al modello (guida Liquid); il template toglie da solo quello dei turni vecchi.
+    try:
+        from src import harness_v7 as _hv7
+        _v7_pensiero = _hv7.attivo() and "pensiero" in _hv7.flag()
+    except Exception:  # noqa: BLE001
+        _v7_pensiero = False
+    if not preserve_all_reasoning_content and not _v7_pensiero:
         for _m in messages:
             if _m.get("role") == "assistant":
                 _m.pop("reasoning_content", None)
@@ -17215,7 +17228,7 @@ def _append_tool_results(
     # rimettere il thinking nel turno assistant insegna al modello che il
     # pattern e' "prosa di piano", e al giro 2 imita la prosa invece di
     # emettere la chiamata. Quindi: reasoning solo per DeepSeek.
-    if round_reasoning and "deepseek" not in (model_name or "").lower():
+    if round_reasoning and "deepseek" not in (model_name or "").lower() and not _v7_pensiero:
         round_reasoning = ""
     # Vergilius: la storia deve contenere SOLO l'output finale, mai il
     # thinking — regola ufficiale Qwen ("the historical model output should
@@ -24852,7 +24865,11 @@ async def stream_agent_loop(
         _ody_doc_stream_create_mode,
         _ody_general_no_tool_mode,
     ) = _route_finetune_modes(model)
-    if not _weather_tool_relevant(messages, _last_user):
+    # Vergilius v7 "meteo2" (7 dic): anche le domande di meteo in italiano tengono get_weather (alias separato:
+    # _harness_v7 e' importato piu' giu' in questa funzione, qui sarebbe UnboundLocalError)
+    from src import harness_v7 as _harness_v7_meteo
+    if not _weather_tool_relevant(messages, _last_user) and not (
+            _harness_v7_meteo.offri_meteo(_last_user) and _web_served_by_intel_tools(disabled_tools, forced_tools)):
         # A full native-tool surface normally advertises every authorized
         # schema. Weather is situational; omit it on unrelated turns too.
         disabled_tools.add("get_weather")
@@ -26383,6 +26400,24 @@ async def stream_agent_loop(
     _is_api_model = _route_state["is_api_model"]
     _is_ollama_native = _route_state["is_ollama_native"]
     _ollama_openai_compat = _route_state["ollama_openai_compat"]
+    # Vergilius, harness P5 (banco 5 dic, ricerche/harness-lfm/03-integrazione-p5.md): solo con Intelligence/Financial.
+    from src import harness_p5 as _harness_p5
+    _p5_attivo = _harness_p5.attivo() and _web_served_by_intel_tools(disabled_tools, forced_tools)
+    # Vergilius, harness v7 (6 dic, ricerche/harness-lfm/07-notte-6dic.md): lista fissa qui, il resto in llm_core.
+    from src import harness_v7 as _harness_v7
+    _v7_strumenti = (_harness_v7.attivo() and "strumenti" in _harness_v7.flag()
+                     and _web_served_by_intel_tools(disabled_tools, forced_tools))
+    _v7_fl = (_harness_v7.flag() if (_harness_v7.attivo() and _web_served_by_intel_tools(disabled_tools, forced_tools))
+              else set())
+    _v7_obbligo_fatto = False   # S4: un solo rilancio per turno
+    _v7_mappa_chiamata = False  # N4: la riga "Next" solo finche' la mappa non e' stata chiamata
+    _v7_fin_chiamati = set()  # "panoramica": fin_ chiamati in questo turno
+    # +f +g +c di P5: anche con v7 e l'interruttore "ciclo" (H7), senza il filtro a lessico di P5
+    _ciclo_p5 = _p5_attivo or ("ciclo" in _v7_fl)
+    if _p5_attivo:
+        logger.info("[p5] attivo, domini=%s", _harness_p5.domini(_last_user))
+    _p5_web_fatte = 0
+    _p5_risultati = []
     if approved_plan and approved_plan.strip() and not guide_only:
         logger.info("[plan] pinned approved plan (%d chars) for execution turn", len(approved_plan))
     prep_timings["prompt_build"] = time.time() - _t2
@@ -26908,6 +26943,11 @@ async def stream_agent_loop(
         # visibility is not authority: both the loop and dispatcher still gate
         # execution, and only a one-use server record can cross that boundary.
         # Vergilius: ordine degli schemi fissato per il turno (prefisso KV)
+        if _p5_attivo:  # P5: solo gli strumenti dei domini della domanda (stessa lista in tutti i giri)
+            schemas = _harness_p5.filtra_schemi(schemas or (), _last_user)
+        if _v7_strumenti and schemas:  # v7: stessa lista per ogni domanda (niente router che lascia solo ask_user)
+            schemas = _harness_v7.strumenti_fissi(set(disabled_tools or ()) | set(_caller_hard_denials or ()),
+                                                  domanda=_last_user)
         return _pin_schema_order([schema for schema in schemas or ()
                 if schema.get("function", {}).get("name", schema.get("name")) not in _caller_hard_denials
                 and not (tool_policy and tool_policy.block_all_tool_calls)
@@ -27698,6 +27738,9 @@ async def stream_agent_loop(
                 for _ev in _pf_events:
                     yield _ev
                 tool_events.append(_pf_tool_event)
+                if _ciclo_p5:  # P5 (+c): anche il risultato precaricato porta gli id per la mappa
+                    _pf_res = _pf.result if isinstance(_pf.result, dict) else {"output": str(_pf.result)}
+                    _p5_risultati.append((_pf_block.tool_type, str(_pf_res.get("output") or _pf_res)))
                 run_security.observe_tool_result(_pf_block.tool_type, _pf.result, _pf_block.content)
                 total_tool_calls += 1
                 if _os.getenv("ODYSSEUS_GROUNDING_CHECK", "0") == "1" or _os.getenv("ODYSSEUS_GROUNDING_RETRY", "0") == "1":
@@ -28926,7 +28969,11 @@ async def stream_agent_loop(
                 and not _prefetch_injected
                 and not _ody_doc_finetune_mode
                 and any(_is_fresh_data_tool(n) for n in _tool_names_sent)
-                and _fresh_data_question(_last_user_text(messages))):
+                and _fresh_data_question(_last_user_text(messages))
+                # harness v7 "fresco" would drop required from the payload: no required round here either,
+                # or a plain answer to a greeting with "oggi" counted as a failed required round and was retried
+                and not ("fresco" in _v7_fl
+                         and not _harness_v7.vuole_dato(_harness_p5.pulisci(_last_user_text(messages))))):
             _tool_choice_giro = "required"
             logger.info("[fresh-required] round=1 domanda fresca: tool_choice=required (%d tool inviati)", len(_tool_names_sent))
         # Onda 4 / E11 (27 ago 2026): budget di thinking SOLO sui giri con schemi
@@ -32341,6 +32388,19 @@ async def stream_agent_loop(
             yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1})}\n\n'
             continue
 
+        # Vergilius, harness v7 "obbligo" (S4 della revisione di Fable): richiesta d'azione, nessuna chiamata al giro 1,
+        # e la risposta chiede, spiega i passaggi o dice "fatto" -> un solo rilancio con tool_choice=required.
+        if (not tool_blocks and "obbligo" in _v7_fl and not _v7_obbligo_fatto and round_num == 1 and all_tool_schemas
+                and _harness_v7.serve_obbligo(_harness_p5.pulisci(_last_user), cleaned_round,
+                                              esteso="obbligo2" in _v7_fl)):
+            _v7_obbligo_fatto = True
+            messages.append({"role": "assistant", "content": cleaned_round or ""})
+            messages.append({"role": "user", "content": _harness_v7.OBBLIGO})
+            _force_tool_next = True
+            logger.info("[v7] obbligo di agire: rilancio con tool_choice=required")
+            yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1})}\n\n'
+            continue
+
         if not tool_blocks:
             # A terminal model can keep emitting long prose after artifact
             # recovery has explicitly narrowed the surface to a required
@@ -32534,20 +32594,30 @@ async def stream_agent_loop(
             # nativa dal nome vuoto). Senza questa guardia il turno finisce
             # con testo vuoto o coi marker a schermo. Un solo rilancio per
             # turno; mai in guide_only / force-answer (li' non ci sono tool).
-            if _tool_choice_giro and _EMPTY_TOOLCALL_RETRY and _empty_toolcall_retries < 1:
+            # harness v7 "rilancio" (6 dic): the first retry keeps required (in a follow-up turn the
+            # model answered from the previous turn's data), the second one lets it answer in words.
+            _rilancio_v7 = "rilancio" in _v7_fl
+            if _tool_choice_giro and _EMPTY_TOOLCALL_RETRY and _empty_toolcall_retries < (2 if _rilancio_v7 else 1):
                 # A required round with no call left only a draft: never the answer.
                 _empty_toolcall_retries += 1
-                logger.info("[agent] required round %s ended with no call: asking once more", round_num)
+                _ancora_required = _rilancio_v7 and _empty_toolcall_retries == 1
+                logger.info("[agent] required round %s ended with no call: asking once more (required=%s)",
+                            round_num, _ancora_required)
                 if round_texts and round_texts[-1] == cleaned_round:
                     round_texts.pop()
                 messages.append({
                     "role": "user",
                     "content": (
                         "[ERROR] You wrote text instead of calling a tool. Call the tool that "
+                        "answers the question now. "
+                        "(Automated message: do not respond conversationally.)"
+                    ) if _ancora_required else (
+                        "[ERROR] You wrote text instead of calling a tool. Call the tool that "
                         "answers the question now, or write the final answer. "
                         "(Automated message: do not respond conversationally.)"
                     ),
                 })
+                _force_tool_next = _force_tool_next or _ancora_required
                 yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1})}\n\n'
                 continue
             if _EMPTY_TOOLCALL_RETRY and not guide_only and not _force_answer:
@@ -34483,6 +34553,13 @@ async def stream_agent_loop(
                 _workspace_mutation_epoch,
                 _browser_state_epoch,
             )
+            _dd_key = None  # letto dopo la catena anche dai rami bloccati (prima: UnboundLocalError latente)
+            # P5 (+g): il web al massimo WEB_MAX volte per turno, poi si risponde con cio' che c'e'
+            _p5_web_bloccata = (
+                _ciclo_p5
+                and block.tool_type in _harness_p5.WEB
+                and _p5_web_fatte >= _harness_p5.WEB_MAX
+            )
             # --- Tool budget check ---
             if max_tool_calls > 0 and total_tool_calls >= max_tool_calls:
                 if _runtime_action is not None:
@@ -35568,6 +35645,16 @@ async def stream_agent_loop(
                     "[agent] allowing bounded pre-evidence call: %s",
                     block.tool_type,
                 )
+            elif _p5_web_bloccata:
+                desc = f"{block.tool_type}: BLOCKED WEB LIMIT"
+                result = {
+                    "error": _harness_p5.WEB_LIMITE,
+                    "exit_code": 2,
+                    "blocked": True,
+                    "policy": "p5_web_limit",
+                }
+                yield f'data: {json.dumps({"type": "tool_retry_blocked", "reason": "p5_web_limit", "tool": block.tool_type, "command": cmd_display, "round": round_num, **({"call_id": tool_call_id, "tool_call_id": tool_call_id} if tool_call_id else {})})}\n\n'
+                logger.info("[p5] web limit (%d) reached, blocked %s", _harness_p5.WEB_MAX, block.tool_type)
             elif _blocked_redundant_read:
                 _prior_round = _previous_successful_read.get("round")
                 desc = f"{block.tool_type}: BLOCKED REDUNDANT INSPECTION"
@@ -35738,10 +35825,18 @@ async def stream_agent_loop(
                 )
                 # Vergilius (Onda 4): stessa chiamata gia' fatta in questo turno (dedup) o in
                 # sessione da poco (cache): si rigioca l'esito invece di rieseguire.
-                _dd_key = _tool_dedup_key(block.tool_type, full_command)
+                _dd_key = _tool_dedup_key(block.tool_type, full_command, p5=_ciclo_p5)
                 _dd_hit = _dd_key is not None and _dd_key in _turn_tool_cache
                 _sc_hit = None if _dd_hit else _session_cache_get(session_id, _dd_key)
-                if _dd_hit:
+                if _ciclo_p5 and block.tool_type in _harness_p5.WEB and not _dd_hit:
+                    _p5_web_fatte += 1
+                if _dd_hit and _ciclo_p5:
+                    # P5 (+g): niente rinvio del risultato intero, e' gia' nei messaggi di questo turno
+                    desc = f"{block.tool_type}: REPEATED CALL"
+                    result = {"output": _harness_p5.RIPETUTA, "dedup": True}
+                    _dedup_hits += 1
+                    logger.info("[p5] repeated call tool=%s round=%s", block.tool_type, round_num)
+                elif _dd_hit:
                     desc, result = _tool_dedup_replay(_turn_tool_cache[_dd_key])
                     _dedup_hits += 1
                     logger.info("[tool-dedup] hit tool=%s round=%s hits_turno=%d", block.tool_type, round_num, _dedup_hits)
@@ -35905,22 +36000,25 @@ async def stream_agent_loop(
                         round_num,
                         _workspace_mutation_epoch,
                     )
-                    if _dd_key is not None and isinstance(result, dict) and not result.get("error"):
-                        _turn_tool_cache[_dd_key] = (desc, result)
-                        _session_cache_put(session_id, _dd_key, desc, result)
-                    # Onda 4 / B10: cap dell'output tool IN-TURNO uguale a quello della storia
-                    # (ODYSSEUS_HISTORY_TOOL_CHARS), cosi' il messaggio tool in cache e quello
-                    # rigiocato al turno dopo sono byte-identici e il replay copre tutta la chat.
+                # 5 dic (P5): questo blocco era rientrato nel ramo dei FALLIMENTI, quindi gli esiti buoni non
+                # entravano mai in cache e il dedup non scattava. Ora vale per ogni chiamata eseguita.
+                if (_dd_key is not None and isinstance(result, dict) and not result.get("error")
+                        and not result.get("dedup")):
+                    _turn_tool_cache[_dd_key] = (desc, result)
+                    _session_cache_put(session_id, _dd_key, desc, result)
+                # Onda 4 / B10: cap dell'output tool IN-TURNO uguale a quello della storia
+                # (ODYSSEUS_HISTORY_TOOL_CHARS), cosi' il messaggio tool in cache e quello
+                # rigiocato al turno dopo sono byte-identici e il replay copre tutta la chat.
+                _cap = 0
+                try:
+                    _cap = int(_os.getenv("ODYSSEUS_TOOL_OUTPUT_CHARS", "0") or 0)
+                except ValueError:
                     _cap = 0
-                    try:
-                        _cap = int(_os.getenv("ODYSSEUS_TOOL_OUTPUT_CHARS", "0") or 0)
-                    except ValueError:
-                        _cap = 0
-                    if _cap > 0 and isinstance(result, dict) and not result.get("error"):
-                        for _k in ("output", "response", "results", "content", "stdout"):
-                            _v = result.get(_k)
-                            if isinstance(_v, str) and len(_v) > _cap:
-                                result[_k] = _v[:_cap] + f"\n…[output troncato a {_cap} caratteri]"
+                if _cap > 0 and isinstance(result, dict) and not result.get("error"):
+                    for _k in ("output", "response", "results", "content", "stdout"):
+                        _v = result.get(_k)
+                        if isinstance(_v, str) and len(_v) > _cap:
+                            result[_k] = _v[:_cap] + f"\n…[output troncato a {_cap} caratteri]"
 
             run_security.observe_tool_result(block.tool_type, result, block.content)
             if (
@@ -38029,6 +38127,17 @@ async def stream_agent_loop(
                 if block.tool_type == "web_search"
                 else formatted
             )
+            # Vergilius, harness v7 "prossimo" (N4): la domanda chiede la mappa e i dati hanno gli id -> il risultato
+            # finisce con il passo successivo, finche' la mappa non e' stata chiamata in questo turno.
+            if block.tool_type in ("osint_mappa", "mostra_sulla_mappa"):
+                _v7_mappa_chiamata = True
+            elif ("prossimo" in _v7_fl and not _v7_mappa_chiamata
+                  and _harness_v7.vuole_mappa(_harness_p5.pulisci(_last_user))):
+                model_formatted += _harness_v7.riga_prossimo(result)
+            if block.tool_type.startswith("fin_"):
+                _v7_fin_chiamati.add(block.tool_type)
+                if "panoramica" in _v7_fl:  # panoramica finanziaria: i fin_ della ricetta che mancano
+                    model_formatted += _harness_v7.riga_panoramica(_harness_p5.pulisci(_last_user), _v7_fin_chiamati)
             tool_results.append(formatted)
             tool_result_texts.append(model_formatted)
             tool_result_records.append(
@@ -38040,6 +38149,8 @@ async def stream_agent_loop(
                     "text": model_formatted,
                 }
             )
+            if _ciclo_p5:  # P5 (+c): serve a fine turno per chiudere la catena verso la mappa
+                _p5_risultati.append((block.tool_type, model_formatted))
             if (
                 _qwen_memory_delete_marker
                 and not _qwen_memory_delete_id
@@ -39631,6 +39742,20 @@ async def stream_agent_loop(
                         "is missing in one or two sentences."
                     ),
                 })
+        # P5 (+f): finito il penultimo giro, l'ultimo risponde senza strumenti invece di finire a vuoto.
+        # Ruolo user come il promemoria [state] qui sotto: il prefisso system resta quello.
+        if (
+            _ciclo_p5
+            and not _force_answer
+            and _round_limit is not None
+            and round_num >= _round_limit - 1
+        ):
+            _force_answer = True
+            _finale = _harness_p5.FINALE
+            if "lingua" in _v7_fl and _harness_v7.lingua(_harness_p5.pulisci(_last_user)) == "en":
+                _finale = _finale.replace("in Italian", "in the user's language")  # come il banco (H7)
+            messages.append({"role": "user", "content": _finale})
+            logger.info("[p5] round %s/%s: final answer without tools forced", round_num, _round_limit)
         _lotto_prec = list(tool_result_records) if used_native else []
 
         # Escalation browser: il messaggio va DOPO i risultati tool del giro,
@@ -39686,6 +39811,23 @@ async def stream_agent_loop(
         )
         yield f'data: {json.dumps({"type": "rounds_exhausted", "rounds": _round_limit})}\n\n'
 
+    # P5 (+c): l'utente ha chiesto la mappa, i dati sono arrivati ma osint_mappa non e' stata chiamata:
+    # la catena la chiude il codice (evidenzia gli id dei risultati). Rispetta i divieti del turno.
+    if _ciclo_p5 and "osint_mappa" not in (set(disabled_tools or ()) | set(_caller_hard_denials or ())):
+        _p5_ids = _harness_p5.ids_per_mappa(_last_user, _p5_risultati)
+        if _p5_ids:
+            _p5_args = json.dumps({"azione": "evidenzia", "ids": _p5_ids}, ensure_ascii=False)
+            yield f'data: {json.dumps({"type": "tool_start", "tool": "osint_mappa", "command": _p5_args, "full_command": _p5_args, "round": round_num, "auto": True})}\n\n'
+            try:
+                from src.agent_tools.shadowbroker_tools import MappaTool as _P5Mappa
+                _p5_esito = await _P5Mappa().execute(_p5_args, {})
+            except Exception as _p5_e:  # noqa: BLE001
+                _p5_esito = {"error": str(_p5_e)[:300]}
+            _p5_out = str(next((_p5_esito.get(k) for k in ("output", "results", "content", "error")
+                                if isinstance(_p5_esito, dict) and k in _p5_esito), "") or "")
+            yield f'data: {json.dumps({"type": "tool_output", "tool": "osint_mappa", "command": _p5_args, "output": _truncate(_p5_out), "exit_code": _p5_esito.get("exit_code") if isinstance(_p5_esito, dict) else None, "auto": True})}\n\n'
+            logger.info("[p5] map chain closed by code: %d ids", len(_p5_ids))
+
     # Interactive clients can expose the rounds_exhausted continuation affordance,
     # but unattended native (/cook and eval) callers have nobody to press it.
     # Also recover when a native model stops normally after tools but exposes an
@@ -39704,8 +39846,11 @@ async def stream_agent_loop(
             else "unattended_preamble_recovery"
         )
     )
+    # Harness v7/P5 (6 dic, prova dal vivo e3): in chat il giro finale che pensa fino al tetto chiude vuoto; stessa
+    # sintesi limitata, solo per la risposta vuota dopo gli strumenti.
+    _v7_rete_vuota = _ciclo_p5 and not _unattended_native_runtime and _unattended_empty_final
     if (
-        _unattended_native_runtime
+        (_unattended_native_runtime or _v7_rete_vuota)
         and tool_events
         and (
             _exhausted_rounds
@@ -39747,6 +39892,7 @@ async def stream_agent_loop(
                     "the evidence is incomplete, state the best-supported answer and "
                     "briefly identify the uncertainty."
                     + _exhaustion_media_evidence_note
+                    + (" Reply in the language of the user's question." if _v7_rete_vuota else "")
             )
             _exhaustion_content: Any = _exhaustion_instruction
             if _exhaustion_latest_screenshot and not _is_qwen38_tool_router(model):

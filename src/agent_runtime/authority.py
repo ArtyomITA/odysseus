@@ -381,6 +381,7 @@ def _strumenti_vergilius():
     from src.agent_tools import BROWSER_TOOL_HANDLERS, CALC_TOOL_NAMES, TOOL_TAGS
     nomi = {n for n in TOOL_TAGS if n.startswith(("osint_", "fin_", "vista_", "pc_"))}
     nomi |= set(BROWSER_TOOL_HANDLERS) | set(CALC_TOOL_NAMES)
+    nomi |= {"mostra_sulla_mappa"} & set(TOOL_TAGS)  # harness v7: intento mappa (letture osint_/fin_ + osint_mappa)
     try:
         from src.tool_utils import get_mcp_manager
         mm = get_mcp_manager()

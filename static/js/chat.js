@@ -3941,7 +3941,10 @@ import { estraiPiano, pianoDelTurno, erroreInvioChat } from './planMode.js';
       }
 
       function _suppressThinkingForPersona() {
-        return !!(roundHolder?._characterName || holder?._characterName);
+        // Vergilius (30 nov 2026, Adrian): e' l'identita' dell'assistente, non un personaggio di gioco di ruolo:
+        // il suo pensiero si vede mentre si genera. Gli altri personaggi restano senza pensiero visibile.
+        const nome = String(roundHolder?._characterName || holder?._characterName || '').trim().toLowerCase();
+        return !!nome && nome !== 'vergilius';
       }
 
       function _visiblePersonaReplyText(text) {

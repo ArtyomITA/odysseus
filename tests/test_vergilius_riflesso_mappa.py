@@ -101,14 +101,14 @@ def test_centra_e_sola_vista_e_non_chiede_approvazione(contenuto):
 
 
 @pytest.mark.parametrize("contenuto", ALTRE + AMBIGUI)
-def test_le_altre_azioni_e_gli_input_ambigui_chiedono_approvazione(contenuto):
+def test_le_altre_azioni_della_mappa_vanno_in_automatico(contenuto):
+    """Restano UI_SIDE_EFFECT (cambiano lo stato del cruscotto), ma dal 30 nov 2026 (Adrian) il varco
+    lascia passare gli strumenti ShadowBroker senza approvazione."""
     cap = capabilities_for_action("osint_mappa", contenuto)
 
     assert ToolEffect.UI_SIDE_EFFECT in cap.effects
     assert ToolEffect.UI_VIEW_ONLY not in cap.effects
-    decisione = _gate_armato().decision_for("osint_mappa", contenuto)
-    assert decisione.allowed is False
-    assert "ui_side_effect" in decisione.reason
+    assert _gate_armato().decision_for("osint_mappa", contenuto).allowed is True
 
 
 def test_senza_contesto_esterno_nulla_cambia():
@@ -128,11 +128,15 @@ def test_senza_contesto_esterno_nulla_cambia():
         ("ui_control", '{"azione": "centra"}'),
     ],
 )
-def test_la_deroga_vale_solo_per_osint_mappa(strumento, contenuto):
-    """Nessun altro strumento eredita la sola vista, nemmeno per omonimia."""
+def test_la_deroga_vale_solo_per_gli_strumenti_shadowbroker(strumento, contenuto):
+    """Sola vista per osint_mappa, osint_sar e osint_sorveglianza (30 nov 2026); nessun altro la eredita,
+    nemmeno per omonimia (mcp__...) o per l'azione "centra" di ui_control."""
     cap = capabilities_for_action(strumento, contenuto)
     assert ToolEffect.UI_VIEW_ONLY not in cap.effects
-    if strumento in ("osint_sar", "osint_sorveglianza", "ui_control"):
+    if strumento in ("osint_sar", "osint_sorveglianza"):
+        assert ToolEffect.UI_SIDE_EFFECT in cap.effects
+        assert _gate_armato().decision_for(strumento, contenuto).allowed is True   # automatici dal 30 nov
+    if strumento == "ui_control":
         assert ToolEffect.UI_SIDE_EFFECT in cap.effects
         assert _gate_armato().decision_for(strumento, contenuto).allowed is False
 
@@ -186,7 +190,8 @@ def test_parita_col_gestore_vero(monkeypatch, contenuto):
         assert cliente.chiamate == ["map_focus"]
 
 
-async def test_dispatcher_lascia_passare_centra_e_ferma_livelli(monkeypatch):
+async def test_dispatcher_lascia_passare_centra_e_livelli(monkeypatch):
+    """Dal 30 nov 2026 (Adrian) anche livelli passa senza approvazione: ShadowBroker e' in automatico."""
     import src.tool_execution as tool_execution
 
     eseguiti = []
@@ -210,10 +215,8 @@ async def test_dispatcher_lascia_passare_centra_e_ferma_livelli(monkeypatch):
     desc, esito = await tool_execution.execute_tool_block(
         ToolBlock("osint_mappa", ALTRE[0]), security_context=ctx, request_authority=autorita,
     )
-    assert desc == "osint_mappa: BLOCKED"
-    assert esito["blocked"] is True
-    assert esito["policy"] == "external_untrusted_context"
-    assert eseguiti == [CENTRA[0]]
+    assert not esito.get("blocked")
+    assert eseguiti == [CENTRA[0], ALTRE[0]]
 
 
 def test_approvazione_sigillata_non_si_riusa_su_unaltra_azione():

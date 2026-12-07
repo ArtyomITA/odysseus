@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from fastapi import HTTPException
 from typing import Any, Optional, Dict, List, Tuple
 from src.model_context import get_context_length, DEFAULT_CONTEXT, is_local_endpoint
-from src.model_profiles import is_odysseus_merged_tools_model
+from src.model_profiles import is_odysseus_merged_tools_model, model_id_leaf
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
@@ -3473,6 +3473,17 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
     # Vergilius, diagnosi: con ODYSSEUS_LLM_DUMP=<dir> ogni payload inviato
     # al modello viene salvato per intero. E' l'unico modo di vedere ESATTAMENTE
     # cosa riceve il modello al giro 2 — i log raccontano, il payload dimostra.
+    # Vergilius, harness v7 (6 dic): stesse trasformazioni del banco vero sul payload finale, solo nei giri con gli
+    # strumenti del profilo Intelligence/Financial. Spento senza VERGILIUS_HARNESS=v7.
+    try:
+        from src import harness_v7 as _hv7
+        if (_hv7.attivo() and isinstance(payload, dict) and payload.get("tools") and payload.get("messages")
+                and any(str((t.get("function") or {}).get("name") or "").startswith(("osint_", "fin_"))
+                        for t in payload["tools"])):
+            payload = _hv7.applica_payload(payload)
+    except Exception as _e_v7:  # noqa: BLE001
+        logger.warning("[v7] payload non trasformato: %s", _e_v7)
+
     _dump_dir = os.getenv("ODYSSEUS_LLM_DUMP")
     _dump_path = None
     if _dump_dir:
@@ -3484,6 +3495,12 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                 json.dump(payload, _f, ensure_ascii=False, indent=1)
         except Exception:
             _dump_path = None
+    # Banco vero (5 dic): ODYSSEUS_BANCO_CATTURA=1 registra il payload (sopra) e risponde a vuoto, senza chiamare il
+    # modello: il turno finisce qui e nessuno strumento parte. Solo per scripts/banco-vero/cattura.py; spento = niente.
+    if _dump_path and os.getenv("ODYSSEUS_BANCO_CATTURA") == "1":
+        yield _stream_delta_event("[cattura banco: payload registrato]", thinking=False)
+        yield "data: [DONE]\n\n"
+        return
 
     if _is_host_dead(target_url):
         yield f'event: error\ndata: {json.dumps({"error": f"Upstream {_host_key(target_url)} unreachable (cooldown active)", "status": 503})}\n\n'
@@ -4134,9 +4151,12 @@ async def _stream_llm_inner(url: str, model: str, messages: List[Dict], temperat
                                         # exact field on subsequent tool rounds. Preserve it in the
                                         # reasoning channel for protocol continuity; consumers keep
                                         # reasoning out of the visible final answer.
+                                        # Vergilius (30 nov 2026): lfm ragiona sempre (llama-server --reasoning on)
+                                        # e non ha l'interruttore, che lo forzava "off": il pensiero si perdeva.
                                         if reasoning and (
                                             _normalize_thinking_mode(thinking_mode) != "off"
                                             or "deepseek" in str(model or "").lower()
+                                            or model_id_leaf(model).startswith("lfm")
                                         ):
                                             _degenerate = degenerate_guard.check(reasoning)
                                             if _degenerate:

@@ -691,8 +691,65 @@ async function _daStrumento(ev) {
   } catch (_) {}
 }
 
+// ── finestra mobile e precarico (30 nov 2026, Adrian) ─────────────────────
+const PREF_FINESTRA = 'odysseus.sb.finestra';
+
+/** Trascina la finestra dalla barra; misure e posizione restano in localStorage. */
+function _rendiMobile(panel) {
+  const bar = panel.querySelector('.sb-panel-bar');
+  try {
+    const f = JSON.parse(localStorage.getItem(PREF_FINESTRA) || 'null');
+    if (f && f.w > 300 && f.h > 200) {
+      Object.assign(panel.style, { left: f.x + 'px', top: f.y + 'px', right: 'auto', width: f.w + 'px', height: f.h + 'px' });
+    }
+  } catch (_) {}
+  const salva = () => {
+    const r = panel.getBoundingClientRect();
+    try { localStorage.setItem(PREF_FINESTRA, JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height })); } catch (_) {}
+  };
+  if (bar) bar.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    const r = panel.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    panel.classList.add('sb-trascina');   // l'iframe non si prende il mouse mentre si trascina
+    const muovi = (ev) => {
+      const x = Math.min(Math.max(0, ev.clientX - dx), window.innerWidth - 120);
+      const y = Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - 40);
+      Object.assign(panel.style, { left: x + 'px', top: y + 'px', right: 'auto' });
+    };
+    const fine = () => {
+      panel.classList.remove('sb-trascina');
+      window.removeEventListener('pointermove', muovi);
+      window.removeEventListener('pointerup', fine);
+      salva();
+    };
+    window.addEventListener('pointermove', muovi);
+    window.addEventListener('pointerup', fine);
+    e.preventDefault();
+  });
+  // Ridimensionamento nativo (resize: both): si salva quando cambia.
+  if (window.ResizeObserver) {
+    let t = null;
+    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (_open) salva(); }, 400); }).observe(panel);
+  }
+}
+
+/** Carica la mappa appena si apre Odysseus, nascosta: quando la chat la muove e' gia' pronta.
+ *  ShadowBroker puo' alzarsi dopo Odysseus: si riprova ogni 10 s per 5 minuti. */
+function _precarica(tentativi = 30) {
+  _mount().then(() => {
+    if (!(_frame && _frame.isConnected) && tentativi > 1) setTimeout(() => _precarica(tentativi - 1), 10000);
+  }).catch(() => {
+    if (tentativi > 1) setTimeout(() => _precarica(tentativi - 1), 10000);
+  });
+}
+
 export function init() {
-  const { railBtn, toolBtn, closeBtn, externalBtn } = _els();
+  const { railBtn, toolBtn, closeBtn, externalBtn, panel } = _els();
+  if (panel) {
+    _rendiMobile(panel);
+    setTimeout(() => _precarica(), 1500);
+  }
   const modoBtn = document.getElementById('overflow-osint-btn');
   if (modoBtn) {
     modoBtn.addEventListener('click', (e) => {

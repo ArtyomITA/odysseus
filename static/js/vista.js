@@ -22,7 +22,9 @@
     return (l && (l.title || l.textContent) || '').trim().toLowerCase();
   }
   function attiva() {
-    var m = modelloCorrente().split('/').pop();
+    // Il title e' "id · percorso · indirizzo" (modelPicker.js): l'id e' il primo pezzo. Prima si prendeva
+    // l'ultimo pezzo dopo "/", cioe' "v1" dell'indirizzo, e Vista/Computer/Browser restavano spenti (30 nov 2026).
+    var m = modelloCorrente().split(' · ')[0].split('/').pop();
     return /^lfm(-|$)/.test(m);  // lfm e varianti lfm-*: occhi sempre accesi
   }
   function computer() { try { return attiva() && localStorage.getItem(PREF_PC) === '1'; } catch (_) { return false; } }

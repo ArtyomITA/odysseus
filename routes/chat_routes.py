@@ -1657,13 +1657,25 @@ _LETTURE_INTELLIGENCE_IN_FINANCIAL = frozenset({
 def _strumenti_del_profilo(financial: bool) -> set:
     """Strumenti ShadowBroker del profilo acceso (Financial o Intelligence)."""
     from src.agent_tools import OSINT_TOOL_NAMES, FINANCE_TOOL_NAMES
+    extra = set()
+    try:  # harness v7: l'intento mappa va consentito dal profilo, altrimenti finisce fra i disattivati
+        from src import harness_v7 as _hv7
+        if _hv7.attivo() and "intenti" in _hv7.flag():
+            extra.add("mostra_sulla_mappa")
+    except Exception:  # noqa: BLE001
+        pass
     if not financial:
-        return set(OSINT_TOOL_NAMES)
+        return set(OSINT_TOOL_NAMES) | extra
     if not FINANCE_TOOL_NAMES:
         return set()
-    return set(FINANCE_TOOL_NAMES) | (
-        set(_LETTURE_INTELLIGENCE_IN_FINANCIAL) & set(OSINT_TOOL_NAMES)
-    )
+    letture = set(_LETTURE_INTELLIGENCE_IN_FINANCIAL)
+    try:  # harness v7 (F4 della revisione di Fable): "cosa succede nel mondo" e le allerte hanno il loro strumento
+        from src import harness_v7 as _hv7
+        if _hv7.attivo() and "strumenti" in _hv7.flag():
+            letture |= {"osint_situazione", "osint_allerte"}
+    except Exception:  # noqa: BLE001
+        pass
+    return set(FINANCE_TOOL_NAMES) | (letture & set(OSINT_TOOL_NAMES)) | extra
 
 
 def _nomi_strumenti_noti(mcp_mgr=None) -> set:
@@ -4668,7 +4680,10 @@ def setup_chat_routes(
             if osint_mode:
                 try:
                     from src.shadowbroker.schemi import REGOLE_OSINT, REGOLE_FINANCE
-                    _regole = REGOLE_FINANCE if financial_mode else REGOLE_OSINT
+                    from src import harness_p5
+                    # Harness P5 (banco 5 dic): ricette scelte dalla domanda; VERGILIUS_HARNESS=off = regole storiche
+                    _regole = (harness_p5.regole(message, financial_mode) if harness_p5.attivo()
+                               else (REGOLE_FINANCE if financial_mode else REGOLE_OSINT))
                     for _m in messages:
                         if _m.get("role") == "system":
                             _m["content"] = f"{_m.get('content', '')}\n\n{_regole}"
@@ -5365,6 +5380,13 @@ def setup_chat_routes(
                             if _forzati_prof:
                                 _forced_tools = _forzati_prof
                                 _disabled_finale = _disattivati_prof
+                                # Vergilius v7 "meteo"/"meteo2" (7 dic): get_weather spento SOLO dal profilo torna
+                                # disponibile (agent_loop lo rispegne sulle domande non di meteo). Se era gia' spento
+                                # prima (ricerca web spenta, policy) resta spento. Non nei forzati: riaprirebbe il web.
+                                if "get_weather" in _spenti_dal_profilo:
+                                    from src import harness_v7 as _hv7_meteo
+                                    if _hv7_meteo.attivo() and {"meteo", "meteo2"} & _hv7_meteo.flag():
+                                        _disabled_finale = set(_disabled_finale) - {"get_weather"}
                                 logger.info(
                                     "[%s-mode] %d strumenti + %d sempre disponibili; "
                                     "%d disattivati",

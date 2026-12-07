@@ -1,0 +1,1395 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "manage_memory",
+   "description": "Manage the user's memory system: list, add, edit, delete, or search memories. Memories persist across sessions.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "add",
+       "edit",
+       "delete",
+       "search"
+      ],
+      "description": "The action to perform"
+     },
+     "command": {
+      "type": "string",
+      "description": "Text command form, e.g. add\\n<memory text>\\n<category>"
+     },
+     "text": {
+      "type": "string",
+      "description": "Memory text (for add/edit) or search query (for search)"
+     },
+     "memory_id": {
+      "type": "string",
+      "description": "Memory ID (for edit/delete)"
+     },
+     "category": {
+      "type": "string",
+      "enum": [
+       "fact",
+       "event",
+       "contact",
+       "preference"
+      ],
+      "description": "Memory category (for add/list filter)"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "ask_user",
+   "description": "Ask the user a question to get a decision or clarification when the task is genuinely ambiguous and the answer changes what you do next (e.g. pick between approaches, confirm an assumption, choose a target, or request required missing data). The user sees clickable option buttons; calling this ENDS your turn and their selection arrives as your next message. For open-ended missing data such as an exact calendar date, include an 'Exact date' option and ask the user to type it; do not invent arbitrary choices. Prefer sensible defaults over asking — only ask when you truly cannot proceed well without the user's input. Do NOT use it to confirm irreversible/destructive actions that have a dedicated confirmation flow.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "question": {
+      "type": "string",
+      "description": "The question to ask. Be specific and self-contained."
+     },
+     "options": {
+      "type": "array",
+      "description": "2-6 choices. Each is an object with a short `label` and an optional `description` explaining the trade-off. For open-ended missing data, include a generic option such as 'Exact date' instead of guessing arbitrary values.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "description": "Concise choice text the user clicks (1-5 words)."
+        },
+        "description": {
+         "type": "string",
+         "description": "Optional one-line explanation of this choice."
+        }
+       },
+       "required": [
+        "label"
+       ]
+      }
+     },
+     "multi": {
+      "type": "boolean",
+      "description": "Set true ONLY when the question explicitly allows choosing more than one option. Otherwise omit it or set false. Default false."
+     }
+    },
+    "required": [
+     "question",
+     "options"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "browser_open",
+   "description": "Open an http/https URL in the isolated browser and return the page accessibility tree with element refs. Never type passwords or other credentials: ask the user.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "Absolute http/https URL."
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "browser_read",
+   "description": "Read the open page as readable text: title plus the main article, without menus or navigation. This is how you ANSWER a question about a page. Pass refs=true only when you must click or type and need the element ids.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "refs": {
+      "type": "boolean",
+      "description": "false (default) = readable text of the page. true = accessibility tree with element refs, for acting."
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "browser_find",
+   "description": "Search the page already open for a word, label or link text ('Privacy', 'Accedi', 'Storia') and return only the matching elements with refs. Use it instead of browser_read when you look for something specific.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "Word or phrase to look for in the open page, case-insensitive. Not a URL."
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "browser_click",
+   "description": "Click an element of the open page by its ref (the eNN id shown by browser_open/browser_read/browser_find).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "ref": {
+      "type": "string",
+      "description": "Element ref like e12. It is an id from the page tree, never a URL or a label."
+     }
+    },
+    "required": [
+     "ref"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "browser_type",
+   "description": "Type text into a field of the open page by its ref (the eNN id of the textbox/searchbox shown by browser_read/browser_find); optionally press Enter. Do not open a URL for this. Never type passwords, codes or other credentials: ask the user.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "ref": {
+      "type": "string",
+      "description": "Field ref like e4. It is an id from the page tree, never a URL."
+     },
+     "text": {
+      "type": "string",
+      "description": "Text to enter."
+     },
+     "submit": {
+      "type": "boolean",
+      "description": "Press Enter after typing (default false)."
+     }
+    },
+    "required": [
+     "ref",
+     "text"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "browser_back",
+   "description": "Go back one page and return the refreshed accessibility tree.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "browser_more",
+   "description": "Expose one uncommon browser-tool category for the next round. Core browsing does not need this. Use unsafe only when the user explicitly requested arbitrary Playwright code.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "category": {
+      "type": "string",
+      "enum": [
+       "navigation",
+       "forms",
+       "debug",
+       "visual",
+       "storage",
+       "developer",
+       "unsafe"
+      ],
+      "description": "Specialist family to expose."
+     }
+    },
+    "required": [
+     "category"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_notizie",
+   "description": "News about a place, a SUBJECT (company/person/organization) or a topic, within a time window. With `soggetto` it aggregates world events, financial wire and web fallback in one call. To READ the full body of an article, pass its `url` or the `id` of an event you already saw (briefings carry only title+source): the real text comes back with the results. Use for 'ultime notizie sull'Ucraina', 'cercami news su Boeing', 'leggimi cosa dice quell'articolo'.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "soggetto": {
+      "type": "string",
+      "description": "Company, person or organization the news must mention (Boeing, OPEC, Putin). NOT a place."
+     },
+     "luogo": {
+      "type": "string",
+      "description": "GEOGRAPHIC place only (Ucraina, Gaza, Kyiv) or 'lat,lng'. NEVER a company or person — use soggetto for those."
+     },
+     "tema": {
+      "type": "string",
+      "description": "Keyword filter, in English"
+     },
+     "giorni": {
+      "type": "number",
+      "description": "Time window in days (default 2)"
+     },
+     "raggio_km": {
+      "type": "number",
+      "description": "Radius from the place (default 400)"
+     },
+     "quante": {
+      "type": "integer",
+      "description": "How many events (default 8)"
+     },
+     "url": {
+      "type": "string",
+      "description": "Read the real text of THIS web page (or a comma-list of URLs)."
+     },
+     "id": {
+      "type": "string",
+      "description": "Read the real text of an event already seen (its 'id', e.g. 'gdelt:32e4e3')."
+     },
+     "leggi_testo": {
+      "type": "boolean",
+      "description": "Also fetch the body of the top results, not just titles. Slower."
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_militare",
+   "description": "Military or government aircraft and ships moving right now, grouped by role (VIP, air refueling, tactical transport, surveillance). Use for 'quali forze militari si muovono', 'ci sono aerei spia in volo'.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "luogo": {
+      "type": "string",
+      "description": "Limit to an area. Empty = whole world."
+     },
+     "raggio_km": {
+      "type": "number",
+      "description": "Radius from the place (default 1000)"
+     },
+     "quanti": {
+      "type": "integer",
+      "description": "How many aircraft to list (default 15)"
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_zona",
+   "description": "Everything actually around a point: flights, ships, events, earthquakes, fires, bases, power plants, datacenters. Use for 'cosa c'e' vicino a Odessa'.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "luogo": {
+      "type": "string",
+      "description": "Place name or 'lat,lng'"
+     },
+     "raggio_km": {
+      "type": "number",
+      "description": "Radius (default 200)"
+     }
+    },
+    "required": [
+     "luogo"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_dettaglio",
+   "description": "The full record of an element already seen in a briefing, every field included. Use the identifier found in the 'id' field (e.g. 'gdelt:32e4e3').",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Identifier taken from a briefing"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_mappa",
+   "description": "Drive the map the user is watching: it shows, it returns no flight, ship or event data (to read an area, call osint_zona or osint_militare). Use for 'mostrami sulla mappa', 'fammi vedere solo X', 'nascondi il resto', 'centra su', 'zooma', 'evidenzia'. Also call it on your own initiative while discussing a place, so the user sees what you mean.\nazione='centra' moves the view to a point; azione='evidenzia' marks specific elements WITHOUT switching anything off; azione='preset' turns on a curated set (financial, conflitto, infrastruttura); azione='livelli' with accendi=[...] keeps ONLY those on and switches off the rest; azione='ripristina' restores.\nazione='nota' pins your written note on the map at a point (testo, optional colore); azione='note' lists the notes; azione='cancella_nota' removes one by id.\nNot for charts, tables or any drawing: a chart is a ```chart block in your reply, not a tool call.\nLayer names: military_flights, commercial_flights, private_jets, ships, gdelt, news, telegram_osint, satellites, earthquakes, firms_fires, weather_alerts, internet_outages, military_bases, power_plants, datacenters, frontlines, correlations.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "azione": {
+      "type": "string",
+      "enum": [
+       "centra",
+       "livelli",
+       "evidenzia",
+       "preset",
+       "ripristina",
+       "nota",
+       "note",
+       "cancella_nota"
+      ]
+     },
+     "preset": {
+      "type": "string",
+      "enum": [
+       "financial",
+       "conflitto",
+       "infrastruttura"
+      ],
+      "description": "For 'preset': turns on a curated layer set"
+     },
+     "luogo": {
+      "type": "string",
+      "description": "For 'centra': place name or identifier"
+     },
+     "lat": {
+      "type": "number"
+     },
+     "lng": {
+      "type": "number"
+     },
+     "zoom": {
+      "type": "number",
+      "description": "1 world, 6 country, 10 city"
+     },
+     "accendi": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "For 'livelli': the only layers to keep on"
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "For 'evidenzia': ids returned by an earlier tool result (e.g. `gdelt:32e4e3`). Never stock tickers or company names."
+     },
+     "testo": {
+      "type": "string",
+      "description": "For 'nota': the note text left on the map"
+     },
+     "colore": {
+      "type": "string",
+      "description": "For 'nota': rosso, ambra, blu, viola, ciano (default)"
+     },
+     "id": {
+      "type": "string",
+      "description": "For 'cancella_nota': the note id from 'note'"
+     }
+    },
+    "required": [
+     "azione"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_web",
+   "description": "External lookup, slower than platform tools. General web search, beyond the platform feeds. Use when briefings cannot know the answer: background and biography ('chi e' il ministro della difesa di X'), context on something the map showed, facts with no live feed. Keywords in ENGLISH. NOT for live platform data (flights, ships, alerts, prices): the dedicated tools win there.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search keywords, English preferred"
+     },
+     "quanti": {
+      "type": "integer",
+      "description": "How many results (default 6, max 10)"
+     },
+     "recenti": {
+      "type": "string",
+      "enum": [
+       "day",
+       "week",
+       "month"
+      ],
+      "description": "Only recent pages (optional)"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_geocode",
+   "description": "Resolve places and coordinates. azione='cerca' turns a place NAME into lat/lng ('dove si trova Kramatorsk'); azione='inverso' turns lat/lng into the place name ('che posto e' 50.4,30.5'). Use it BEFORE any geographic query when you only have a name, or to name a point you were given.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "azione": {
+      "type": "string",
+      "enum": [
+       "cerca",
+       "inverso"
+      ]
+     },
+     "luogo": {
+      "type": "string",
+      "description": "For 'cerca': the place name"
+     },
+     "lat": {
+      "type": "number"
+     },
+     "lng": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "azione"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "fin_mercati",
+   "description": "Markets right now: watchlist prices (defense, big tech, crypto), broad financial news wire and the anomaly already found (who moves against its own sector). Use for 'come vanno i mercati', 'come sta la difesa', 'novita' finanziarie'. Only for CURRENT market data, never to explain what a financial term means. For the live quote of ONE named stock ('come sta Leonardo', 'quanto sta AAPL') pass `titolo`: the quote comes back explicit, or `disponibile: false` with the reason.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "quante_notizie": {
+      "type": "integer",
+      "description": "How many news items to attach (default 8)"
+     },
+     "titolo": {
+      "type": "string",
+      "description": "ONE company name or ticker, never a sector or a list (e.g. Leonardo, AAPL, LDO.MI — not 'difesa', not 'tech'). Omit it for the general market picture."
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "fin_appalti",
+   "description": "US federal military contracts awarded to the big contractors: who won, which agency, how much money, and WHERE it is executed. Use for 'che commesse militari ci sono', 'chi sta ricevendo contratti', 'appalti della difesa'. Each contract has an 'id' and a position: pass it to osint_mappa to show it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "mesi": {
+      "type": "number",
+      "description": "Months back in time (default 12). Quarterly data: under 3 months may come back empty."
+     },
+     "quanti": {
+      "type": "integer",
+      "description": "How many contracts (default 12)"
+     },
+     "titolo": {
+      "type": "string",
+      "description": "One contractor only: RTX, LMT, NOC, GD, BA, PLTR"
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "fin_insider",
+   "description": "MSPR and insider moves: who inside the defense companies is buying or selling. Use EVERY TIME you hear 'MSPR', 'insider', 'sentiment degli interni', 'qualcuno sta vendendo', 'movimenti sospetti', 'cosa fanno i dirigenti'. MSPR is a datum you read here, not a notion to explain from memory.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "quanti": {
+      "type": "integer",
+      "description": "How many transactions (default 12)"
+     },
+     "titolo": {
+      "type": "string",
+      "description": "One ticker only. Empty = all six defense names"
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "fin_archivio",
+   "description": "Historical archive of financial events stored over time: past news, price spikes, contracts, insider moves. Use ONLY when the question is explicitly about the past: 'nelle ultime due settimane', 'rispetto al mese scorso', 'cosa era successo a X'. For 'now', use the live tools.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "What to search, e.g. 'RTX contratti', 'picchi NVDA'"
+     },
+     "quanti": {
+      "type": "integer",
+      "description": "How many results (default 6)"
+     },
+     "giorni": {
+      "type": "number",
+      "description": "Only events newer than N days (optional)"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "vista_schermo",
+   "description": "Look at the screen now: returns BOTH the eyes' detailed neutral description (app, window, main content, readable text, counters/badges, dialogs) AND the accessibility tree `albero_ui` with clickable (x,y). Use before acting, after every action to verify, and to read content of chat/media apps (Teams, Discord). YOU compare it with the user's request; if unclear, call again with a sharper focus.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "focus": {
+      "type": "string",
+      "description": "What to look at closely, as a topic, NOT a yes/no question: 'unread counters and recent messages', 'the save dialog buttons'."
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "vista_trova",
+   "description": "Find where a UI element is on the screen and get its pixel coordinates to click it. Use when you need to click/type on something and the accessibility Snapshot does not list it (icons, canvas, games, custom widgets): 'clicca sul pulsante Salva', 'apri il menu File'. One element per call.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "elemento": {
+      "type": "string",
+      "description": "The element, as a short visual description in English: 'the OK button in the dialog', 'the search box at the top'"
+     }
+    },
+    "required": [
+     "elemento"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "vista_immagine",
+   "description": "Describe or ask about an image file the user attached or named. Use for 'cosa c'e' in questa foto', 'leggi il testo nell'immagine', 'descrivi lo screenshot'. Returns type, description, subjects, visible text. Optional single question instead of the full description.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "Attachment name or path. Empty = the most recent attached image."
+     },
+     "domanda": {
+      "type": "string",
+      "description": "ONE question about the image (optional)."
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "vista_video",
+   "description": "Describe what happens in a video file the user attached. Samples frames and describes each with its timestamp; YOU then summarize the sequence. Use for 'cosa succede nel video', 'riassumi il filmato'.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "Attachment name or path. Empty = the most recent attached video."
+     },
+     "fps": {
+      "type": "number",
+      "description": "Frames per second to sample (default 0.5 = one every 2s)."
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "calcola",
+   "description": "Exact arithmetic. Use it for any multi-digit computation: totals, differences, percentages, currency conversion, averages. Pass every expression you need in ONE call. Numbers come from tool results or from the user; this tool only computes.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "espressioni": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Expressions with numbers and + - * / % ** ( ). Functions: round(x, n), abs, min, max, sum, sqrt, media(a, b, ...), percento(parte, totale), variazione_percento(prima, dopo). Example: [\"3 * 336.13\", \"81173.76 * 0.92\", \"variazione_percento(49.89, 50.45)\"]"
+     }
+    },
+    "required": [
+     "espressioni"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__App",
+   "description": "[MCP:windows-mcp] Open/start/launch applications and manage windows. Keywords: open, start, launch, program, application, window, foreground, focus, resize. Four modes: 'launch' (opens an application by Start Menu name), 'launch_executable' (strictly launches one executable path with separated argv and optional cwd), 'resize' (adjusts a named or active window), and 'switch' (brings a specific window into focus). Prefer background execution when supported. If launching an application is known to take focus or disrupt the user, obtain permission first, reusing existing authorization. Relaxed policy does not gate launch modes; this guidance is not server-enforced approval.",
+   "parameters": {
+    "properties": {
+     "mode": {
+      "default": "launch",
+      "enum": [
+       "launch",
+       "launch_executable",
+       "resize",
+       "switch"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "window_loc": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "window_size": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "executable": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "args": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "cwd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Click",
+   "description": "[MCP:windows-mcp] Performs mouse clicks at specified coordinates [x, y] or passing a UI element's label/id. Supports button types: 'left' for selection/activation, 'right' for context menus, 'middle'. Supports clicks: 0=hover only (no click), 1=single click (select/focus), 2=double click (open/activate). Provide either loc or label.",
+   "parameters": {
+    "properties": {
+     "loc": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "button": {
+      "default": "left",
+      "enum": [
+       "left",
+       "right",
+       "middle"
+      ],
+      "type": "string"
+     },
+     "clicks": {
+      "default": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Clipboard",
+   "description": "[MCP:windows-mcp] Copy/paste clipboard operations. Keywords: copy, paste, cut, clipboard, text transfer. Use mode=\"get\" to read current clipboard content, mode=\"set\" to set clipboard text. This is the real Windows clipboard; set overwrites shared contents. Avoid using it merely to pass data between tools and coordinate known interference with the user.",
+   "parameters": {
+    "properties": {
+     "mode": {
+      "enum": [
+       "get",
+       "set"
+      ],
+      "type": "string"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "mode"
+    ],
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Scrape",
+   "description": "[MCP:windows-mcp] Fetch/scrape web page content from a URL. Keywords: scrape, fetch, browse, web, URL, extract, download, read webpage. By default (use_dom=False), performs a lightweight HTTP request to the URL and returns a clean LLM-processed summary of the page to avoid context bloat. Provide query to focus extraction on specific information. Set use_dom=True to extract from the active browser tab's DOM instead (required when site blocks HTTP requests; supported in Chrome, Edge, and Firefox). Set use_sampling=False to get raw content without LLM processing.",
+   "parameters": {
+    "properties": {
+     "url": {
+      "type": "string"
+     },
+     "query": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "use_dom": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": false
+     },
+     "use_sampling": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": true
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Screenshot",
+   "description": "[MCP:windows-mcp] Captures a fast screenshot-first desktop snapshot with cursor position, desktop/window summaries, and an image. This path skips UI tree extraction for speed. Use Snapshot when you need interactive element ids, scrollable regions, or browser DOM extraction. Set display=[0] or display=[0,1] using zero-based active Windows display indices to capture only those monitors. Set region=[left, top, right, bottom] in virtual-desktop pixel coordinates to capture only that rectangle instead of the whole screen/display — useful when you already know which area matters and want to save tokens; region takes precedence over display when both are given, and an invalid or out-of-bounds region raises an error rather than silently capturing something else. Note: the returned image may be downscaled for efficiency; when it is, multiply image coordinates by the ratio of original size to displayed size to get the actual screen coordinates for mouse actions (Click, Move, etc.).",
+   "parameters": {
+    "properties": {
+     "use_annotation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": false
+     },
+     "width_reference_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "height_reference_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "display": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "region": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Scroll",
+   "description": "[MCP:windows-mcp] Scrolls at coordinates [x, y], a UI element's label/id, or current mouse position if loc=None. Type: vertical (default) or horizontal. Direction: up/down for vertical, left/right for horizontal. wheel_times controls amount (1 wheel ≈ 3-5 lines). Use for navigating long content, lists, and web pages.",
+   "parameters": {
+    "properties": {
+     "loc": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "type": {
+      "default": "vertical",
+      "enum": [
+       "horizontal",
+       "vertical"
+      ],
+      "type": "string"
+     },
+     "direction": {
+      "default": "down",
+      "enum": [
+       "up",
+       "down",
+       "left",
+       "right"
+      ],
+      "type": "string"
+     },
+     "wheel_times": {
+      "default": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Shortcut",
+   "description": "[MCP:windows-mcp] Executes keyboard shortcuts using key combinations separated by +. Examples: \"ctrl+c\" (copy), \"ctrl+v\" (paste), \"alt+tab\" (switch apps), \"win+r\" (Run dialog), \"win\" (Start menu), \"ctrl+shift+esc\" (Task Manager). Use for quick actions and system commands.",
+   "parameters": {
+    "properties": {
+     "shortcut": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "shortcut"
+    ],
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Snapshot",
+   "description": "[MCP:windows-mcp] Take a screenshot and inspect the screen. Keywords: screenshot, screen capture, see screen, observe, look, inspect, UI elements, what's on screen. Captures complete desktop state including: system language, focused/opened windows, interactive elements (buttons, text fields, links, menus with coordinates), and scrollable areas. Set use_vision=True to include screenshot with cursor highlight. Set use_annotation=False to get a clean screenshot without bounding box overlays on UI elements (default: True, draws colored rectangles around detected elements). Set use_ui_tree=False for a faster screenshot-only snapshot when you do not need interactive or scrollable element extraction. Set width_reference_lines/height_reference_lines to overlay a grid for better spatial reasoning (make sure vision is enabled to use it). Set use_dom=True for browser content to get web page elements instead of browser UI. Set display=[0] or display=[0,1] using zero-based active Windows display indices; omit it to keep the default full-desktop behavior. Set region=[left, top, right, bottom] in virtual-desktop pixel coordinates to capture and inspect only that rectangle instead of the whole screen/display — useful when you already know which area matters and want to save tokens; region takes precedence over display when both are given, and an invalid or out-of-bounds region raises an error rather than silently capturing something else. Always call this first to understand the current desktop state before taking actions.",
+   "parameters": {
+    "properties": {
+     "use_vision": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": false
+     },
+     "use_dom": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": false
+     },
+     "use_annotation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": true
+     },
+     "use_ui_tree": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": true
+     },
+     "width_reference_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "height_reference_line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "display": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "region": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Type",
+   "description": "[MCP:windows-mcp] Types text at specified coordinates [x, y] or passing a UI element's label/id. Set clear=True to clear existing text first, False to append. Set press_enter=True to submit after typing. Set caret_position to 'start' (beginning), 'end' (end), or 'idle' (default). Provide either loc or label. clear and press_enter accept only true or false. An empty text types nothing, so combine it with clear=True to just empty a field.",
+   "parameters": {
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "loc": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "clear": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": false
+     },
+     "caret_position": {
+      "default": "idle",
+      "enum": [
+       "start",
+       "idle",
+       "end"
+      ],
+      "type": "string"
+     },
+     "press_enter": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": false
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__Wait",
+   "description": "[MCP:windows-mcp] Pauses execution for specified duration in seconds. Use when waiting for: applications to launch/load, UI animations to complete, page content to render, dialogs to appear, or between rapid actions. Helps ensure UI is ready before next interaction.",
+   "parameters": {
+    "properties": {
+     "duration": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "duration"
+    ],
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "mcp__windows__WaitFor",
+   "description": "[MCP:windows-mcp] Waits until a UI condition is satisfied, polling the Windows accessibility tree inside the tool to avoid repeated Snapshot calls. Conditions: text_exists, active_window, element_exists, element_enabled, focused_element. Provide text and/or window_name depending on the condition. Set use_dom=True for browser DOM text.",
+   "parameters": {
+    "properties": {
+     "condition": {
+      "type": "string"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "window_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "timeout": {
+      "default": 10.0,
+      "type": "number"
+     },
+     "interval": {
+      "default": 0.25,
+      "type": "number"
+     },
+     "use_dom": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": false
+     }
+    },
+    "required": [
+     "condition"
+    ],
+    "type": "object",
+    "additionalProperties": false
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_situazione",
+   "description": "Global picture: what matters in the world right now, ranked. Use for 'cosa succede', 'fammi una classifica', 'quanto e' grave la situazione'. Returns threat level, most-covered events, anomalies and regions at risk.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "quanti": {
+      "type": "integer",
+      "description": "How many ranked events (default 8)"
+     },
+     "con_testo": {
+      "type": "boolean",
+      "description": "Also fetch the text of the top articles. Slower."
+     }
+    }
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "osint_allerte",
+   "description": "Active alerts ranked by severity: weather, earthquakes, network blackouts, fires, cross-source anomalies, critical news. Use for 'quali sono gli allarmi', 'c'e' qualcosa di urgente'.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "luogo": {
+      "type": "string",
+      "description": "Limit to an area. Empty = whole world."
+     },
+     "raggio_km": {
+      "type": "number",
+      "description": "Radius from the place (default 1000)"
+     },
+     "quante": {
+      "type": "integer",
+      "description": "How many alerts (default 15)"
+     }
+    }
+   }
+  }
+ }
+]

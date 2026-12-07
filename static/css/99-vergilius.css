@@ -93,12 +93,24 @@
    Copre solo l'area della chat. Il riquadro dell'avatar e position:fixed sul
    body, quindi resta sopra senza bisogno di accorgimenti: e esattamente il
    comportamento voluto — cambia la mappa, l'assistente resta. */
+/* 30 nov 2026 (Adrian): finestra mobile sopra la chat, non piu' a tutto schermo. Si trascina dalla barra
+   (shadowbroker.js), si ridimensiona dall'angolo; posizione e misure restano in localStorage. */
 .sb-panel {
-  position: absolute; inset: 0; z-index: 40;
+  position: fixed; z-index: 60;
+  top: 72px; right: 24px;
+  width: min(62vw, 1180px); height: min(68vh, 800px);
+  min-width: 360px; min-height: 240px;
+  resize: both; overflow: hidden;
   display: flex; flex-direction: column;
   background: var(--bg, #0b0f10);
+  border: 1px solid var(--border, #355a66); border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .55);
 }
-.sb-panel.hidden { display: none; }
+/* Chiusa ma gia' caricata: invisibile e senza clic, con le sue misure vere, cosi' MapLibre si prepara
+   prima che la chat la usi (con display:none avrebbe misura zero e non disegnerebbe). */
+.sb-panel.hidden { visibility: hidden; pointer-events: none; }
+.sb-panel-bar { cursor: move; user-select: none; }
+.sb-panel.sb-trascina .sb-frame { pointer-events: none; }
 
 .sb-panel-bar {
   display: flex; align-items: center; gap: 10px;
@@ -156,10 +168,7 @@
 /* Pulsante della barra evidenziato mentre il pannello e aperto. */
 .icon-rail-btn.rail-active { color: var(--red, #9cdef2); opacity: 1; }
 
-/* Con il pannello aperto la composizione della chat non serve e ruberebbe
-   altezza alla mappa. */
-body.shadowbroker-active .chat-top-bar,
-body.shadowbroker-active #scroll-bottom-btn { display: none; }
+/* Dal 30 nov 2026 la mappa e' una finestra mobile: la chat dietro resta intera (barra compresa). */
 
 /* ```chart fences — rendered by trusted client code (charts.js + vendored
    Chart.js). The raw-spec fallback is visible until the chart renders and

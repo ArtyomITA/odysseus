@@ -641,7 +641,10 @@ def test_leve_effettive_del_profilo_lfm():
     valori.update(_leggi_env("vergilius-hardware.env"))
     assert valori.get("VERGILIUS_MODELLO") == "lfm"
     valori.update(_leggi_env("vergilius-lfm.env"))
-    assert valori["ODYSSEUS_TOOL_ROUND_REASONING_BUDGET"] == "2048"
+    # 30 nov 2026 (Adrian, Liquid Fusion): nessun budget di pensiero nei giri con strumenti, solo la rete
+    # sul tetto della risposta; si riscende guardando le misure.
+    assert valori["ODYSSEUS_TOOL_ROUND_REASONING_BUDGET"] == ""
+    assert valori["ODYSSEUS_AGENT_MAX_TOKENS_CAP"] == "32768"
     assert valori["ODYSSEUS_VOICE_REASONING_BUDGET"] == "2048"
     assert valori["ODYSSEUS_INTENT_NUDGE_FUTURO"] == "1"
     assert valori["ODYSSEUS_INTENT_NUDGE_FORCE"] == "1"

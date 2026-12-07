@@ -311,7 +311,7 @@
   <link rel="stylesheet" href="/static/css/email-calendar-notes-tasks.css?v=20260929csssplit">
   <link rel="stylesheet" href="/static/css/cookbook-research-memory-settings.css?v=20260929csssplit">
   <!-- Vergilius: ex coda di style.css (tema, QA, harness), ultimo foglio della cascata. -->
-  <link rel="stylesheet" href="/static/css/99-vergilius.css?v=20261018vergilius">
+  <link rel="stylesheet" href="/static/css/99-vergilius.css?v=20261130finestra">
   <link rel="modulepreload" href="/static/app.js">
   <link rel="modulepreload" href="/static/js/chat.js">
   <link rel="modulepreload" href="/static/js/ui.js">
@@ -1447,11 +1447,10 @@
       </div>
     </div>
 
-    <!-- Vergilius: ShadowBroker workspace. Covers the chat area only, so the
-         avatar dock (position:fixed on <body>) keeps floating above it. The
-         iframe is created on first open and then kept alive — MapLibre needs
-         several seconds to warm its tiles and the telemetry poll restarts from
-         scratch on every reload. -->
+    <!-- Vergilius: ShadowBroker workspace. Dal 30 nov 2026 e' una finestra mobile sopra la chat
+         (trascinabile, ridimensionabile) e l'iframe si precarica all'avvio di Odysseus, nascosto, e poi
+         resta vivo: MapLibre ci mette 15-20 s a scaldare tessere e livelli, e le azioni della chat non
+         devono aspettarlo. -->
     <section id="shadowbroker-panel" class="sb-panel hidden" aria-label="ShadowBroker">
       <header class="sb-panel-bar">
         <span class="sb-panel-title">SHADOWBROKER</span>

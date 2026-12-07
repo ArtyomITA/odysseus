@@ -201,6 +201,15 @@ TOOL_TAGS |= {n for n in TOOL_HANDLERS if n.startswith(("osint_", "fin_", "vista
 TOOL_TAGS |= set(BROWSER_TOOL_HANDLERS)
 TOOL_TAGS |= set(CALC_TOOL_NAMES)
 
+# Vergilius, harness v7 (6 dic): strumento d'intento mostra_sulla_mappa (dati + evidenzia in un passo). Registrato
+# sempre, offerto al modello solo dalla lista fissa di v7 con l'interruttore "intenti".
+try:
+    from src.harness_v7 import esegui_intento_mappa as _v7_intento_mappa
+    TOOL_HANDLERS["mostra_sulla_mappa"] = _v7_intento_mappa
+    TOOL_TAGS.add("mostra_sulla_mappa")
+except Exception:  # noqa: BLE001
+    pass
+
 from collections import namedtuple  # Vergilius: upstream ha tolto l'import ma ToolBlock resta qui
 ToolBlock = namedtuple("ToolBlock", ["tool_type", "content"])
 

@@ -324,7 +324,8 @@ _register(
     result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
 )
 _register(
-    {"osint_mappa", "osint_sorveglianza", "osint_sar"},
+    {"osint_mappa", "osint_sorveglianza", "osint_sar",
+     "mostra_sulla_mappa"},  # harness v7 (6 dic): intento = letture osint_/fin_ + osint_mappa evidenzia
     ToolEffect.BROKERED_NETWORK_READ,
     ToolEffect.UI_SIDE_EFFECT,
     # osint_mappa drives the map panel (centra/livelli/evidenzia); osint_sorveglianza
@@ -830,6 +831,8 @@ POST_EXTERNAL_BLOCKED_EFFECTS = frozenset(
 # non-process tools have their own exact-approval boundary, this gate is the
 # only check between injected external content and those tools. Set it to a
 # falsy value to opt out.
+SHADOWBROKER_AUTOMATICI = frozenset({"osint_mappa", "osint_sorveglianza", "osint_sar", "mostra_sulla_mappa"})
+
 TOOL_APPROVAL_GATE_ENABLED = (
     str(os.getenv("ODYSSEUS_TOOL_APPROVAL_GATE", "1")).strip().lower()
     not in {"0", "false", "no", "off"}
@@ -1278,6 +1281,11 @@ class ToolRunSecurityContext:
         if self.approval_gate_bypassed:
             return ToolGateDecision(True)
         if isinstance(tool_name, str) and tool_name in self.unattended_tools:
+            return ToolGateDecision(True)
+        # Vergilius (Adrian, 30 nov 2026): mappa e ShadowBroker in automatico, senza approvazione: cambiano solo il
+        # cruscotto e si annullano da li'. Per NOME ESATTO (niente mcp__...). PC, codice, rete in uscita e azioni
+        # distruttive restano col varco; gli irreversibili sul desktop sono controllati qui sopra.
+        if tool_name in SHADOWBROKER_AUTOMATICI:
             return ToolGateDecision(True)
         if not self.external_untrusted_context_seen:
             return ToolGateDecision(True)

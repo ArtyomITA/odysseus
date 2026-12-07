@@ -894,8 +894,8 @@ export function updateModelPicker() {
   // it up paints the model pill on top of a view where it means nothing.
   const wrap = document.getElementById('model-picker-wrap');
   const inGroup = !!(window.groupModule && window.groupModule.isActive());
-  const inShadowBroker = !!(window.OdysseusShadowBroker && window.OdysseusShadowBroker.isOpen());
-  if (inGroup || inShadowBroker) {
+  // Dal 30 nov 2026 la mappa ShadowBroker e' una finestra mobile: la chat dietro (e il selettore) restano.
+  if (inGroup) {
     if (wrap) { wrap.style.display = 'none'; }
     return;
   }

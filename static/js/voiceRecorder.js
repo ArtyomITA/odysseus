@@ -172,8 +172,10 @@ let _liveParziale = '';      // the not-yet-final text currently shown
 // `localStorage['odysseus.stt.autoinvio'] = '0'`.
 const PREF_AUTOINVIO = 'odysseus.stt.autoinvio';
 
+// 30 nov 2026 (Adrian): spento di serie, il dettato resta nella casella e lo manda lui.
+// Per riaccenderlo: localStorage['odysseus.stt.autoinvio'] = '1'.
 function _autoinvioAcceso() {
-  return localStorage.getItem(PREF_AUTOINVIO) !== '0';
+  return localStorage.getItem(PREF_AUTOINVIO) === '1';
 }
 
 /** Manda quello che c'e' nella casella, come farebbe il pulsante. */
