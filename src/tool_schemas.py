@@ -47,6 +47,9 @@ _REQUIRED_NATIVE_TOOL_ARGS = {
     "browser_click": ("ref",),
     "browser_type": ("ref", "text"),
     "browser_more": ("category",),
+    # Without this, a prompt-less call falls through to the line parser in
+    # tool_execution and the whole JSON blob becomes the image prompt.
+    "generate_image": ("prompt",),
 }
 
 
