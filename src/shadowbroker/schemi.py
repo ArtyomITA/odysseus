@@ -468,6 +468,37 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "osint_telecamere",
+            "description": (
+                "Public traffic and road cameras (official DOT and city feeds) "
+                "near a place: the nearest ones with their distance and, with "
+                "`domanda`, ONE live frame looked at by the eyes (traffic, "
+                "snow, rain, fog, queues, crowds). Use for 'telecamere a X', "
+                "'com'e' il traffico/la neve al passo X', 'webcam vicino a X'. "
+                "Coverage: USA, Canada, UK, Spain, Netherlands, Finland, "
+                "Nordics, Hong Kong, Taiwan, Australia, New Zealand; not "
+                "Italy. It never identifies people or reads plates."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "luogo": {"type": "string", "description": "Place name or 'lat,lng'"},
+                    "lat": {"type": "number"},
+                    "lng": {"type": "number"},
+                    "raggio_km": {"type": "number", "description": "Search radius (default 10, max 50)"},
+                    "quante": {"type": "integer", "description": "How many cameras to list (default 5, max 10)"},
+                    "filtro": {"type": "string", "description": "Word in the camera name or road, e.g. 'I-85'"},
+                    "domanda": {"type": "string",
+                                "description": "ONE question about the scene; looks at the nearest still frame"},
+                    "id": {"type": "string", "description": "A camera id from a previous list, to look at that one"},
+                },
+                "required": ["luogo"],
+            },
+        },
+    },
 ]
 
 

@@ -44,7 +44,8 @@ from src import harness_p5 as h
 # H11c la sera (H10d + confine, memoria, scrivi: banco v4 con turni PC e memoria, H11b 96/98 contro 91/98, m7 4/4),
 # H12b la notte del 7 (H11c + meteo2: get_weather sulle domande di meteo, 117/118 contro 114/118 su 59 domande)
 PREDEFINITI = ("appunti,browser,ciclo,confine,descrizioni,descrizioni2,descrizioni3,fresco,giorno2,intenti,lingua,"
-               "memoria,meteo2,obbligo,obbligo2,panoramica,prossimo,pulisci,recon,ricette,rilancio,scrivi,strumenti,tetto8k")
+               "memoria,meteo2,obbligo,obbligo2,panoramica,prossimo,pulisci,recon,ricette,rilancio,scrivi,strumenti,"
+               "telecamere,tetto8k")
 _FILE_STRUMENTI = Path(__file__).with_name("harness_v7_strumenti.json")
 
 
@@ -202,6 +203,40 @@ def schemi_recon(domanda: str) -> list:
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) in voluti]
 
 
+# "telecamere" (7 dic notte, T8): osint_telecamere (telecamere stradali pubbliche di ShadowBroker + un fotogramma guardato
+# dagli occhi) entra nella lista del turno solo se la domanda parla di telecamere E di un luogo, di una strada o di una
+# diretta. Fuori: "la mia webcam", "accendi la telecamera", "camera d'albergo", telecamere del telefono o di Teams.
+_CAM_PAROLA = re.compile(
+    r"(?i)\b(?:telecamer\w*|webcam\w*|cctv|videocamer\w*|(?:traffic|road|highway|street|public|live|city)\s+cam(?:era)?s?"
+    r"|cameras)\b")
+_CAM_CONTESTO = re.compile(
+    r"(?i)\b(?:traffico|traffic|strad\w*|autostrad\w*|raccord\w*|incroci\w*|passo|passi|ponte|porto|piazza|diretta|dal\s+vivo"
+    r"|live|highway|road|street|near|around|nearby|vicin\w*|intorno|lungo|sulla|sul)\b"
+    r"|(?-i:\b(?:a|di|in|su|near|around|at|of|from)\s+(?:the\s+)?[A-Z][\w'-]+)")
+_CAM_NO = re.compile(
+    r"(?i)\b(?:mia|mio|miei|mie|my|frontal\w*|posterior\w*|selfie|telefon\w*|cellulare|smartphone|iphone|android|pc|computer"
+    r"|portatile|laptop|schermo|screen|screenshot|accendi|spegni|attiva|disattiva|zoom|teams|meet|obs|linux|windows|macos"
+    r"|driver|funziona|non\s+parte|near\s+me|vicino\s+a\s+me|qui\s+vicino|di\s+casa|a\s+casa|home|security\s+cameras?)\b")
+RICETTA_CAMERE = ("- Public traffic cameras (USA, Canada, UK, Spain, Netherlands, Finland, Nordics, Hong Kong, Taiwan, "
+                  "Australia, New Zealand; not Italy): ONE call to osint_telecamere(luogo, domanda). domanda = ONE question "
+                  "about the scene (traffic, snow, rain, visibility); the frame is looked at inside the call. Say what the "
+                  "frame shows and which camera; never identify people or read plates; no camera in the area = say so.")
+_NOME_CAMERE = "osint_telecamere"
+
+
+def vuole_telecamere(domanda: str) -> bool:
+    t = h.pulisci(domanda)
+    return bool(_CAM_PAROLA.search(t) and _CAM_CONTESTO.search(t) and not _CAM_NO.search(t))
+
+
+def schemi_telecamere(domanda: str) -> list:
+    """osint_telecamere (copia) se la domanda parla di telecamere pubbliche; [] se no."""
+    if not vuole_telecamere(domanda):
+        return []
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_CAMERE]
+
+
 def data_italiana(testo: str) -> str:
     """'Today is Sunday, ... (2026-12-06)' del blocco di contesto -> 'domenica 6 dicembre 2026' ('' se manca)."""
     t = _OGGI.search(str(testo or ""))
@@ -237,6 +272,8 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
         lista.append(schema_meteo())
     if "recon" in flag():  # solo sulle domande di sanzioni/IP/CVE/C2 (T7); prima dell'intento, come nel banco
         lista += [s for s in schemi_recon(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
+    if "telecamere" in flag():  # solo sulle domande di telecamere pubbliche (T8); dopo recon, prima dell'intento
+        lista += [s for s in schemi_telecamere(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "intenti" in flag():
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
@@ -460,6 +497,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_SCRIVI)
         if "recon" in fl and any(_nome(t) in _NOMI_RECON for t in p.get("tools") or []):  # T7: solo se offerti
             righe.append(RICETTA_RECON)
+        if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # T8: solo se offerta
+            righe.append(RICETTA_CAMERE)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente
