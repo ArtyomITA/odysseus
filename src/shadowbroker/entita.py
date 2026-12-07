@@ -196,6 +196,7 @@ def scheda(query: str, con_contesto: bool = False,
                 rel["sanzioni_ofac"] = [{
                     "chi": s.get("label"),
                     "programmi": (s.get("properties") or {}).get("programs"),
+                    "datasets": (s.get("properties") or {}).get("datasets"),  # quale lista: OFAC SDN, BIS, 1260H...
                 } for s in sanzioni[:8]]
                 rel["sanzioni_totali"] = len(sanzioni)
             if altri:

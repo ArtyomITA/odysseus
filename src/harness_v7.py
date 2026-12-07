@@ -44,7 +44,7 @@ from src import harness_p5 as h
 # H11c la sera (H10d + confine, memoria, scrivi: banco v4 con turni PC e memoria, H11b 96/98 contro 91/98, m7 4/4),
 # H12b la notte del 7 (H11c + meteo2: get_weather sulle domande di meteo, 117/118 contro 114/118 su 59 domande)
 PREDEFINITI = ("appunti,browser,ciclo,confine,descrizioni,descrizioni2,descrizioni3,fresco,giorno2,intenti,lingua,"
-               "memoria,meteo2,obbligo,obbligo2,panoramica,prossimo,pulisci,ricette,rilancio,scrivi,strumenti,tetto8k")
+               "memoria,meteo2,obbligo,obbligo2,panoramica,prossimo,pulisci,recon,ricette,rilancio,scrivi,strumenti,tetto8k")
 _FILE_STRUMENTI = Path(__file__).with_name("harness_v7_strumenti.json")
 
 
@@ -170,6 +170,37 @@ def schema_meteo() -> dict:
     return copy.deepcopy(next(s for s in FUNCTION_TOOL_SCHEMAS if _nome(s) == "get_weather"))
 
 
+# "recon" (7 dic notte, T7): osint_recon (sanzioni, IP/GeoIP, whois, CVE) e osint_cyber (C2, botnet, KEV) non sono nella
+# lista fissa (+22,8% di schemi per ogni domanda): entrano nella lista del turno solo se la domanda li chiama, come
+# get_weather con meteo2. Lessico stretto: "le sanzioni alla Russia" (notizie), "il dominio dell'aria", "Ip Man" no.
+_RECON = re.compile(
+    r"(?i)(?:\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b|\bindirizzo\s+ip\b|\bip\s+address\b"
+    r"|\bip\s+(?:di|of|for)\b|\bgeoip\b|\bgeolocalizz\w*\s+(?:l['’]?\s*)?(?:ip|indirizzo)\b"
+    r"|\bwhois\s+(?:(?:di|of|for)\b|[\w-]+\.[a-z]{2,}\b)|\bnslookup\b|\breverse\s+dns\b|\bdns\b|\b(?:asn|bgp)\b|(?-i:\bAS\d{2,6}\b)"
+    r"|\bcertificat\w+\s+(?:ssl|tls)\b|\bsotto\s?domin\w+|\bsubdomain\w*"
+    r"|\bCVE-\d{4}-\d{3,}\b|\bsanzionat\w+|\bsotto\s+sanzion\w+|\bsanctioned\b|\bsanctions?\s+(?:list|check|screening)\b"
+    r"|\bofac\b|\bsdn\b|\bentity\s+list\b|\b1260h\b|\buflpa\b|\bcovered\s+list\b|\blista\s+(?:nera|delle\s+sanzioni)\b|\blista\s+(?:\w+\s+){0,2}sanzion\w+|\bsanzion\w+\s+(?:us|usa|americane?|ofac)\b"
+    r"|\bip\s+blacklist\w*)")
+_CYBER = re.compile(
+    r"(?i)(?:\bC2\s+(?:server|servers|attivi|infrastruttur\w*|in|ip|botnet|malware)\b"
+    r"|\b(?:malware|botnet|server|infrastruttur\w*)\s+C2\b|\bbotnet\w*|\bcobalt\s+strike\b|\bfeodo\b"
+    r"|\bcommand\s+and\s+control\b|(?-i:\bKEV\b)|\bknown\s+exploited\b|\bactively\s+exploited\b|(?-i:\bCISA\b)"
+    r"|\bvulnerabilit\w+['’]?\s+(?:(?:sono|vengono|risultano)\s+)?(?:note|sfruttat\w+|critiche\s+attive))")
+RICETTA_RECON = ("- Sanctions, IP, domain, botnet C2 and CVE lookups: osint_recon(tipo, valore) or osint_cyber(azione). "
+                 "A sanctions hit is a match by name: say which list from 'datasets' (OFAC SDN = sanction; Trade CSL / "
+                 "BIS Entity List = export control; DoD Chinese military companies = 1260H; FCC Covered List = "
+                 "telecom security) and that it is not proof of identity.")
+_NOMI_RECON = ("osint_recon", "osint_cyber")
+
+
+def schemi_recon(domanda: str) -> list:
+    """osint_recon / osint_cyber (copie, nell'ordine di OSINT_TOOL_SCHEMAS) se la domanda li chiama; [] se no."""
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    t = h.pulisci(domanda)
+    voluti = {n for n, rx in zip(_NOMI_RECON, (_RECON, _CYBER)) if rx.search(t)}
+    return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) in voluti]
+
+
 def data_italiana(testo: str) -> str:
     """'Today is Sunday, ... (2026-12-06)' del blocco di contesto -> 'domenica 6 dicembre 2026' ('' se manca)."""
     t = _OGGI.search(str(testo or ""))
@@ -203,6 +234,8 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
     lista = [copy.deepcopy(t) for t in _STRUMENTI if _nome(t) not in via]
     if "meteo" in flag() and "get_weather" not in via:
         lista.append(schema_meteo())
+    if "recon" in flag():  # solo sulle domande di sanzioni/IP/CVE/C2 (T7); prima dell'intento, come nel banco
+        lista += [s for s in schemi_recon(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "intenti" in flag():
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
@@ -424,6 +457,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_MEMORIA)
         if "scrivi" in fl and k is not None and _SCRIVI.search(dom) and app_aperta_prima(m, k):
             righe.append(RICETTA_SCRIVI)
+        if "recon" in fl and any(_nome(t) in _NOMI_RECON for t in p.get("tools") or []):  # T7: solo se offerti
+            righe.append(RICETTA_RECON)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente

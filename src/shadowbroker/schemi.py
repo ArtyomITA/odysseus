@@ -172,7 +172,9 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             "name": "osint_recon",
             "description": (
                 "External lookup, slower than platform tools. "
-                "Technical lookup on an IP address, domain, CVE or sanction. "
+                "Technical lookup on an IP address (tipo='ip': country, city, ISP, AS), domain, CVE, or a "
+                "SANCTIONS check by name (tipo='sanctions', valore=the company or person: it says on which US "
+                "list it is, OFAC SDN, BIS Entity List / CSL, DoD Chinese military companies, FCC Covered List). "
                 "Not about the map: digital-infrastructure investigation. "
                 "tipo='espandi' returns the relationship graph around an "
                 "entity (who owns it, what it is linked to)."

@@ -104,3 +104,26 @@ def test_output_sotto_il_tetto(recon):
     r = recon(c).run({"tipo": "espandi", "valore": "x"}, {})
     assert len(r["output"]) <= T._MAX_CARATTERI + 200
     assert "TAGLIATO" in r["output"]
+
+def test_sanzioni_limite_e_campi_corti(recon):
+    """T7: limit 5 verso il backend e solo i campi utili (alias e date riempirebbero la finestra del 2B)."""
+    voce = {"name": "Hikvision", "schema": "Company", "countries": ["cn"], "programs": ["CMIC-EO13959"],
+            "datasets": ["us_ofac_sdn", "us_dod_chinese_military_companies"], "aliases": ["A", "B"],
+            "first_seen": "2020-01-01", "last_seen": "2026-01-01"}
+    c = ClienteFinto(risposte={"osint_lookup": {"query": "x", "total": 1, "matches": [voce], "source": "OFAC"}})
+    r = recon(c).run({"tipo": "sanzioni", "valore": "Hikvision"}, {})
+    assert c.chiamate[0][1]["limit"] == 5
+    m = _dati(r)["risultato"]["matches"][0]
+    assert set(m) == {"name", "schema", "countries", "programs", "datasets"}
+    assert _dati(r)["risultato"]["total"] == 1
+    assert m["countries"] == ["China"]  # il codice "ch" (Svizzera) letto da un 2B diventava Costa Rica
+
+
+def test_paese_dal_codice_iso():
+    assert T._nome_paese("ch") == "Switzerland" and T._nome_paese("CR") == "Costa Rica" and T._nome_paese("zz") == "ZZ"
+
+
+def test_altri_tipi_senza_limite(recon):
+    c = ClienteFinto()
+    recon(c).run({"tipo": "ip", "valore": "8.8.8.8"}, {})
+    assert "limit" not in c.chiamate[0][1]

@@ -318,6 +318,27 @@ class CercaTool(_Base):
         ))
 
 
+# Codici ISO dei paesi che compaiono davvero nelle liste di sanzioni; gli altri restano codice maiuscolo.
+_PAESI = dict(p.split("=") for p in (
+    "ru=Russia,by=Belarus,ua=Ukraine,cn=China,hk=Hong Kong,mo=Macao,tw=Taiwan,ir=Iran,iq=Iraq,sy=Syria,lb=Lebanon,"
+    "kp=North Korea,kr=South Korea,jp=Japan,cu=Cuba,ve=Venezuela,ni=Nicaragua,mm=Myanmar,af=Afghanistan,pk=Pakistan,"
+    "in=India,ye=Yemen,ly=Libya,sd=Sudan,ss=South Sudan,so=Somalia,ml=Mali,cf=Central African Republic,"
+    "cd=DR Congo,zw=Zimbabwe,tr=Turkey,ae=United Arab Emirates,sa=Saudi Arabia,il=Israel,ps=Palestine,eg=Egypt,"
+    "ch=Switzerland,li=Liechtenstein,lu=Luxembourg,cy=Cyprus,mt=Malta,de=Germany,fr=France,gb=United Kingdom,"
+    "it=Italy,es=Spain,nl=Netherlands,be=Belgium,at=Austria,ie=Ireland,pt=Portugal,gr=Greece,pl=Poland,cz=Czechia,"
+    "hu=Hungary,ro=Romania,bg=Bulgaria,rs=Serbia,lv=Latvia,lt=Lithuania,ee=Estonia,fi=Finland,se=Sweden,no=Norway,"
+    "dk=Denmark,md=Moldova,ge=Georgia,am=Armenia,az=Azerbaijan,kz=Kazakhstan,kg=Kyrgyzstan,uz=Uzbekistan,"
+    "tj=Tajikistan,sg=Singapore,my=Malaysia,th=Thailand,vn=Vietnam,id=Indonesia,ph=Philippines,au=Australia,"
+    "ca=Canada,us=United States,mx=Mexico,br=Brazil,ar=Argentina,pa=Panama,vg=British Virgin Islands,"
+    "ky=Cayman Islands,bm=Bermuda,bs=Bahamas,sc=Seychelles,mu=Mauritius,je=Jersey,gg=Guernsey,im=Isle of Man,"
+    "ng=Nigeria,za=South Africa,ke=Kenya,et=Ethiopia,gn=Guinea,cr=Costa Rica,co=Colombia,pe=Peru,cl=Chile").split(","))
+
+
+def _nome_paese(codice: Any) -> str:
+    c = str(codice or "").strip()
+    return _PAESI.get(c.lower(), c.upper())
+
+
 class ReconTool(_Base):
     """Ricerca tecnica: IP, dominio, certificati, BGP, sanzioni, CVE.
 
@@ -348,12 +369,30 @@ class ReconTool(_Base):
             return _errore(f"osint_recon: tipo '{tipo}' sconosciuto. Ammessi: {', '.join(sorted(self._TIPI))}")
         if tipo == "espandi":
             return self._espandi(get_client(), str(valore), a)
+        args = {"tool": tipo, "query": valore, tipo: valore}
+        if tipo == "sanctions":
+            args["limit"] = 5  # senza limite il backend ne manda 25: un nome comune riempie la finestra del 2B
         try:
-            r = get_client().comando(
-                "osint_lookup", {"tool": tipo, "query": valore, tipo: valore}, timeout=60)
+            r = get_client().comando("osint_lookup", args, timeout=60)
         except Exception as e:
             return _errore(f"osint_recon {tipo}: {str(e)[:200]}")
+        if tipo == "sanctions":
+            r = self._sanzioni_corte(r)
         return _consegna({"tipo": tipo, "valore": valore, "risultato": r})
+
+    # chi, di che tipo, dove, quale programma e QUALE LISTA (datasets: OFAC SDN, BIS Entity List, 1260H, UFLPA...).
+    # Alias e date di prima/ultima comparsa sono i campi piu' lunghi e non servono per rispondere.
+    _CAMPI_SANZIONI = ("name", "schema", "countries", "programs", "datasets")
+
+    @classmethod
+    def _sanzioni_corte(cls, r):
+        if isinstance(r, dict) and isinstance(r.get("matches"), list):
+            corti = [{k: m[k] for k in cls._CAMPI_SANZIONI if k in m} for m in r["matches"] if isinstance(m, dict)]
+            for m in corti:  # "ch" letto da un 2B diventa Costa Rica (visto il 7 dic su Rosneft Trading S.A.): il nome lo da' il codice
+                if isinstance(m.get("countries"), list):
+                    m["countries"] = [_nome_paese(c) for c in m["countries"]]
+            return dict(r, matches=corti)
+        return r
 
     def _espandi(self, client, valore: str, a: Dict[str, Any]) -> Dict[str, Any]:
         """Grafo delle relazioni intorno a un'entita' (`entity_expand`)."""
@@ -946,6 +985,45 @@ class GeocodeTool(_Base):
             return _errore(f"osint_geocode {azione}: {str(e)[:180]}")
 
 
+_CAMPI_C2 = ("ip", "malware", "status", "country", "last_online", "source")
+_CAMPI_KEV = ("id", "name", "vendor", "product", "severity", "date", "due")
+
+
+def _conta(righe, campo, n=8):
+    from collections import Counter
+    return dict(Counter(str(r.get(campo) or "?") for r in righe).most_common(n))
+
+
+def _c2_compatto(dati, quanti=10):
+    """Feed C2 (abuse.ch): col feed vero sono ~100 righe da 230 caratteri, oltre il tetto di `_consegna`: il taglio
+    cadeva a meta' elenco e `tutto` non arrivava mai alle CVE. I conteggi li fa il codice sul feed intero (il modello
+    non deve contare righe), le righe sono pochi esempi, prima i server online e i piu' recenti."""
+    righe = [r for r in ((dati or {}).get("threats") or []) if isinstance(r, dict)]
+    righe.sort(key=lambda r: str(r.get("last_online") or ""), reverse=True)
+    righe.sort(key=lambda r: r.get("status") != "online")  # stabile: gli online passano avanti
+    return {
+        "totale": len(righe),
+        "online": sum(1 for r in righe if r.get("status") == "online"),
+        "per_famiglia": _conta(righe, "malware"),
+        "per_paese": _conta(righe, "country"),
+        "esempi": [{k: r.get(k) for k in _CAMPI_C2} for r in righe[:quanti]],
+        "aggiornato": (dati or {}).get("timestamp"),
+    }
+
+
+def _kev_compatto(dati, quanti=10):
+    righe = [r for r in ((dati or {}).get("threats") or []) if isinstance(r, dict)]
+    righe.sort(key=lambda r: str(r.get("date") or ""), reverse=True)
+    return {"totale": len(righe), "piu_recenti": [{k: r.get(k) for k in _CAMPI_KEV} for r in righe[:quanti]],
+            "fonte": "CISA KEV"}
+
+
+def _rischio_compatto(dati, quanti=8):
+    paesi = [p for p in ((dati or {}).get("countries") or []) if isinstance(p, dict)]
+    paesi.sort(key=lambda p: -(p.get("risk_score") or 0))
+    return {"totale_paesi": len(paesi), "piu_a_rischio": paesi[:quanti]}
+
+
 class CyberTool(_Base):
     """Threat intel cyber: botnet C2 (abuse.ch), CISA KEV, indice rischio-paese."""
 
@@ -955,18 +1033,20 @@ class CyberTool(_Base):
         azione = str(a.get("azione") or "tutto").strip().lower()
         try:
             if azione in ("malware", "botnet", "c2"):
-                return _consegna({"azione": "malware", "dati": c.http_get("/api/malware", timeout=20)})
+                return _consegna({"azione": "malware", "dati": _c2_compatto(c.http_get("/api/malware", timeout=20))})
             if azione in ("vulnerabilita", "vuln", "kev", "cve"):
-                return _consegna({"azione": "vulnerabilita", "dati": c.http_get("/api/cyber-threats", timeout=20)})
+                return _consegna({"azione": "vulnerabilita",
+                                  "dati": _kev_compatto(c.http_get("/api/cyber-threats", timeout=20))})
             if azione in ("rischio_paese", "paese", "country"):
-                return _consegna({"azione": "rischio_paese", "dati": c.http_get("/api/country-risk", timeout=20)})
-            # tutto: sintesi delle tre fonti
+                return _consegna({"azione": "rischio_paese",
+                                  "dati": _rischio_compatto(c.http_get("/api/country-risk", timeout=20))})
+            # tutto: sintesi delle tre fonti, poche righe ciascuna
             out = {"azione": "tutto"}
-            for chiave, path in (("malware", "/api/malware"),
-                                 ("vulnerabilita", "/api/cyber-threats"),
-                                 ("rischio_paese", "/api/country-risk")):
+            for chiave, path, compatta in (("malware", "/api/malware", lambda d: _c2_compatto(d, 5)),
+                                           ("vulnerabilita", "/api/cyber-threats", lambda d: _kev_compatto(d, 5)),
+                                           ("rischio_paese", "/api/country-risk", lambda d: _rischio_compatto(d, 5))):
                 try:
-                    out[chiave] = c.http_get(path, timeout=20)
+                    out[chiave] = compatta(c.http_get(path, timeout=20))
                 except Exception as e:
                     out[chiave] = {"errore": str(e)[:120]}
             return _consegna(out)
