@@ -77,6 +77,34 @@ def _raggio_chiesto(v: Any, minimo: float, massimo: float) -> Optional[float]:
     return max(minimo, min(massimo, n))
 
 
+def _bounds_chiesti(v: Any) -> Optional[list]:
+    """[ovest, sud, est, nord] passato dal modello (lista o "w,s,e,n"), o None se non c'e'. ValueError se c'e' ma non e'
+    fatto cosi': la validita' dei gradi la giudica ShadowBroker (map_focus risponde ok:false con il motivo)."""
+    if v is None or (isinstance(v, (str, list, tuple)) and not v):
+        return None
+    if isinstance(v, str):
+        v = [p for p in re.split(r"[,;\s]+", v.strip(" []()")) if p]
+    try:
+        ovest, sud, est, nord = (float(x) for x in v)
+    except (TypeError, ValueError):
+        raise ValueError("bounds must be four numbers [west, south, east, north] in degrees")
+    return [ovest, sud, est, nord]
+
+
+def _centro_bounds(b: list) -> tuple:
+    """Centro (lat, lng) di un riquadro, anche se attraversa l'antimeridiano (ovest > est)."""
+    lng = (b[0] + b[2]) / 2 if b[2] >= b[0] else (b[0] + b[2] + 360) / 2
+    return round((b[1] + b[3]) / 2, 4), round(lng - 360 if lng > 180 else lng, 4)
+
+
+def _raggio_da_bounds(b: list) -> float:
+    """Mezza dimensione maggiore del riquadro in km (111,32 km per grado di latitudine), per un osint_zona sulla stessa area."""
+    import math
+    alto = abs(b[3] - b[1]) * 111.32
+    largo = ((b[2] - b[0]) % 360 or 360) * 111.32 * max(0.05, math.cos(math.radians((b[1] + b[3]) / 2)))
+    return round(max(alto, largo) / 2, 1)
+
+
 def _consegna(dati: Any) -> Dict[str, Any]:
     """Serializza e applica il tetto, dichiarando il taglio se avviene."""
     testo = json.dumps(dati, ensure_ascii=False, indent=1, default=str)
@@ -500,9 +528,16 @@ class MappaTool(_Base):
         client = get_client()
 
         if azione in ("centra", "focus", "vola"):
+            try:
+                bounds = _bounds_chiesti(a.get("bounds"))
+            except ValueError as e:
+                return _errore(f"osint_mappa centra: {e}")
+            raggio = _raggio_chiesto(a.get("raggio_km"), 1, 2000)  # inquadra un'area (ShadowBroker map_focus, 7 dic)
             lat, lng = a.get("lat"), a.get("lng")
             posto = None
-            if lat is None or lng is None:
+            if bounds is not None:
+                lat, lng = _centro_bounds(bounds)  # il riquadro basta: niente luogo da risolvere
+            elif lat is None or lng is None:
                 # Il modello puo' dare un nome, o l'identificativo di qualcosa
                 # che ha appena citato: entrambi si risolvono qui. Un nome che
                 # il dizionario non conosce passa dal geocoder di ShadowBroker
@@ -520,11 +555,14 @@ class MappaTool(_Base):
                 if punto is None:
                     return _errore(_aiuto_centra(testo))
                 lat, lng = punto
+            if bounds is not None:
+                argomenti = {"bounds": bounds}
+            elif raggio is not None:  # lo zoom lo calcola il cruscotto dal riquadro
+                argomenti = {"lat": float(lat), "lng": float(lng), "radius_km": raggio}
+            else:
+                argomenti = {"lat": float(lat), "lng": float(lng), "zoom": _numero(a.get("zoom"), 6, 1, 18)}
             try:
-                r = client.comando("map_focus", {
-                    "lat": float(lat), "lng": float(lng),
-                    "zoom": _numero(a.get("zoom"), 6, 1, 18),
-                }, timeout=15)
+                r = client.comando("map_focus", argomenti, timeout=15)
             except Exception as e:
                 return _errore(f"osint_mappa centra: {str(e)[:180]}")
             # Difetto 25: centrava e basta, e il modello riempiva il vuoto con
@@ -533,6 +571,10 @@ class MappaTool(_Base):
             # (reverse_geocoder, nessuna chiamata di rete in piu'): quel poco
             # che sa lo diciamo, e diciamo che oltre non c'e' altro.
             fuori = {"azione": "centra", "lat": lat, "lng": lng, "esito": r}
+            if bounds is not None:
+                fuori["bounds"] = bounds
+            elif raggio is not None:
+                fuori["raggio_km"] = raggio
             if posto is not None and posto.fonte == "geocoder" and posto.etichetta:
                 # Il nome trovato dal geocoder e' gia' verificato, e per un mare
                 # la citta' piu' vicina (geocodifica inversa) sarebbe fuorviante.
@@ -555,6 +597,31 @@ class MappaTool(_Base):
                 "that is watching, not to this place."
             )
             return _consegna(fuori)
+
+        if azione in ("seleziona", "select", "apri_scheda", "deseleziona", "deselect", "chiudi_scheda"):
+            # ShadowBroker select_entity / clear_selection (7 dic): la scheda di un aereo o di una nave sul cruscotto.
+            # Solo vista, ma e' una richiesta messa in coda: mai dire "aperta".
+            chiudi = azione in ("deseleziona", "deselect", "chiudi_scheda")
+            if chiudi:
+                comando, argomenti = "clear_selection", {}
+            else:
+                ident = str(a.get("id") or "").strip()
+                chi = str(a.get("query") or a.get("luogo") or "").strip()
+                if not ident and not chi:
+                    return _errore("osint_mappa seleziona: serve l'id (icao24 di un aereo o MMSI di una nave, da un "
+                                   "risultato precedente) o il nominativo, la matricola o il nome della nave")
+                argomenti = {"id": ident} if ident else {"query": chi[:80]}
+                if a.get("layer"):
+                    argomenti["layer"] = str(a.get("layer"))[:40]
+                comando = "select_entity"
+            try:
+                r = client.comando(comando, argomenti, timeout=15)
+            except Exception as e:
+                return _errore(f"osint_mappa {'deseleziona' if chiudi else 'seleziona'}: {str(e)[:180]}")
+            return _consegna({
+                "azione": "deseleziona" if chiudi else "seleziona", "esito": r,
+                "leggi_cosi": ("Only requested ('queued'): the card opens or closes if the user's dashboard is open. "
+                               "Say 'requested', never 'opened' or 'on screen'.")})
 
         if azione in ("livelli", "layers", "mostra_solo"):
             accesi = a.get("accendi") or a.get("livelli") or a.get("solo") or []
@@ -698,7 +765,7 @@ class MappaTool(_Base):
                               "categoria": categoria, "esito": r})
 
         return _errore("osint_mappa: azione ammessa fra centra, livelli, evidenzia, "
-                       "preset, ripristina, nota, note, cancella_nota")
+                       "preset, ripristina, nota, note, cancella_nota, seleziona, deseleziona")
 
 
 # ── finanza ──────────────────────────────────────────────────────────────
@@ -1338,6 +1405,53 @@ class ArticoloTool(_Base):
                                   "never 'opened' or 'on screen'."})
 
 
+def vista_leggibile(r: Any) -> Dict[str, Any]:
+    """La risposta di get_view_state come la rilegge il modello: i campi e come proseguire (osint_zona, osint_cerca)."""
+    r = r if isinstance(r, dict) else {}
+    vista = r.get("view") if isinstance(r.get("view"), dict) else {}
+    out: Dict[str, Any] = {"vista": vista or None, "selezionato": r.get("selection"),
+                           "conteggi_nella_vista": r.get("counts"), "livelli_accesi": r.get("layers_on"),
+                           "eta_s": r.get("age_s")}
+    guida = []
+    try:
+        b = [float(x) for x in vista.get("bounds") or []]
+        if len(b) == 4:
+            out["raggio_zona_km"] = _raggio_da_bounds(b)
+            c = vista.get("center") or {}
+            guida.append(f"To read what is in this area call osint_zona with luogo='{c.get('lat')},{c.get('lng')}' "
+                         f"and raggio_km={max(10, min(500, int(out['raggio_zona_km'])))}.")
+    except (TypeError, ValueError):
+        pass
+    sel = r.get("selection")
+    if isinstance(sel, dict) and sel.get("id"):
+        guida.append(f"To identify the selected item call osint_cerca with query='{sel.get('name') or sel.get('id')}' "
+                     f"(its id is {sel.get('id')}).")
+    if r.get("stale"):
+        out["vecchia"] = True
+        guida.append("The dashboard has not reported for a while: the map may be closed or changed. Say the view "
+                     "is not current; do not describe it as what the user sees now.")
+    guida.append("Only what the dashboard last reported: say nothing about the map beyond these fields.")
+    out["leggi_cosi"] = " ".join(guida)
+    return out
+
+
+class VistaTool(_Base):
+    """osint_vista: cosa sta guardando l'utente sul cruscotto in questo momento (comando get_view_state, sola lettura):
+    riquadro, centro, zoom, elemento selezionato, conteggi nella vista, livelli accesi. Non legge i dati dell'area:
+    quelli sono osint_zona e osint_cerca, e lo strumento dice con quali argomenti chiamarli."""
+
+    def run(self, a, ctx):
+        from src.shadowbroker.client import get_client
+        try:
+            r = get_client().comando("get_view_state", {}, timeout=15)
+        except Exception as e:
+            if "no dashboard" in str(e):
+                return _errore("osint_vista: no dashboard is open, so there is no view to read. Tell the user to open "
+                               "the map; do not guess what they are looking at.")
+            return _errore(f"osint_vista: {str(e)[:180]}")
+        return _consegna(vista_leggibile(r))
+
+
 def _passaggi_chiave(steps, quanti=6):
     """Le svolte che contano di un percorso: le piu' lunghe, in ordine di marcia (non le 200 istruzioni)."""
     righe = [s for s in (steps or []) if isinstance(s, dict) and s.get("instruction")]
@@ -1401,6 +1515,7 @@ SHADOWBROKER_TOOL_HANDLERS = {
     "osint_sar": SarTool().execute,
     "osint_telecamere": CamereTool().execute,
     "osint_articolo": ArticoloTool().execute,
+    "osint_vista": VistaTool().execute,
     "osint_percorso": PercorsoTool().execute,
     "fin_mercati": MercatiTool().execute,
     "fin_appalti": AppaltiTool().execute,

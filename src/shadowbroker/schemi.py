@@ -19,6 +19,7 @@ l'utente.
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Dict, List
 
 OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
@@ -549,7 +550,64 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "osint_vista",
+            "description": (
+                "What the user is looking at on the dashboard map right now: "
+                "the visible box (bounds, centre, zoom), the aircraft or ship "
+                "card they have open, how many items of each layer are in "
+                "view, which layers are on. Use for 'cosa sto guardando', "
+                "'cosa c'e' in questa zona', 'che aereo e' questo' when they "
+                "mean the map. It reads the view, not the area's data: call "
+                "osint_zona with the centre and radius it returns, or "
+                "osint_cerca on the selected item. No arguments. If no "
+                "dashboard is open it says so: tell the user, do not guess."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
 ]
+
+
+# Bus della mappa (7 dic): osint_mappa impara a inquadrare un'area (raggio_km o bounds) e a aprire/chiudere la scheda di
+# un aereo o di una nave (seleziona/deseleziona). Il gestore li accetta sempre; lo schema li dichiara qui (modo standard)
+# e, nella lista fissa dell'harness v7, solo quando la domanda chiama osint_vista (harness_v7.con_bus_mappa).
+_BUS_MAPPA_RIGA = ("azione='seleziona' (id = icao24 of an aircraft or MMSI of a ship from an earlier result, or query = "
+                   "callsign, registration or ship name) asks the dashboard to open its card; azione='deseleziona' "
+                   "closes it. 'centra' also takes raggio_km (frame a box of that radius around lat/lng) or bounds.")
+_BUS_MAPPA_PROP = {
+    "raggio_km": {"type": "number", "description": "For 'centra': frame a box of this radius in km (1-2000) around "
+                                                   "lat/lng, instead of a zoom"},
+    "bounds": {"type": "array", "items": {"type": "number"},
+               "description": "For 'centra': [west, south, east, north] box to frame (no lat/lng needed)"},
+    "query": {"type": "string", "description": "For 'seleziona': callsign, registration or ship name"},
+}
+
+
+def mappa_con_bus(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """Copia dello schema di osint_mappa con le azioni e gli argomenti del bus (idempotente)."""
+    s = copy.deepcopy(schema)
+    f = s.get("function") or {}
+    pr = (f.get("parameters") or {}).setdefault("properties", {})
+    az = pr.get("azione")
+    if isinstance(az, dict) and isinstance(az.get("enum"), list):
+        az["enum"] += [x for x in ("seleziona", "deseleziona") if x not in az["enum"]]
+    for k, v in _BUS_MAPPA_PROP.items():
+        pr.setdefault(k, copy.deepcopy(v))
+    if isinstance(pr.get("id"), dict) and "seleziona" not in str(pr["id"].get("description") or ""):
+        pr["id"]["description"] = (str(pr["id"].get("description") or "").rstrip(". ")
+                                   + ". For 'seleziona': the icao24 of an aircraft or the MMSI of a ship")
+    elif "id" not in pr:
+        pr["id"] = {"type": "string", "description": "For 'seleziona': the icao24 of an aircraft or the MMSI of a ship"}
+    if "azione='seleziona'" not in str(f.get("description") or ""):
+        f["description"] = str(f.get("description") or "").rstrip() + "\n" + _BUS_MAPPA_RIGA
+    return s
+
+
+OSINT_TOOL_SCHEMAS = [mappa_con_bus(s) if (s.get("function") or {}).get("name") == "osint_mappa" else s
+                      for s in OSINT_TOOL_SCHEMAS]
 
 
 # ── strumenti finanziari ─────────────────────────────────────────────────
