@@ -17,9 +17,9 @@ NO_RECON = ["le sanzioni alla Russia", "sanzioni economiche UE", "sanctions on I
             "la blacklist dei giocatori", "versione 300.1.2.3 del software"]
 SI_CYBER = ["ci sono server C2 attivi?", "botnet Cobalt Strike", "malware C2 in Russia", "ultime vulnerabilita' CISA KEV",
             "known exploited vulnerabilities", "quali vulnerabilita' sono sfruttate ora?",
-            "server Feodo attivi?"]
+            "server Feodo attivi?", "quanto e' a rischio informatico l'Italia?", "cyber risk of Taiwan"]
 NO_CYBER = ["un malware ha colpito la banca X", "cyber", "virus influenzale", "livello C2 di inglese", "vitamina C2",
-            "Kev Adams", "le sanzioni alla Russia"]
+            "Kev Adams", "le sanzioni alla Russia", "il rischio di un attacco militare", "rischio idrogeologico"]
 
 
 @pytest.fixture

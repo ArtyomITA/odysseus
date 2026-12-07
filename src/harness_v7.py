@@ -185,7 +185,8 @@ _CYBER = re.compile(
     r"(?i)(?:\bC2\s+(?:server|servers|attivi|infrastruttur\w*|in|ip|botnet|malware)\b"
     r"|\b(?:malware|botnet|server|infrastruttur\w*)\s+C2\b|\bbotnet\w*|\bcobalt\s+strike\b|\bfeodo\b"
     r"|\bcommand\s+and\s+control\b|(?-i:\bKEV\b)|\bknown\s+exploited\b|\bactively\s+exploited\b|(?-i:\bCISA\b)"
-    r"|\bvulnerabilit\w+['’]?\s+(?:(?:sono|vengono|risultano)\s+)?(?:note|sfruttat\w+|critiche\s+attive))")
+    r"|\bvulnerabilit\w+['’]?\s+(?:(?:sono|vengono|risultano)\s+)?(?:note|sfruttat\w+|critiche\s+attive)"
+    r"|\brischio\s+(?:informatico|cibernetico|cyber)\b|\bcyber\s*risk\b)")
 RICETTA_RECON = ("- Sanctions, IP, domain, botnet C2 and CVE lookups: osint_recon(tipo, valore) or osint_cyber(azione). "
                  "A sanctions hit is a match by name: say which list from 'datasets' (OFAC SDN = sanction; Trade CSL / "
                  "BIS Entity List = export control; DoD Chinese military companies = 1260H; FCC Covered List = "
