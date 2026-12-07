@@ -309,7 +309,7 @@ _CERCA = re.compile(
 _CERCA_NO = re.compile(
     r"(?i)\b(?:prenot\w*|biglietto|biglietti|crociera|vacanz\w*|quanto|cost\w*|prezz\w*|compr\w*|vend\w*|noleggi\w*|lego|gioc\w*"
     r"|game|minecraft|film|serie|ricetta|libro|canzone|riunion\w*|meeting|call|chiamat\w*|audio|podcast|ritard\w*|delay\w*"
-    r"|ordinat\w*|amazon|modellin\w*|telecomand\w*|pirat\w*|monkey"
+    r"|ordinat\w*|amazon|modellin\w*|telecomand\w*|monkey|videogioc\w*"
     r"|cancellat\w*)\b|\b(?:il\s+mio|la\s+mia|i\s+miei|le\s+mie|my)\s+(?:vol[oi]|aere[oi]|nav[ei]|flights?|planes?|ships?)\b")
 _SORV = re.compile(
     r"(?i)\b(?:avvis\w+|avvert\w+|notific\w+|fammi\s+(?:sapere|avvisare)|tieni\s+d['’]\s*occhio|tenere\s+d['’]\s*occhio|sorveglia\w*"
@@ -346,7 +346,7 @@ _RISCHIO = re.compile(
 _RISCHIO_NO = re.compile(
     r"(?i)\b(?:salute|cardio\w*|allergi\w*|malatti\w*|tumor\w*|diabet\w*|finanziari\w*|credito|mercato|investimen\w*|assicura\w*"
     r"|sismic\w*|terremot\w*|alluvion\w*|idrogeolog\w*|frana|incendi\w*|vulcan\w*|informatic\w*|cibernetic\w*|cyber|privacy|gdpr|lavoro|wi-?fi"
-    r"|mobile|smartphone|tethering|viagg\w*|travel\w*|router"
+    r"|hotspot\s+(?:mobile|wi-?fi|personal\w*)"
     r"|telefon\w*|cellulare|router|internet)\b")
 _RADIO = re.compile(
     r"(?i)\bkiwi\s*sdr\b|\bsdr\s+(?:receivers?|ricevitor\w*|online|vicin\w*|near)\b|\bacars\b|\bhfdl\b|\bvdl\s*2\b|\bdatalink\b"
@@ -375,7 +375,7 @@ _SAR = re.compile(
 _SAR_NO = re.compile(
     r"(?i)\b(?:search\s+and\s+rescue|ricerca\s+e\s+soccorso|soccorso|salvataggio|rescue|riyal\w*|valut\w*|cambi\w*|convert\w*"
     r"|eur|euro|usd|dollar\w*|assorbimento|absorption|wi-?fi|smartphone|cellulare|telefon\w*|croce\s+rossa|red\s+cross"
-    r"|guardia\s+costiera|coast\s*guard|cnsas|elisoccorso|naufrag\w*|migranti|migrants)\b|\bSAR\s*\d|\d+\s*SAR\b")
+    r"|cnsas|elisoccorso)\b|\bSAR\s*\d|\d+\s*SAR\b")
 RICETTA_CERCA = ("- One precise aircraft, ship or yacht, or who owns it: osint_cerca(query) with the name, callsign, registration or "
                  "MMSI; relazioni=true adds sanctions and links, contesto=true what is around it. No match = say it is not in "
                  "the live feeds (state aircraft and ships with the transponder off often are not).")

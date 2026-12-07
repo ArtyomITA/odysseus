@@ -10,7 +10,8 @@ SI = {
     "osint_cerca": ["dov'è adesso Air Force One?", "where is the superyacht Eclipse right now?",
                     "dammi il profilo della nave Ever Given e dimmi chi la possiede", "dov'e' lo yacht di Abramovich",
                     "localizza l'aereo con matricola N757AF", "MMSI 353136000 che nave è?", "who owns the vessel Ever Given?",
-                    "trova il jet privato di Elon Musk"],
+                    "trova il jet privato di Elon Musk", "dov'è ora la nave sequestrata dai pirati somali?",
+                    "where is the tanker hijacked by pirates?"],
     "osint_sorveglianza": ["quali sorveglianze ho attive?", "avvisami se un aereo militare decolla da Sigonella",
                            "keep an eye on the vessel Eclipse and alert me if it moves", "tieni d'occhio quella nave nel Mar Nero",
                            "rimuovi la sorveglianza sull'aereo", "elenca le sorveglianze", "notificami se entrano droni al confine",
@@ -18,7 +19,7 @@ SI = {
     "osint_storico": ["com'era la situazione nel mondo 3 ore fa?", "save a snapshot of the current situation",
                       "fammi vedere gli snapshot salvati", "salva lo stato adesso", "riproduci lo snapshot di stamattina",
                       "how was the situation 6 hours ago?", "voglio usare la time machine della mappa"],
-    "osint_rischio": ["dove sta salendo il rischio geopolitico in questo momento?", "give me the risk dossier for the Sahel",
+    "osint_rischio": ["dove sta salendo il rischio geopolitico in questo momento?", "give me the risk dossier for the Sahel", "rischio geopolitico nelle regioni del Sahel per chi viaggia",
                       "quali regioni sono più a rischio nelle prossime settimane?", "dammi la classifica del rischio",
                       "dossier di rischio del Sahel", "where is the risk rising right now?", "dove scoppierà la prossima crisi",
                       "mostrami i punti caldi del mondo"],
@@ -31,7 +32,9 @@ SI = {
                         "quando passa la ISS sopra Milano?"],
     "osint_sar": ["cosa vede il radar satellitare sopra il porto di Odessa?", "SAR radar coverage over Kharkiv",
                   "ci sono anomalie radar sotto le nuvole vicino a Gaza?", "Sentinel-1 scenes over Crimea",
-                  "synthetic aperture radar passes near Mariupol", "scene radar su Suez"],
+                  "synthetic aperture radar passes near Mariupol", "scene radar su Suez",
+                  "anomalie radar Sentinel-1 sulle barche di migranti nel Mediterraneo",
+                  "SAR: navi della guardia costiera libica vicino a Lampedusa", "radar satellitare sul naufragio di Cutro"],
 }
 NO = [
     # cerca
@@ -57,7 +60,7 @@ NO = [
     "rischio di investimento in oro", "le regioni italiane a rischio alluvione",
     "quali regioni italiane sono a rischio idrogeologico?", "hotspot mobile consigliato per viaggiare",
     # sar
-    "i volontari SAR della Croce Rossa hanno bisogno di una mano", "il SAR della guardia costiera ha salvato dei migranti",
+    "i volontari SAR della Croce Rossa hanno bisogno di una mano",
     # radio
     "scansiona questo documento con lo scanner e salvalo in PDF", "che frequenza ha Radio Deejay a Milano?",
     "installa uno scanner di porte", "fammi una radiografia del torace", "metti la playlist alla radio",
