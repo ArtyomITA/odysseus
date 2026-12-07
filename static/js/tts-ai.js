@@ -2,6 +2,7 @@
 // AI Text-to-Speech Module — supports server TTS and browser Web Speech API
 
 import { getSettings } from './appConfig.js';
+import { extractThinkingBlocks } from './markdown.js';
 
 class AITTSManager {
     // Below this, a fragment is not worth its own synthesis round-trip — it is
@@ -134,14 +135,17 @@ class AITTSManager {
     }
 
     extractPlainText(content) {
-        // Strip <think>/<thinking> blocks (model reasoning). The opening tag may
-        // carry attributes (`<think time="2.4">`), and while streaming the block
-        // is still open — strip that too, or the reasoning gets read aloud and
-        // the plain text later *shrinks* when the closing tag lands, which stalls
-        // the streaming offset for the rest of the turn.
-        let cleaned = content
+        // Prima il nostro filtro: <think> con attributi, chiuso o ancora aperto in
+        // streaming. extractThinkingBlocks tiene come risposta il corpo di un
+        // <think> aperto a inizio testo (modelli che non lo chiudono mai), e in
+        // streaming leggerebbe il ragionamento ad alta voce; il testo poi si
+        // accorcia alla chiusura e l'offset dello streaming si blocca.
+        const senzaThink = content
             .replace(/<think(?:ing)?\b[^>]*>[\s\S]*?<\/think(?:ing)?>/gi, '')
             .replace(/<think(?:ing)?\b[^>]*>[\s\S]*$/i, '');
+        // Poi la divisione della bolla di chat (upstream #6719): <thought>,
+        // <mm:think>, prefissi "Thinking:" ecc. non vengono letti.
+        let cleaned = extractThinkingBlocks(senzaThink).content;
 
         // Create a temporary div to parse HTML/markdown
         const temp = document.createElement('div');
