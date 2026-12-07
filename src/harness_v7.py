@@ -256,7 +256,8 @@ _NOME_ARTICOLO = "osint_articolo"
 # "articolo2" (T21, o1/o2 dal vivo): "apri l'articolo" accendeva anche _NAVIGA ("apri"/"open"), i browser_* restavano e il
 # modello apriva la pagina con browser_open (scheda di approvazione) invece di osint_articolo. Con articolo2 una domanda
 # di notizia senza indirizzo web esplicito perde i browser_*; con url, sito, pagina o link restano.
-_WEB_ESPLICITO = re.compile(r"(?i)https?://|www\.|\b(?:sito|site|pagina|page|browser|link|url|youtube)\b")
+_WEB_ESPLICITO = re.compile(r"(?i)https?://|www\.|\b(?:sito|site|pagina|page|browser|link|url|youtube)\b"
+                            r"|\b[\w-]+\.(?:it|com|org|net|eu|info|io|co\.uk)\b")  # dominio nudo (REVISORE #433)
 
 
 def vuole_solo_articolo(domanda: str, fl) -> bool:

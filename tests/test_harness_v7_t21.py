@@ -46,6 +46,8 @@ def test_articolo2_toglie_i_browser_sulle_notizie_senza_indirizzo():
     assert nomi("apri l'articolo sul porto di Odessa") == ["osint_web"]
     assert nomi("open the story about the Suez closure") == ["osint_web"]
     assert "browser_open" in nomi("apri l'articolo sul sito del Guardian")  # sito esplicito: resta
+    assert "browser_open" in nomi("apri l'articolo su repubblica.it")  # dominio nudo: resta
+    assert "browser_open" in nomi("open the article on bbc.co.uk")
     assert "browser_open" in nomi("apri youtube")  # nessuna notizia: come prima
     assert "browser_open" in nomi("apri l'articolo sul porto di Odessa", {"browser", "articolo"})  # senza articolo2: come prima
 
