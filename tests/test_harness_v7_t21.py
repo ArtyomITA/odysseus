@@ -54,3 +54,13 @@ def test_articolo2_toglie_i_browser_sulle_notizie_senza_indirizzo():
 
 def test_scrape_conta_nel_limite_web():
     assert "mcp__windows__Scrape" in h.WEB and h.WEB_MAX == 2
+
+
+def test_camere2_chiama_anche_fuori_lista():
+    dom = "Ci sono telecamere pubbliche vicino al Colosseo a Roma?"
+    p = {"messages": [{"role": "system", "content": "x"}, {"role": "user", "content": dom}],
+         "tools": [{"type": "function", "function": {"name": "osint_telecamere"}}]}
+    ultimo = lambda fl: v7.trasforma(p, dom, fl)["messages"][-1]["content"]  # noqa: E731
+    assert v7.RICETTA_CAMERE2 in ultimo({"ricette", "telecamere", "camere2"}) and v7.RICETTA_CAMERE not in ultimo({"ricette", "telecamere", "camere2"})
+    assert v7.RICETTA_CAMERE in ultimo({"ricette", "telecamere"})  # senza camere2: come prima
+    assert "not Italy" not in v7.RICETTA_CAMERE2

@@ -222,6 +222,13 @@ RICETTA_CAMERE = ("- Public traffic cameras (USA, Canada, UK, Spain, Netherlands
                   "Australia, New Zealand; not Italy): ONE call to osint_telecamere(luogo, domanda). domanda = ONE question "
                   "about the scene (traffic, snow, rain, visibility); the frame is looked at inside the call. Say what the "
                   "frame shows and which camera; never identify people or read plates; no camera in the area = say so.")
+# camere2 (T21, c3 vivo): con "not Italy" il modello rifiutava Roma senza chiamare; il catalogo cresce e lo strumento
+# da' comunque le piu' vicine con la distanza: si chiama una volta anche fuori lista e si dice cosa torna.
+RICETTA_CAMERE2 = ("- Public traffic cameras near a place: ONE call to osint_telecamere(luogo, domanda), also for a place "
+                   "outside the listed countries (Italy too): the catalog grows and the call returns the nearest cameras "
+                   "with their distance. domanda = ONE question about the scene (traffic, snow, rain, visibility); the frame "
+                   "is looked at inside the call. Say what the frame shows and which camera; never identify people or read "
+                   "plates; if none is near, say there is no public camera there and how far the nearest one is.")
 _NOME_CAMERE = "osint_telecamere"
 
 
@@ -738,7 +745,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "recon" in fl and any(_nome(t) in _NOMI_RECON for t in p.get("tools") or []):  # T7: solo se offerti
             righe.append(RICETTA_RECON)
         if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # T8: solo se offerta
-            righe.append(RICETTA_CAMERE)
+            righe.append(RICETTA_CAMERE2 if "camere2" in fl else RICETTA_CAMERE)
         if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in p.get("tools") or []):  # T9: solo se offerto
             righe.append(RICETTA_ARTICOLO)
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
