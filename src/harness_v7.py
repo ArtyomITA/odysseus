@@ -253,6 +253,17 @@ RICETTA_ARTICOLO = ("- To SHOW a news item to the user on the dashboard: osint_a
 _NOME_ARTICOLO = "osint_articolo"
 
 
+# "articolo2" (T21, o1/o2 dal vivo): "apri l'articolo" accendeva anche _NAVIGA ("apri"/"open"), i browser_* restavano e il
+# modello apriva la pagina con browser_open (scheda di approvazione) invece di osint_articolo. Con articolo2 una domanda
+# di notizia senza indirizzo web esplicito perde i browser_*; con url, sito, pagina o link restano.
+_WEB_ESPLICITO = re.compile(r"(?i)https?://|www\.|\b(?:sito|site|pagina|page|browser|link|url|youtube)\b")
+
+
+def vuole_solo_articolo(domanda: str, fl) -> bool:
+    t = h.pulisci(domanda)
+    return "articolo" in fl and "articolo2" in fl and bool(_ARTICOLO.search(t)) and not _WEB_ESPLICITO.search(t)
+
+
 def schemi_articolo(domanda: str) -> list:
     """osint_articolo (copia) se la domanda chiede di aprire una notizia; [] se no."""
     if not _ARTICOLO.search(h.pulisci(domanda)):
@@ -452,6 +463,7 @@ _FANTASMI = {"get_workspace", "list_cookbook_servers", "manage_calendar", "manag
              "osint_storico"} | _MEDIA_FILE
 # "browser2" (T21, ra5 di H13d): con "browser" gli strumenti browser_* escono dalla lista, ma il system prompt li insegnava
 # ancora (browser_open/read/find...): il modello cercava browser_open, non c'era, e ripiegava su App(Chrome) + Click a vuoto.
+# Si tolgono le frasi, non le righe intere: la meta' desktop di "Two worlds" resta (nota di REVISORE, #425).
 _BROWSER = frozenset({"browser_back", "browser_click", "browser_find", "browser_more", "browser_open", "browser_read",
                       "browser_type"})
 _CONTESTO = "[Context — current date/time"
@@ -545,10 +557,28 @@ async def esegui_intento_mappa(content: str, ctx: dict) -> dict:
     return {"output": testa + "\n" + out[:4000], "exit_code": 0}
 
 
-def _togli_righe_fantasma(testo: str, offerti: set, fantasmi=_FANTASMI) -> str:
+def togli_frasi_browser(testo: str, offerti: set) -> str:
+    """browser2: dalle righe che insegnano browser_* non offerti toglie solo le frasi (. o ;) che li nominano; la meta'
+    desktop della stessa riga resta ("Two worlds. DESKTOP ... `mcp__windows__*`."). Riga vuota = tolta."""
+    via = [n for n in _BROWSER if n not in offerti]
+    if not via:
+        return testo
+    rx = re.compile(r"(?<![\w])(?:" + "|".join(map(re.escape, sorted(via))) + r")(?![\w])")
     fuori = []
     for riga in testo.split("\n"):
-        nominati = {n for n in fantasmi if re.search(rf"(?<![\w]){re.escape(n)}(?![\w])", riga)}
+        if not rx.search(riga):
+            fuori.append(riga)
+            continue
+        resto = " ".join(f for f in re.split(r"(?<=[.;])\s+", riga) if not rx.search(f)).strip()
+        if resto not in ("", "-"):
+            fuori.append(resto if resto.startswith("- ") or not riga.startswith("- ") else "- " + resto)
+    return "\n".join(fuori)
+
+
+def _togli_righe_fantasma(testo: str, offerti: set) -> str:
+    fuori = []
+    for riga in testo.split("\n"):
+        nominati = {n for n in _FANTASMI if re.search(rf"(?<![\w]){re.escape(n)}(?![\w])", riga)}
         if nominati - offerti:
             continue
         fuori.append(riga)
@@ -632,17 +662,17 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             if "descrizioni3" in fl and n in _DESC_PREPEND3:
                 d = _DESC_PREPEND3[n] + d
             f["description"] = d
-    if "browser" in fl and not _NAVIGA.search(dom):  # prima di pulisci (righe fantasma)
+    if "browser" in fl and (not _NAVIGA.search(dom) or vuole_solo_articolo(dom, fl)):  # prima di pulisci (righe fantasma)
         p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith("browser_")]
     if "pulisci" in fl:
-        fantasmi = (_FANTASMI | _BROWSER) if "browser2" in fl else _FANTASMI
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
             if s.startswith("The user is asking for map/navigation"):
                 s = s.split("\n\n", 1)[1] if "\n\n" in s else s
             s = _togli_sezione(s, "## Odysseus local-machine mode")
             offerti = {_nome(t) for t in p.get("tools") or []}
-            m[0]["content"] = _togli_righe_fantasma(s, offerti, fantasmi)
+            s = _togli_righe_fantasma(s, offerti)
+            m[0]["content"] = togli_frasi_browser(s, offerti) if "browser2" in fl else s
         else:
             offerti = {_nome(t) for t in p.get("tools") or []}
         nuovi = [m[0]] if m else []
@@ -663,7 +693,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             # restano come al giro 1 (idempotenza, prefisso stabile)
             c = str(nuovi[k]["content"])
             testa, sep, coda = c.rpartition("\n\n\n\n") if "\n\n\n\n" in c else (c, "", "")
-            nuovi[k]["content"] = _togli_righe_fantasma(testa, offerti, fantasmi) + sep + coda
+            testa = _togli_righe_fantasma(testa, offerti)
+            nuovi[k]["content"] = (togli_frasi_browser(testa, offerti) if "browser2" in fl else testa) + sep + coda
         p["messages"] = m = nuovi
     if "lingua" in fl and m:
         s = m[0]["content"]
