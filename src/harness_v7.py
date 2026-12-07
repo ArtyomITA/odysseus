@@ -222,13 +222,14 @@ RICETTA_CAMERE = ("- Public traffic cameras (USA, Canada, UK, Spain, Netherlands
                   "Australia, New Zealand; not Italy): ONE call to osint_telecamere(luogo, domanda). domanda = ONE question "
                   "about the scene (traffic, snow, rain, visibility); the frame is looked at inside the call. Say what the "
                   "frame shows and which camera; never identify people or read plates; no camera in the area = say so.")
-# camere2 (T21, c3 vivo): con "not Italy" il modello rifiutava Roma senza chiamare; il catalogo cresce e lo strumento
-# da' comunque le piu' vicine con la distanza: si chiama una volta anche fuori lista e si dice cosa torna.
+# camere2 (T21, c3 vivo): con "not Italy" il modello rifiutava Roma senza chiamare; l'Italia c'e' (ASPI):
+# si chiama una volta anche fuori lista e si riporta cosa torna nel raggio.
 RICETTA_CAMERE2 = ("- Public traffic cameras near a place: ONE call to osint_telecamere(luogo, domanda), also for a place "
-                   "outside the listed countries (Italy too, ASPI motorways): the call returns the nearest cameras "
-                   "with their distance. domanda = ONE question about the scene (traffic, snow, rain, visibility); the frame "
-                   "is looked at inside the call. Say what the frame shows and which camera; never identify people or read "
-                   "plates; if none is near, say there is no public camera there and how far the nearest one is.")
+                   "outside the listed countries (Italy too, ASPI motorways): the call returns the cameras within "
+                   "raggio_km with their distance. domanda = ONE question about the scene (traffic, snow, rain, visibility); "
+                   "the frame is looked at inside the call. Say what the frame shows and which camera; never identify people "
+                   "or read plates; if it returns none, say there is no public camera within that radius (a larger "
+                   "raggio_km, max 50, may help).")
 _NOME_CAMERE = "osint_telecamere"
 
 
