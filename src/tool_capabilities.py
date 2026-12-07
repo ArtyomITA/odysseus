@@ -316,7 +316,7 @@ _register(
         "osint_zona", "osint_dettaglio", "osint_cerca", "osint_recon",
         "osint_web", "osint_rischio", "osint_storico", "osint_geocode",
         "osint_cyber", "osint_radio", "osint_satellite", "osint_telecamere",
-        "fin_mercati", "fin_appalti", "fin_insider", "fin_archivio",
+        "osint_percorso", "fin_mercati", "fin_appalti", "fin_insider", "fin_archivio",
     },
     ToolEffect.BROKERED_NETWORK_READ,
     # ShadowBroker OSINT/financial feeds: brokered reads of external sources

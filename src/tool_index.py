@@ -235,6 +235,7 @@ BUILTIN_TOOL_DESCRIPTIONS: Dict[str, str] = {
     "osint_sar": "Radar satellite (SAR) through night and clouds: ground anomalies, scene search, watched areas. Italian: radar satellitare, anomalie al suolo, di notte, sotto le nuvole.",
     "osint_telecamere": "Public traffic and road cameras near a place, with a live frame looked at by the eyes: traffic, snow, rain, fog, queues. Italian: telecamere del traffico, webcam, com'e' il traffico, neve al passo, vicino a.",
     "osint_articolo": "Open on the user's dashboard the dossier of a news item already in the feed (shows, does not read). Italian: apri l'articolo, mostrami la notizia, apri il dossier.",
+    "osint_percorso": "Driving route between two places: distance, time, closures and incidents on the road, cameras along it. Italian: quanto ci vuole da X a Y, strada tra X e Y, percorso, chiusure stradali.",
     "fin_mercati": "Live markets: price of a named stock or crypto, defense, tech and crypto quotes, price spikes paired with headlines, financial news. Italian: quotazione, prezzo delle azioni, come sta in borsa, mercati, borse.",
     "fin_appalti": "US federal defense contracts: who won, how much, where. Italian: appalti, commesse militari, contratti della difesa.",
     "fin_insider": "Insider trades and the MSPR index of defense companies. Italian: insider, chi vende azioni, MSPR.",

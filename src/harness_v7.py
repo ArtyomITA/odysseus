@@ -44,7 +44,7 @@ from src import harness_p5 as h
 # H11c la sera (H10d + confine, memoria, scrivi: banco v4 con turni PC e memoria, H11b 96/98 contro 91/98, m7 4/4),
 # H12b la notte del 7 (H11c + meteo2: get_weather sulle domande di meteo, 117/118 contro 114/118 su 59 domande)
 PREDEFINITI = ("appunti,articolo,browser,ciclo,confine,descrizioni,descrizioni2,descrizioni3,fresco,giorno2,intenti,lingua,"
-               "memoria,meteo2,obbligo,obbligo2,panoramica,prossimo,pulisci,recon,ricette,rilancio,scrivi,strumenti,"
+               "memoria,meteo2,obbligo,obbligo2,panoramica,percorso,prossimo,pulisci,recon,ricette,rilancio,scrivi,strumenti,"
                "telecamere,tetto8k")
 _FILE_STRUMENTI = Path(__file__).with_name("harness_v7_strumenti.json")
 
@@ -257,6 +257,37 @@ def schemi_articolo(domanda: str) -> list:
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_ARTICOLO]
 
 
+# "percorso" (7 dic notte, T10): osint_percorso (strada fra due luoghi, incidenti, telecamere lungo il tragitto) entra se la
+# domanda ha una parola da percorso E due luoghi ("da X a Y", "from X to Y", "tra X e Y"). Fuori: treni, navi, aerei, rete.
+_PERC_PAROLA = re.compile(
+    r"(?i)\b(?:percors\w*|itinerari\w*|indicazioni\s+stradali|quanto\s+(?:ci\s+vuole|tempo\s+(?:ci\s+vuole|in\s+(?:macchina|auto)))"
+    r"|in\s+(?:macchina|auto)|traffico\s+(?:sulla|lungo|tra)|strada\s+tra|route\s+(?:from|between)|driving\s+(?:directions|route)"
+    r"|(?:drive|driving)\s+(?:from|time)|how\s+long\s+(?:to|does\s+it\s+take\s+to)\s+drive|road\s+(?:conditions|closures)"
+    r"|closures\s+on\s+the\s+road|chiusure\s+(?:stradali|sulla\s+strada))\b")
+_PERC_LUOGHI = re.compile(
+    r"(?i)\b(?:da|from|tra|between)\s+[\w'’.-]+(?:\s+[\w'’.-]+){0,3}?\s+(?:a|to|e|and)\s+[\w'’.-]{2,}")
+_PERC_NO = re.compile(
+    r"(?i)\b(?:nav\w*|ship\w*|vessel\w*|aere\w*|volo|voli|flight\w*|aereo|treno|treni|train\w*|rete|network\w*|bgp|pacchett\w*"
+    r"|packet\w*|missil\w*|drone\w*|satellit\w*|orbit\w*|bus|autobus|bici\w*|a\s+piedi|walking)\b")
+RICETTA_PERCORSO = ("- Driving route between two places: ONE call osint_percorso(da, a); never repeat the same pair. Report "
+                    "distance, time, closures and cameras from the result. No incident listed means none in the feeds "
+                    "(8 US states, California, London, Netherlands), not that the road is clear.")
+_NOME_PERCORSO = "osint_percorso"
+
+
+def vuole_percorso(domanda: str) -> bool:
+    t = h.pulisci(domanda)
+    return bool(_PERC_PAROLA.search(t) and _PERC_LUOGHI.search(t) and not _PERC_NO.search(t))
+
+
+def schemi_percorso(domanda: str) -> list:
+    """osint_percorso (copia) se la domanda chiede una strada fra due luoghi; [] se no."""
+    if not vuole_percorso(domanda):
+        return []
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_PERCORSO]
+
+
 def data_italiana(testo: str) -> str:
     """'Today is Sunday, ... (2026-12-06)' del blocco di contesto -> 'domenica 6 dicembre 2026' ('' se manca)."""
     t = _OGGI.search(str(testo or ""))
@@ -296,6 +327,8 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
         lista += [s for s in schemi_telecamere(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "articolo" in flag():  # solo sulle domande "apri la notizia / l'articolo" (T9); dopo le telecamere
         lista += [s for s in schemi_articolo(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
+    if "percorso" in flag():  # solo sulle domande di strada fra due luoghi (T10)
+        lista += [s for s in schemi_percorso(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "intenti" in flag():
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
@@ -523,6 +556,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_CAMERE)
         if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in p.get("tools") or []):  # T9: solo se offerto
             righe.append(RICETTA_ARTICOLO)
+        if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
+            righe.append(RICETTA_PERCORSO)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente

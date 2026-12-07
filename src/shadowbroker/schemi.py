@@ -521,6 +521,32 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "osint_percorso",
+            "description": (
+                "Driving route between two places: distance, drive time, main "
+                "turns, traffic incidents and closures near the road, and public "
+                "traffic cameras along it (pass a camera id to osint_telecamere "
+                "to look at it). Use for 'quanto ci vuole da X a Y', 'strada tra "
+                "X e Y', 'route from X to Y', road closures. ONE call per "
+                "question (it can take 10-40 s). Not for flights, ships or "
+                "network traffic. No incident listed does not mean a clear road: "
+                "the incident feeds cover only 8 US states, California, London "
+                "and the Netherlands."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "da": {"type": "string", "description": "Start place, e.g. 'Odessa' or 'Torino, Italy'"},
+                    "a": {"type": "string", "description": "Destination place"},
+                    "telecamere": {"type": "integer", "description": "Cameras to list along the road (default 3, max 8)"},
+                },
+                "required": ["da", "a"],
+            },
+        },
+    },
 ]
 
 

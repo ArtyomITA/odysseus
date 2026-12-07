@@ -1338,6 +1338,48 @@ class ArticoloTool(_Base):
                                   "never 'opened' or 'on screen'."})
 
 
+def _passaggi_chiave(steps, quanti=6):
+    """Le svolte che contano di un percorso: le piu' lunghe, in ordine di marcia (non le 200 istruzioni)."""
+    righe = [s for s in (steps or []) if isinstance(s, dict) and s.get("instruction")]
+    scelte = sorted(sorted(range(len(righe)), key=lambda i: -float(righe[i].get("distance_km") or 0))[:quanti])
+    return [{"istruzione": str(righe[i]["instruction"])[:120], "strada": ", ".join(righe[i].get("roads") or [])[:60],
+             "km": righe[i].get("distance_km")} for i in scelte]
+
+
+class PercorsoTool(_Base):
+    """osint_percorso: percorso stradale fra due luoghi con incidenti, chiusure e telecamere lungo la strada (comando
+    route_report di ShadowBroker, in prosa e senza geometria ne' indirizzi dei fotogrammi)."""
+
+    def run(self, a, ctx):
+        from src.shadowbroker.client import get_client
+        da = str(a.get("da") or a.get("from") or "").strip()
+        a_ = str(a.get("a") or a.get("to") or "").strip()
+        if not da or not a_:
+            return _errore("osint_percorso: servono due luoghi (da, a)")
+        quante = int(_numero(a.get("telecamere"), 3, 0, 8))
+        try:
+            r = _comando_riprovando(get_client(), "route_report", {"from": da[:120], "to": a_[:120], "cameras": quante,
+                                                                    "traffic": True, "compact": True}, 75)
+        except Exception as e:
+            return _errore(f"osint_percorso: {str(e)[:200]}")
+        r = r or {}
+        rotta = r.get("route") or {}
+        cam = r.get("cameras") or {}
+        scelte = [c for c in (cam.get("picked") or []) if isinstance(c, dict) and c.get("id")
+                  and not str(c["id"]).upper().startswith("ALPR")]
+        out: Dict[str, Any] = {
+            "riassunto": r.get("summary"), "distanza_km": rotta.get("distance_km"), "durata_min": rotta.get("duration_min"),
+            "passaggi": _passaggi_chiave(rotta.get("steps")),
+            "telecamere": {"vicine_al_percorso": cam.get("near_route"), "scelte": [
+                {"id": c["id"], "nome": c.get("name"), "fonte": c.get("agency"), "km_dalla_partenza": c.get("along_km"),
+                 "fuori_strada_km": c.get("off_route_km"), "fotogramma": c.get("snapshot")} for c in scelte]},
+        }
+        note = [r.get(k) for k in ("incidents_note", "cameras_note") if r.get(k)]
+        if note:
+            out["nota"] = " ".join(note) + " Ask again in a minute; do not repeat the call now."
+        return _consegna(out)
+
+
 SHADOWBROKER_TOOL_HANDLERS = {
     "osint_situazione": SituazioneTool().execute,
     "osint_notizie": NotizieTool().execute,
@@ -1359,6 +1401,7 @@ SHADOWBROKER_TOOL_HANDLERS = {
     "osint_sar": SarTool().execute,
     "osint_telecamere": CamereTool().execute,
     "osint_articolo": ArticoloTool().execute,
+    "osint_percorso": PercorsoTool().execute,
     "fin_mercati": MercatiTool().execute,
     "fin_appalti": AppaltiTool().execute,
     "fin_insider": InsiderTool().execute,

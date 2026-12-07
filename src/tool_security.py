@@ -173,6 +173,7 @@ PLAN_MODE_READONLY_TOOLS = {
     "osint_radio",
     "osint_satellite",
     "osint_telecamere",
+    "osint_percorso",
     "fin_mercati",
     "fin_appalti",
     "fin_insider",
