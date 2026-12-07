@@ -419,8 +419,46 @@ RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', lu
                "pass is not proof that nothing happened.")
 RICETTA_SAR = ("- Radar satellite: osint_sar(azione='scene' or 'copertura' with luogo) says which radar passes cover an area; "
                "'anomalie' lists detections when the service has them. Say what is listed; no detection is not proof of calm.")
+# "vista" (7 dic notte, bus della mappa di ShadowBroker: get_view_state, select_entity, clear_selection, map_focus con raggio):
+# osint_vista entra solo se la domanda parla di cio' che l'utente ha sulla mappa (sto guardando, in questa zona, l'aereo
+# selezionato) o chiede di inquadrare un'area con un raggio / aprire o chiudere una scheda. Quando entra, osint_mappa nella lista
+# dichiara anche raggio_km, bounds, seleziona, deseleziona (con_bus_mappa). Lessico di sola lettura, parole-oggetto nelle NO.
+# parole-oggetto: aerei, navi e simili (le stesse in tutte le alternative sull'elemento selezionato)
+_OGG_VISTA = r"aere\w*|nave|navi|volo|voli|yacht|barca|jet|elicotter\w*|aircraft|plane|ship|vessel|flight|helicopter|boat"
+_VISTA = re.compile(
+    r"(?i)\b(?:(?:che\s+(?:zona|area|posto|parte)|dove)\s+(?:sto|stiamo)\s+(?:guardando|vedendo|inquadrando)"
+    r"|(?:zona|area|parte|mappa)\s+che\s+(?:sto|stiamo)\s+(?:guardando|vedendo|inquadrando)"
+    r"|(?:cosa|che\s+cosa|quello\s+che|ci[oò]\s+che)\s+(?:sto|stiamo)\s+(?:guardando|vedendo|inquadrando)"
+    r"(?=\s*(?:[?.!]|$|adesso|ora\b|in\s+questo\s+momento|qui\b|sulla\s+mappa|nella\s+mappa|sul\s+cruscotto))"
+    r"|(?:sto|stiamo)\s+(?:guardando|inquadrando)\b[^.?!]{0,30}\b(?:mappa|cruscotto|dashboard)"
+    r"|(?:vedo|vediamo|vedi|c['’]?\s*[eè]|ho|abbiamo|visibil[ei])\s+(?:sulla|nella|sul|nel)\s+(?:mia\s+|nostra\s+)?(?:mappa|cruscotto|dashboard|vista)"
+    r"|(?:sulla|nella|sul)\s+(?:mia\s+)?(?:mappa|cruscotto)\s+(?:adesso|ora|in\s+questo\s+momento)"
+    r"|(?:in|di)\s+quest(?:['’]\s*|[ao]\s+)(?:zona|area)\b|(?:zona|area)\s+(?:visibile|inquadrata)"
+    r"|what\s+(?:am\s+i|are\s+we)\s+(?:looking\s+at|seeing)|what(?:['’]s|\s+is)\s+(?:on|in)\s+(?:my|the)\s+(?:map|dashboard|view)"
+    r"|(?:visible|shown|open)\s+(?:on|in)\s+(?:my|the)\s+(?:map|dashboard)|(?:this|current)\s+(?:view|area|region)\s+(?:on|of)\s+(?:the\s+|my\s+)?map"
+    r"|(?:quest['’]?\s*aere\w*|quest[oa]\s+(?:aere[oi]|nave|volo)|this\s+(?:aircraft|plane|ship|vessel|flight))"
+    r"|che\s+(?:" + _OGG_VISTA + r")\s+[eè]['’]?\s+(?:questo|questa|quello|quella)(?:\s+selezionat\w*)?"
+    r"|what\s+(?:aircraft|plane|ship|vessel|flight|helicopter|boat)\s+is\s+(?:this|that)"
+    r"|(?:" + _OGG_VISTA + r"|elemento|oggetto)\s+(?:che\s+)?(?:ho\s+|abbiamo\s+|i\s+)?"
+    r"(?:selezionat\w*|cliccat\w*|selected|clicked)"
+    r"|(?:selezionat\w*|cliccat\w*|selected|clicked)\s+(?:\w+\s+){0,2}(?:" + _OGG_VISTA + r")"
+    r"|(?:chiudi|togli|nascondi|close)\s+(?:la\s+|the\s+)?(?:scheda|card)"
+    r"|(?:apri|mostra|open|show|seleziona|select)\s+(?:la\s+)?(?:scheda|card)\s+(?:dell\W*|del\s+|della\s+|di\s+|of\s+(?:the\s+)?|for\s+(?:the\s+)?)(?:" + _OGG_VISTA + r"|icao|mmsi)"
+    r"|(?:seleziona|select|clicca\s+su|click\s+on)\s+(?:l\W*|la\s+|il\s+|the\s+)?(?:" + _OGG_VISTA + r")\b"
+    r"|(?:inquadr\w*|frame|zoom\w*\s+(?:su|sull|on)|centra\w*)[^.?!]{0,60}?\b(?:raggio|radius|riquadro|bounds|bounding\s+box|\d+\s*(?:km|chilometr\w*))"
+    r"|(?:raggio|radius)\s+(?:di\s+|of\s+)?\d+\s*(?:km|chilometr\w*)[^.?!]{0,40}?\b(?:mappa|map|centra\w*|inquadr\w*|zoom\w*))(?=\W|$)")
+# solo parole-oggetto (mai verbi o parole d'evento): un gioco, un film, il browser non sono la mappa
+_VISTA_NO = re.compile(
+    r"(?i)\b(?:biglietto|biglietti|lego|gioco|giochi|giocattol\w*|game|minecraft|film|serie|libro|canzone"
+    r"|modellin\w*|telecomand\w*|videogioc\w*|ricetta|foto|screenshot|webcam|netflix|youtube|televisione|streaming|browser|chrome|firefox)\b|\bschermo\s+del\s+(?:pc|computer)\b")
+RICETTA_VISTA = ("- What the user has on the map: osint_vista() reads the dashboard's view (visible box, centre, zoom, selected aircraft "
+                 "or ship, items in view). Then osint_zona(luogo='lat,lng', raggio_km) for what is in that area, or osint_cerca "
+                 "for the selected item. To frame an area: osint_mappa(azione='centra', raggio_km=N) or bounds=[w,s,e,n]; "
+                 "azione='seleziona' (id or query) asks for an aircraft/ship card, 'deseleziona' closes it. Say 'requested', not "
+                 "'opened'. No dashboard open = say so, do not guess.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
-_FAMIGLIE_4B = (("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),
+_FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
+                ("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),
                 ("sorveglianza", "osint_sorveglianza", _SORV, _SORV_NO, RICETTA_SORV),
                 ("storico", "osint_storico", _STORICO, _STORICO_NO, RICETTA_STORICO),
                 ("rischio", "osint_rischio", _RISCHIO, _RISCHIO_NO, RICETTA_RISCHIO),
@@ -483,6 +521,20 @@ def _nome(t):
     return (t.get("function") or {}).get("name") or t.get("name") or ""
 
 
+def con_bus_mappa(lista: list) -> list:
+    """Con osint_vista nel turno, osint_mappa dichiara anche raggio_km, bounds e seleziona/deseleziona (bus della mappa)."""
+    if not any(_nome(t) == "osint_vista" for t in lista):
+        return lista
+    from src.shadowbroker.schemi import mappa_con_bus
+    return [mappa_con_bus(t) if _nome(t) == "osint_mappa" else t for t in lista]
+
+
+def vuole_solo_vista(domanda: str, fl) -> bool:
+    """"Apri la scheda dell'aereo" accende anche _NAVIGA ("apri"/"open"): con la vista e senza un indirizzo web esplicito i
+    browser_* escono (come vuole_solo_articolo), il modello usa osint_mappa(seleziona) e non una finestra da approvare."""
+    return "vista" in fl and "osint_vista" in nomi_4b(domanda, fl) and not _WEB_ESPLICITO.search(h.pulisci(domanda))
+
+
 def strumenti_fissi(disabilitati=(), domanda="") -> list:
     """Lista fissa (copie), meno gli strumenti che il profilo disabilita; + l'intento mappa se acceso; con "meteo2"
     e una domanda di meteo, get_weather in coda (cosi' agent_loop lo considera offerto; stesso posto del banco)."""
@@ -502,6 +554,7 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
     if "percorso" in flag():  # solo sulle domande di strada fra due luoghi (T10)
         lista += [s for s in schemi_percorso(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     lista += [s for s in schemi_4b(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
+    lista = con_bus_mappa(lista)
     if "intenti" in flag():
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
@@ -671,7 +724,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             if "descrizioni3" in fl and n in _DESC_PREPEND3:
                 d = _DESC_PREPEND3[n] + d
             f["description"] = d
-    if "browser" in fl and (not _NAVIGA.search(dom) or vuole_solo_articolo(dom, fl)):  # prima di pulisci (righe fantasma)
+    if "browser" in fl and (not _NAVIGA.search(dom) or vuole_solo_articolo(dom, fl) or vuole_solo_vista(dom, fl)):  # prima di pulisci (righe fantasma)
         p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith("browser_")]
     if "pulisci" in fl:
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""

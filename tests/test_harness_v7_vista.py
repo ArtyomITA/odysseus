@@ -1,0 +1,117 @@
+"""Flag "vista" dell'harness v7 (7 dic notte, bus della mappa di ShadowBroker): osint_vista entra in lista solo se la domanda
+parla di cio' che l'utente ha sulla mappa, o chiede di inquadrare un'area con un raggio, o di aprire/chiudere la scheda di un
+aereo o di una nave. Con lui in lista osint_mappa dichiara anche raggio_km, bounds, seleziona, deseleziona."""
+import pytest
+
+from src import harness_v7 as v7
+
+SI = [
+    "Cosa sto guardando sulla mappa?", "che zona sto guardando adesso?", "cosa vedo sulla mappa in questo momento",
+    "cosa c'è in quest'area?", "cosa succede in questa zona della mappa?", "What am I looking at?",
+    "what's on my map right now", "dimmi di questo aereo che ho selezionato", "analizza la nave selezionata",
+    "chiudi la scheda", "inquadra Roma con un raggio di 50 km", "centra la mappa su Kiev con raggio 100 km",
+    "zoom su Taiwan, raggio 200 km", "raggio di 30 km attorno a Gaza sulla mappa",
+    "apri la scheda dell'aereo con icao24 3c6444", "seleziona l'aereo selezionato prima", "seleziona la nave Ever Given",
+    "what is the aircraft I clicked?", "close the card",
+    "che aereo e' questo?", "che nave è questa?", "che aereo e' quello selezionato?", "what plane is this?",
+    "quanti aerei ci sono nella zona che sto guardando?", "quanto vale la nave selezionata, prezzo stimato?",
+    "e' in vendita lo yacht selezionato?", "dimmi del jet che ho selezionato", "apri la scheda dell'elicottero con icao24 3c6444",
+]
+NO = [
+    "Cosa sto guardando su Netflix?", "prenota un biglietto per Roma", "qual è il raggio di Giove?",
+    "che film sto guardando stasera", "centra la mappa su Roma", "mostrami la mappa dei voli militari",
+    "dove si trova Kharkiv?", "compra un modellino di aereo selezionato", "come cambio il raggio in Minecraft?",
+    "cosa c'è nel mio schermo del pc", "che tempo fa a Milano?", "chi ha vinto la partita?", "ciao", "mostrami la mappa",
+    "chiudi la scheda del browser", "cosa sta succedendo nel mondo?", "dov'è adesso Air Force One?", "quali satelliti passano sopra Kyiv?",
+]
+
+
+@pytest.fixture
+def con_vista(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS", "v7")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,vista,cerca,sar")
+
+
+def _nomi(lista):
+    return [v7._nome(t) for t in lista]
+
+
+def _mappa(lista):
+    return next(t for t in lista if v7._nome(t) == "osint_mappa")
+
+
+@pytest.mark.parametrize("domanda", SI)
+def test_lessico_si(domanda, con_vista):
+    assert "osint_vista" in v7.nomi_4b(domanda), domanda
+
+
+@pytest.mark.parametrize("domanda", NO)
+def test_lessico_no(domanda, con_vista):
+    assert "osint_vista" not in v7.nomi_4b(domanda), domanda
+
+
+def test_senza_il_flag_non_cambia_niente(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS", "v7")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,cerca")
+    base = v7.strumenti_fissi(domanda="ciao")
+    for d in SI:
+        lista = v7.strumenti_fissi(domanda=d)
+        assert "osint_vista" not in _nomi(lista)
+        assert _mappa(lista) == _mappa(base)  # la mappa standard della lista fissa non ha il bus
+
+
+def test_con_vista_la_mappa_dichiara_il_bus_e_la_lista_fissa_resta_intatta(con_vista):
+    base = _mappa(v7.strumenti_fissi(domanda="ciao"))
+    assert "seleziona" not in base["function"]["parameters"]["properties"]["azione"]["enum"]
+    lista = v7.strumenti_fissi(domanda="Cosa sto guardando sulla mappa?")
+    assert _nomi(lista)[-1] == "osint_vista" and len(lista) == 39
+    pr = _mappa(lista)["function"]["parameters"]["properties"]
+    assert {"seleziona", "deseleziona"} <= set(pr["azione"]["enum"]) and {"raggio_km", "bounds", "query"} <= set(pr)
+    # una seconda chiamata parte di nuovo dalla lista fissa pulita (nessuna copia sporca)
+    assert "seleziona" not in _mappa(v7.strumenti_fissi(domanda="ciao"))["function"]["parameters"]["properties"]["azione"]["enum"]
+
+
+def test_con_bus_mappa_e_idempotente_e_non_tocca_le_altre_liste(con_vista):
+    lista = v7.strumenti_fissi(domanda="Cosa sto guardando sulla mappa?")
+    assert v7.con_bus_mappa(lista) == lista
+    senza = v7.strumenti_fissi(domanda="ciao")
+    assert v7.con_bus_mappa(senza) is senza
+
+
+def test_vista_ha_la_precedenza_ma_al_massimo_due(con_vista):
+    d = "cosa sto guardando sulla mappa? dov'è adesso Air Force One? e il radar satellitare sul porto di Odessa?"
+    voluti = v7.nomi_4b(d)
+    assert len(voluti) == 2 and voluti[0] == "osint_vista"
+
+
+def test_profilo_che_disabilita_osint_vista_vince(con_vista):
+    lista = v7.strumenti_fissi(disabilitati={"osint_vista"}, domanda="Cosa sto guardando sulla mappa?")
+    assert "osint_vista" not in _nomi(lista)
+    assert "seleziona" not in _mappa(lista)["function"]["parameters"]["properties"]["azione"]["enum"]
+
+
+def test_ricetta_solo_con_lo_strumento(con_vista):
+    def giro(dom):
+        p = {"messages": [{"role": "system", "content": "sys"},
+                          {"role": "user", "content": f"[Context — current date/time: x]\n\n\n\n{dom}"}],
+             "tools": v7.strumenti_fissi(domanda=dom)}
+        return v7.trasforma(p, dom, {"ricette", "strumenti", "vista"})["messages"][-1]["content"]
+    assert v7.RICETTA_VISTA in giro("Cosa sto guardando sulla mappa?")
+    assert v7.RICETTA_VISTA not in giro("com'è il tempo a Roma?")
+
+
+def _tools_dopo(dom, flag):
+    p = {"messages": [{"role": "system", "content": "sys"},
+                      {"role": "user", "content": "[Context — current date/time: x]\n\n\n\n" + dom}],
+         "tools": [{"type": "function", "function": {"name": "browser_open", "parameters": {}}}] + v7.strumenti_fissi(domanda=dom)}
+    return _nomi(v7.trasforma(p, dom, flag)["tools"])
+
+
+def test_apri_la_scheda_toglie_i_browser_un_indirizzo_li_tiene(con_vista):
+    fl = {"browser", "vista"}
+    assert "browser_open" not in _tools_dopo("apri la scheda dell'aereo con icao24 3c6444", fl)
+    assert "browser_open" not in _tools_dopo("open the card of the aircraft I selected", fl)
+    assert "browser_open" in _tools_dopo("apri la pagina https://www.adsbexchange.com e dimmi cosa sto guardando sulla mappa", fl)
+    assert "browser_open" in _tools_dopo("apri il sito del Louvre", fl)
+    assert "browser_open" in _tools_dopo("apri la scheda del browser", fl)
+    assert "browser_open" in _tools_dopo("apri la scheda dell'aereo con icao24 3c6444", {"browser"})  # senza "vista" come prima
