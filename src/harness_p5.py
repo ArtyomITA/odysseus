@@ -105,7 +105,8 @@ _PREFISSI_PC = ("mcp__windows__", "browser_")
 # Strumenti che il banco conosceva: solo questi si tolgono. Gli altri di Odysseus (mail, documenti...) restano.
 _NOTI = set().union(*DOMINIO_STRUMENTI.values()) | {"extract_text", "inspect_media", "transcribe_media"}
 
-WEB = {"web_search", "web_fetch", "osint_web"}
+# mcp__windows__Scrape legge una pagina web come web_fetch: conta nel limite (T21, ra5 di H13d lo usava per scavalcarlo)
+WEB = {"web_search", "web_fetch", "osint_web", "mcp__windows__Scrape"}
 WEB_MAX = 2
 WEB_LIMITE = "Search limit reached (2). Answer now with what you found and say what is missing."
 RIPETUTA = "Already called with these same arguments: the result is above. Use it, or answer."

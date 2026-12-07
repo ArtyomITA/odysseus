@@ -382,6 +382,13 @@ RICETTA_SORV = ("- Persistent watch: call osint_sorveglianza(azione='elenca') fi
 RICETTA_STORICO = ("- Map state in the past: osint_storico(azione='elenca') lists the saved snapshots, 'riproduci' (with id) replays "
                    "one, 'cattura' saves the situation now. Only the snapshots that exist can be replayed: say which times are "
                    "available. Prices and companies over past days are fin_archivio, not this.")
+# "storico2" (T21, st1 di H13d): con la ricetta notizie ("the feeds come first; they are live") il modello rispondeva a
+# "com'era la situazione 3 ore fa" con osint_situazione di adesso, spacciandolo per il passato.
+RICETTA_STORICO2 = ("- The map or the world in the past ('3 ore fa', 'ieri', 'how was it yesterday'): osint_storico, not "
+                    "the live feeds (they only show now). azione='elenca' lists the saved snapshots, then 'riproduci' "
+                    "(with id) the one nearest to that time; 'cattura' saves the situation now. Say the time of the "
+                    "snapshot you use; if none is near, say which times exist. Prices and companies over past days are "
+                    "fin_archivio, not this.")
 RICETTA_RISCHIO = ("- Where risk is building: osint_rischio(azione='classifica') for the ranking, 'dossier' with a region for one "
                    "place. It is a forward-looking model, not live incidents (those are osint_allerte): say it is a model score.")
 RICETTA_RADIO = ("- Radio near a place or an aircraft: osint_radio(azione='scanner' | 'kiwisdr', luogo) or azione='acars' with aereo "
@@ -424,7 +431,8 @@ def schemi_4b(domanda: str, fl=None) -> list:
 def ricette_4b(offerti, fl=None) -> list:
     """Le ricette dei soli strumenti 4b che stanno nella lista del turno (con il loro flag acceso)."""
     fl = flag() if fl is None else fl
-    return [r for f, nome, _si, _no, r in _FAMIGLIE_4B if f in fl and nome in offerti]
+    return [RICETTA_STORICO2 if f == "storico" and "storico2" in fl else r
+            for f, nome, _si, _no, r in _FAMIGLIE_4B if f in fl and nome in offerti]
 
 
 def data_italiana(testo: str) -> str:
@@ -442,6 +450,10 @@ _FANTASMI = {"get_workspace", "list_cookbook_servers", "manage_calendar", "manag
              "private_browser", "web_search", "web_fetch", "trigger_research", "youtube_tool", "host_shell", "bash",
              "browser_more", "osint_situazione", "osint_allerte", "osint_cerca", "osint_recon", "osint_rischio",
              "osint_storico"} | _MEDIA_FILE
+# "browser2" (T21, ra5 di H13d): con "browser" gli strumenti browser_* escono dalla lista, ma il system prompt li insegnava
+# ancora (browser_open/read/find...): il modello cercava browser_open, non c'era, e ripiegava su App(Chrome) + Click a vuoto.
+_BROWSER = frozenset({"browser_back", "browser_click", "browser_find", "browser_more", "browser_open", "browser_read",
+                      "browser_type"})
 _CONTESTO = "[Context — current date/time"
 _STRUMENTI = None
 
@@ -533,10 +545,10 @@ async def esegui_intento_mappa(content: str, ctx: dict) -> dict:
     return {"output": testa + "\n" + out[:4000], "exit_code": 0}
 
 
-def _togli_righe_fantasma(testo: str, offerti: set) -> str:
+def _togli_righe_fantasma(testo: str, offerti: set, fantasmi=_FANTASMI) -> str:
     fuori = []
     for riga in testo.split("\n"):
-        nominati = {n for n in _FANTASMI if re.search(rf"(?<![\w]){re.escape(n)}(?![\w])", riga)}
+        nominati = {n for n in fantasmi if re.search(rf"(?<![\w]){re.escape(n)}(?![\w])", riga)}
         if nominati - offerti:
             continue
         fuori.append(riga)
@@ -623,13 +635,14 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
     if "browser" in fl and not _NAVIGA.search(dom):  # prima di pulisci (righe fantasma)
         p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith("browser_")]
     if "pulisci" in fl:
+        fantasmi = (_FANTASMI | _BROWSER) if "browser2" in fl else _FANTASMI
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
             if s.startswith("The user is asking for map/navigation"):
                 s = s.split("\n\n", 1)[1] if "\n\n" in s else s
             s = _togli_sezione(s, "## Odysseus local-machine mode")
             offerti = {_nome(t) for t in p.get("tools") or []}
-            m[0]["content"] = _togli_righe_fantasma(s, offerti)
+            m[0]["content"] = _togli_righe_fantasma(s, offerti, fantasmi)
         else:
             offerti = {_nome(t) for t in p.get("tools") or []}
         nuovi = [m[0]] if m else []
@@ -650,7 +663,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             # restano come al giro 1 (idempotenza, prefisso stabile)
             c = str(nuovi[k]["content"])
             testa, sep, coda = c.rpartition("\n\n\n\n") if "\n\n\n\n" in c else (c, "", "")
-            nuovi[k]["content"] = _togli_righe_fantasma(testa, offerti) + sep + coda
+            nuovi[k]["content"] = _togli_righe_fantasma(testa, offerti, fantasmi) + sep + coda
         p["messages"] = m = nuovi
     if "lingua" in fl and m:
         s = m[0]["content"]
