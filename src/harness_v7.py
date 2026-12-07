@@ -216,7 +216,8 @@ _CAM_CONTESTO = re.compile(
 _CAM_NO = re.compile(
     r"(?i)\b(?:mia|mio|miei|mie|my|frontal\w*|posterior\w*|selfie|telefon\w*|cellulare|smartphone|iphone|android|pc|computer"
     r"|portatile|laptop|schermo|screen|screenshot|accendi|spegni|attiva|disattiva|zoom|teams|meet|obs|linux|windows|macos"
-    r"|driver|funziona|non\s+parte|near\s+me|vicino\s+a\s+me|qui\s+vicino|di\s+casa|a\s+casa|home|security\s+cameras?)\b")
+    r"|driver|funziona|non\s+parte|near\s+me|vicino\s+a\s+me|qui\s+vicino|di\s+casa|a\s+casa|home|security\s+cameras?"
+    r"|videosorveglian\w*|legal\w*|illegal\w*|lecit\w*|normativ\w*|privacy|gdpr|legge|leggi)\b")
 RICETTA_CAMERE = ("- Public traffic cameras (USA, Canada, UK, Spain, Netherlands, Finland, Nordics, Hong Kong, Taiwan, "
                   "Australia, New Zealand; not Italy): ONE call to osint_telecamere(luogo, domanda). domanda = ONE question "
                   "about the scene (traffic, snow, rain, visibility); the frame is looked at inside the call. Say what the "
@@ -242,7 +243,8 @@ def schemi_telecamere(domanda: str) -> list:
 _ARTICOLO = re.compile(
     r"(?i)\b(?:apri|aprimi|apra|mostrami|mostra|fammi\s+vedere|portami|open|show\s+me|bring\s+up|pull\s+up)\s+"
     r"(?:(?:la|il|lo|l['’]|the|an?|that|quella|quello|questa|questo)\s*)?"
-    r"(?:notizia|articolo|dossier|article|story|news\s+item)\b|\bdossier\s+della\s+notizia\b")
+    r"(?:notizia|articolo|dossier(?!\s+(?:su|sul|sull\w*|sui|sugli|sulle|di|del|dell\w*|dello|della|dei|degli|delle|on|about|for|per)\b)"
+    r"|article|story|news\s+item)\b|\bdossier\s+della\s+notizia\b")
 RICETTA_ARTICOLO = ("- To SHOW a news item to the user on the dashboard: osint_articolo(url) with the exact url of an "
                     "osint_notizie / osint_dettaglio result; with no url, call osint_notizie first. It only requests the "
                     "display: say 'requested', never 'opened'. To READ an article, use osint_notizie with its url.")
@@ -268,7 +270,9 @@ _PERC_LUOGHI = re.compile(
     r"(?i)\b(?:da|from|tra|between)\s+[\w'’.-]+(?:\s+[\w'’.-]+){0,3}?\s+(?:a|to|e|and)\s+[\w'’.-]{2,}")
 _PERC_NO = re.compile(
     r"(?i)\b(?:nav\w*|ship\w*|vessel\w*|aere\w*|volo|voli|flight\w*|aereo|treno|treni|train\w*|rete|network\w*|bgp|pacchett\w*"
-    r"|packet\w*|missil\w*|drone\w*|satellit\w*|orbit\w*|bus|autobus|bici\w*|a\s+piedi|walking)\b")
+    r"|packet\w*|missil\w*|drone\w*|satellit\w*|orbit\w*|bus|autobus|bici\w*|a\s+piedi|walking"
+    r"|formativ\w*|carriera|career|lavorativ\w*|professional\w*|studi\w*|junior|senior|stagista|manager|apprendist\w*"
+    r"|didattic\w*|terapeutic\w*|clinic\w*|training|learning|crescita)\b")
 RICETTA_PERCORSO = ("- Driving route between two places: ONE call osint_percorso(da, a); never repeat the same pair. Report "
                     "distance, time, closures and cameras from the result. No incident listed means none in the feeds "
                     "(8 US states, California, London, Netherlands), not that the road is clear.")

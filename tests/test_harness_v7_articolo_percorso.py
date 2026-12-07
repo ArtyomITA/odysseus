@@ -8,14 +8,16 @@ from src import harness_v7 as v7
 ART_SI = ["apri l'articolo sul porto di Odessa", "open the story about the Suez closure", "mostrami il dossier della notizia",
           "aprimi la notizia sul blackout", "show me the article about Kherson", "fammi vedere l'articolo",
           "Pull up the news item on the port strike", "apri il dossier della notizia sul porto"]
-ART_NO = ["leggi l'articolo sul porto di Odessa", "riassumi l'articolo", "mostrami sulla mappa le navi", "che notizie ci sono su Odessa",
+ART_NO = ["mostrami il dossier su Putin", "show me the dossier on Rosneft", "apri il dossier di Odessa",
+          "leggi l'articolo sul porto di Odessa", "riassumi l'articolo", "mostrami sulla mappa le navi", "che notizie ci sono su Odessa",
           "apri Google", "apri il blocco note", "mostrami le notizie di oggi", "open the calculator", "show me the news",
           "apri la mappa", "Cosa dice l'articolo?"]
 PERC_SI = ["quanto ci vuole in macchina da Odessa a Mykolaiv?", "che traffico c'e' sulla strada tra Torino e Milano",
            "route from Kyiv to Lviv with road closures", "driving directions from Atlanta to Savannah",
            "how long to drive from Seattle to Portland?", "percorso da Roma a Napoli", "indicazioni stradali da Torino a Aosta",
            "quanto tempo in macchina da Madrid a Valencia", "road closures between Boston and New York"]
-PERC_NO = ["traffico aereo su Milano", "traffico di rete", "il percorso della nave da Odessa a Istanbul", "strada",
+PERC_NO = ["percorso formativo da junior a senior", "il percorso di carriera da stagista a manager",
+           "percorso di studi da Matematica a Fisica", "traffico aereo su Milano", "traffico di rete", "il percorso della nave da Odessa a Istanbul", "strada",
            "quanto ci vuole da Roma a Milano in treno?", "che volo c'e' da Roma a Milano", "il percorso del missile da Gaza a Tel Aviv",
            "il percorso del pacchetto da Londra a Tokyo", "mostrami la strada", "quanto ci vuole",
            "da Roma a Milano in bici quanto ci vuole", "Che tempo fa da Roma a Milano?"]

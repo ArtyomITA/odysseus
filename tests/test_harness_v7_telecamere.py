@@ -13,7 +13,8 @@ SI = ["Fammi vedere le telecamere del traffico ad Atlanta", "Ci sono telecamere 
       "Quali telecamere stradali ci sono a Madrid?", "traffic camera on I-95 near Boston",
       "webcam dal vivo del Ponte di Brooklyn", "Are there any public cameras in Helsinki?",
       "Mostrami una webcam di Hong Kong"]
-NO = ["Accendi la telecamera del mio pc", "La webcam frontale non funziona", "Che telecamera consigli per il telefono?",
+NO = ["le telecamere di videosorveglianza a Roma sono legali?", "normativa privacy sulle telecamere a Milano",
+      "Accendi la telecamera del mio pc", "La webcam frontale non funziona", "Che telecamera consigli per il telefono?",
       "Come configuro la telecamera IP di casa mia", "Prenota una camera a Roma", "Quali sono le migliori fotocamere?",
       "How do security cameras work?", "Camera d'albergo a Venezia", "Zoom: la webcam non parte in Teams",
       "cameras near me", "Che meteo c'e' a Roma?", "Che traffico c'e' sull'A1?", "The camera of the iPhone 15",
