@@ -27,7 +27,8 @@ SI = {
                     "radio della polizia a Napoli", "broadcastify feeds for Texas", "HFDL messages for N123AB"],
     "osint_satellite": ["quali satelliti passano sopra Kyiv nelle prossime 12 ore?", "check for a thermal signature from satellite near Kherson",
                         "secondo il satellite c'è un incendio vicino a Pozzuoli?", "which satellites fly over Taiwan tonight",
-                        "c'è una firma termica a Sebastopoli?", "controlla Sentinel-2 su Mariupol", "passaggi dei satelliti su Gaza"],
+                        "c'è una firma termica a Sebastopoli?", "controlla Sentinel-2 su Mariupol", "passaggi dei satelliti su Gaza",
+                        "quando passa la ISS sopra Milano?"],
     "osint_sar": ["cosa vede il radar satellitare sopra il porto di Odessa?", "SAR radar coverage over Kharkiv",
                   "ci sono anomalie radar sotto le nuvole vicino a Gaza?", "Sentinel-1 scenes over Crimea",
                   "synthetic aperture radar passes near Mariupol", "scene radar su Suez"],
@@ -37,17 +38,26 @@ NO = [
     "prenotami un volo Roma-Londra per domani", "quanto costa un yacht di venti metri nuovo?", "dov'è il bagno?",
     "dov'è il file della relazione?", "che aereo è meglio per un viaggio lungo?", "trova il ristorante migliore",
     "dammi il profilo LinkedIn di Mario Rossi", "chi è il proprietario di questo repository?",
+    "trova la registrazione della riunione di ieri", "dov'è il mio aereo? il volo AZ610 è in ritardo",
+    "dov'è il cargo che ho ordinato su Amazon?", "dov'è il mio aereo modellino telecomandato?",
+    "dove si trova la nave dei pirati in Monkey Island?",
     # sorveglianza
+    "fammi sapere quando decolla il mio volo", "avvisami se il mio volo ha ritardo",
+    "avvisami se il mio aereo atterra in ritardo, sono a Fiumicino a prendere la nonna",
     "avvisami domani alle 8 di chiamare Marco", "come funziona la videosorveglianza in un condominio?",
     "avvisami se piove domani", "monitora la CPU del server", "ricordami di comprare il latte", "tieni d'occhio il prezzo del bitcoin",
     "notificami quando finisce il download", "ho una sorveglianza sanitaria da fare",
     # storico
     "com'era il prezzo di Leonardo ieri?", "salva questo testo negli appunti: riunione alle 10", "fai uno snapshot dello schermo",
     "com'era la situazione in Ucraina nel 2014?", "crea uno snapshot del database", "salva il file sul desktop",
+    "com'era la situazione del progetto 3 giorni fa nel repository?", "salva lo stato della partita",
     # rischio
     "che rischio ho se vendo le azioni Leonardo adesso?", "qual è il rischio di allergia alle noci per un bambino?",
     "quanto è a rischio informatico l'Italia?", "regioni a rischio sismico in Italia", "ho un hotspot wifi sul telefono",
     "rischio di investimento in oro", "le regioni italiane a rischio alluvione",
+    "quali regioni italiane sono a rischio idrogeologico?", "hotspot mobile consigliato per viaggiare",
+    # sar
+    "i volontari SAR della Croce Rossa hanno bisogno di una mano", "il SAR della guardia costiera ha salvato dei migranti",
     # radio
     "scansiona questo documento con lo scanner e salvalo in PDF", "che frequenza ha Radio Deejay a Milano?",
     "installa uno scanner di porte", "fammi una radiografia del torace", "metti la playlist alla radio",

@@ -308,7 +308,9 @@ _CERCA = re.compile(
     + r"(?=\W|$)|\bmmsi\s*:?\s*\d{7,9}\b|\bimo\s*:?\s*\d{7}\b|\bair\s*force\s+one\b|\byacht\s+(?:di|of|owned\s+by)\s+\w")
 _CERCA_NO = re.compile(
     r"(?i)\b(?:prenot\w*|biglietto|biglietti|crociera|vacanz\w*|quanto|cost\w*|prezz\w*|compr\w*|vend\w*|noleggi\w*|lego|gioc\w*"
-    r"|game|minecraft|film|serie|ricetta|libro|canzone)\b")
+    r"|game|minecraft|film|serie|ricetta|libro|canzone|riunion\w*|meeting|call|chiamat\w*|audio|podcast|ritard\w*|delay\w*"
+    r"|ordinat\w*|amazon|modellin\w*|telecomand\w*|pirat\w*|monkey"
+    r"|cancellat\w*)\b|\b(?:il\s+mio|la\s+mia|i\s+miei|le\s+mie|my)\s+(?:vol[oi]|aere[oi]|nav[ei]|flights?|planes?|ships?)\b")
 _SORV = re.compile(
     r"(?i)\b(?:avvis\w+|avvert\w+|notific\w+|fammi\s+(?:sapere|avvisare)|tieni\s+d['’]\s*occhio|tenere\s+d['’]\s*occhio|sorveglia\w*"
     r"|monitora\w*|segnalami|alert\s+me|notify\s+me|let\s+me\s+know|keep\s+(?:an\s+)?eye|watch\s+(?:for|out))\b"
@@ -320,7 +322,8 @@ _SORV = re.compile(
 _SORV_NO = re.compile(
     r"(?i)\b(?:videosorveglian\w*|sanitari\w*|epidemiolog\w*|baby|bambin\w*|neonat\w*|figli\w*|cane|gatto|ricordami|promemoria"
     r"|reminder|sveglia|calendario|appuntamento|riunione|meeting|compleanno|email|mail|prezzo|quotazion\w*|borsa|bitcoin|azion\w*"
-    r"|pacco|spedizion\w*|treno|autobus|pioggia|meteo|temperatura|batteria|download|build|test|cron)\b")
+    r"|pacco|spedizion\w*|treno|autobus|pioggia|meteo|temperatura|batteria|download|build|test|cron|ritard\w*|delay\w*)\b"
+    r"|\b(?:il\s+mio|la\s+mia|i\s+miei|le\s+mie|my)\s+(?:vol[oi]|aere[oi]|nav[ei]|flights?|planes?|ships?)\b")
 _STORICO = re.compile(
     r"(?i)\bsnapshot\w*|\btime\s*machine\b|\bmacchina\s+del\s+tempo\b"
     r"|\bcom['’]?\s*era\s+(?:la\s+)?(?:situazione|mappa|quadro|mondo)\b[^.?!]{0,40}\b(?:ore|ora|minuti|giorni|ieri|stamattina|stanotte)\b"
@@ -330,7 +333,8 @@ _STORICO = re.compile(
     r"|\b(?:replay|riproduci)\s+(?:the\s+)?(?:snapshot|situazione)\w*")
 _STORICO_NO = re.compile(
     r"(?i)\b(?:schermo|screen|desktop|finestra|window|pc|computer|browser|vm|disco|database|db|docker|container|prezz\w*|quotaz\w*"
-    r"|azion\w*|borsa|stock|price|bitcoin|crypto|titol\w*|chat|conversazion\w*|email|mail|file|document\w*|foto|git|commit|backup)\b")
+    r"|azion\w*|borsa|stock|price|bitcoin|crypto|titol\w*|chat|conversazion\w*|email|mail|file|document\w*|foto|git|commit|backup"
+    r"|progett\w*|repository|repo|partita|gioco|game|salvataggio)\b")
 _RISCHIO = re.compile(
     r"(?i)\brischio\s+(?:geopolitic\w*|strategic\w*)|\bgeopolitical\s+risk\b"
     r"|\b(?:regioni|region|regions|paesi|countries|aree|zone|areas)\b[^.?!]{0,40}\b(?:rischio|risk)\b"
@@ -341,7 +345,8 @@ _RISCHIO = re.compile(
     r"|\bhotspot\w*|\bpunti\s+caldi\b|\bprossim[ae]\s+(?:crisi|guerra)\b")
 _RISCHIO_NO = re.compile(
     r"(?i)\b(?:salute|cardio\w*|allergi\w*|malatti\w*|tumor\w*|diabet\w*|finanziari\w*|credito|mercato|investimen\w*|assicura\w*"
-    r"|sismic\w*|terremot\w*|alluvion\w*|frana|incendi\w*|vulcan\w*|informatic\w*|cibernetic\w*|cyber|privacy|gdpr|lavoro|wi-?fi"
+    r"|sismic\w*|terremot\w*|alluvion\w*|idrogeolog\w*|frana|incendi\w*|vulcan\w*|informatic\w*|cibernetic\w*|cyber|privacy|gdpr|lavoro|wi-?fi"
+    r"|mobile|smartphone|tethering|viagg\w*|travel\w*|router"
     r"|telefon\w*|cellulare|router|internet)\b")
 _RADIO = re.compile(
     r"(?i)\bkiwi\s*sdr\b|\bsdr\s+(?:receivers?|ricevitor\w*|online|vicin\w*|near)\b|\bacars\b|\bhfdl\b|\bvdl\s*2\b|\bdatalink\b"
@@ -356,7 +361,9 @@ _SAT = re.compile(
     r"(?i)\bsatellit\w*[^.?!]{0,40}\b(?:pass\w+|sorvol\w+|sopra|overfl\w+|overhead|termic\w*|thermal|incendi\w*|fiamme|esplosion\w*|fuoco)\b"
     r"|\b(?:pass\w+|sorvol\w+|overfl\w+|overpass\w*)\b[^.?!]{0,30}\bsatellit\w*|\bquali\s+satellit\w*|\bwhich\s+satellites?\b"
     r"|\b(?:firma|firme|signature|signatures|anomali\w+)\s+(?:termic\w*|thermal)\b|\bthermal\s+(?:signature|anomal\w+|hotspot|check)\w*"
-    r"|\bsentinel[-\s]?2\b|\bswir\b|\bnasa\s+firms\b|\bviirs\b|\bmodis\b")
+    r"|\bsentinel[-\s]?2\b|\bswir\b|\bnasa\s+firms\b|\bviirs\b|\bmodis\b"
+    r"|\b(?:iss|stazione\s+spaziale|space\s+station)\b[^.?!]{0,40}\b(?:pass\w+|sopra|sorvol\w+|overhead|over)\b"
+    r"|\b(?:quando|when)\b[^.?!]{0,30}\b(?:iss|stazione\s+spaziale|space\s+station)\b")
 _SAT_NO = re.compile(
     r"(?i)\b(?:radar|abbonament\w*|parabola|sky|decoder|tv|televisi\w*|dazn|starlink|navigatore|gps|google\s+(?:maps|earth)|street\s+view"
     r"|meteo\w*|previsioni|geostazionar\w*|spiega\w*|explain)\b")
@@ -367,7 +374,8 @@ _SAR = re.compile(
     r"|\b(?:sotto\s+le\s+nuvole|through\s+(?:the\s+)?clouds?|under\s+the\s+clouds?)\b[^.?!]{0,40}\bradar\b)")
 _SAR_NO = re.compile(
     r"(?i)\b(?:search\s+and\s+rescue|ricerca\s+e\s+soccorso|soccorso|salvataggio|rescue|riyal\w*|valut\w*|cambi\w*|convert\w*"
-    r"|eur|euro|usd|dollar\w*|assorbimento|absorption|wi-?fi|smartphone|cellulare|telefon\w*)\b|\bSAR\s*\d|\d+\s*SAR\b")
+    r"|eur|euro|usd|dollar\w*|assorbimento|absorption|wi-?fi|smartphone|cellulare|telefon\w*|croce\s+rossa|red\s+cross"
+    r"|guardia\s+costiera|coast\s*guard|cnsas|elisoccorso|naufrag\w*|migranti|migrants)\b|\bSAR\s*\d|\d+\s*SAR\b")
 RICETTA_CERCA = ("- One precise aircraft, ship or yacht, or who owns it: osint_cerca(query) with the name, callsign, registration or "
                  "MMSI; relazioni=true adds sanctions and links, contesto=true what is around it. No match = say it is not in "
                  "the live feeds (state aircraft and ships with the transponder off often are not).")
@@ -693,7 +701,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_ARTICOLO)
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
-        righe += ricette_4b({_nome(t) for t in p.get("tools") or []})  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        righe += ricette_4b({_nome(t) for t in p.get("tools") or []}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente
