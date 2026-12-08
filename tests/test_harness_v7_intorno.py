@@ -23,7 +23,8 @@ SI = ["che succede qui", "Che sta succedendo a Kherson?", "e' sicuro andare a Kh
 NO = ["e' sicuro investire in bitcoin?", "che succede al mio pc?", "che succede nella serie?", "che succede se premo invio?",
       "cosa sta succedendo in Medio Oriente adesso?", "che succede in Ucraina?", "ciao", "meteo a Roma",
       "e' sicuro questo link?", "e' sicuro uscire con la febbre?", "e' pericoloso guidare con la neve?",
-      "is it safe to go swimming after eating?", "cosa succede a Natale?"]  # REVISORE #1019
+      "is it safe to go swimming after eating?", "cosa succede a Natale?",  # REVISORE #1019
+      "e' sicuro andare in Ucraina adesso?", "cosa succede la prossima settimana?", "is it safe to travel in Ukraine?"]
 
 
 @pytest.mark.parametrize("domanda", SI)

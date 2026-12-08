@@ -713,15 +713,16 @@ RICETTA_SEGNI = ("- Map PINS and pin GROUPS of the assistant: osint_segni(azione
 # Kherson", "c'e' pericolo vicino a me"). Il codice fa la catena (osint_intorno: un giro, una lista), il modello sceglie.
 # Solo "a <Citta'>": "in" porta paesi e regioni ("in Medio Oriente", "in Ucraina"), troppo larghi per un raggio di 50 km.
 _INTORNO = re.compile(
-    r"(?i)\b(?:che|cosa|cos['’])\s*(?:sta\s+)?succe(?:de|dendo)\s+(?:qui|qua|intorno|attorno|vicino|li|l[aà]|da\s+queste\s+parti"
+    r"(?i)\b(?:che|cosa|cos['’])\s*(?:sta\s+)?succe(?:de|dendo)\s+(?:qui|qua|intorno|attorno|vicino|lì|là|da\s+queste\s+parti"
     r"|nella\s+(?:mia\s+)?zona|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
     r"|\b(?:c['’]\s*(?:e['’]|[eè])|ci\s+sono?)\s+(?:\w+\s+){0,2}(?:pericol\w*|minacc\w*|allarm\w*|attacch\w*|bombardament\w*|scontr\w*)"
     r"\s+(?:qui|qua|intorno|attorno|vicino|nella\s+(?:mia\s+)?zona|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
-    # "e' sicuro + verbo" solo con un luogo dopo: "e' sicuro uscire con la febbre?" non e' una domanda di pericolo (REVISORE #1019)
+    # "e' sicuro + verbo" solo con un luogo dopo: "e' sicuro uscire con la febbre?" non e' una domanda di pericolo (REVISORE #1019);
+    # niente "in" anche qui: "andare in Ucraina" e' un paese, 50 km dal suo centro non dicono nulla (REVISORE #1032)
     r"|\b(?:[eè]|e['’])\s+(?:sicuro|pericoloso|rischioso)\s+(?:andare|restare|rimanere|stare|uscire|viaggiare|tornare|passare"
-    r"|guidare)(?:\s+\S+){0,2}?\s+(?:(?:a|ad|in|verso|per)\s+(?-i:[A-ZÀ-Ý])|(?:qui|qua|lì|là|di\s+casa)\b)"  # li/la senza accento sono articoli ("con la neve")
+    r"|guidare)(?:\s+\S+){0,2}?\s+(?:(?:a|ad|verso|per)\s+(?-i:[A-ZÀ-Ý])|(?:qui|qua|lì|là|di\s+casa)\b)"  # li/la senza accento sono articoli ("con la neve")
     r"|\bsono\s+in\s+pericolo\b|\bcom['’]\s*(?:e['’]|[eè])\s+la\s+situazione\s+(?:qui|qua|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
-    r"|\bis\s+it\s+(?:safe|dangerous)\s+to\s+(?:go|travel|stay|drive)(?:\s+\S+){0,2}?\s+(?:(?:to|in|near)\s+(?-i:[A-Z])"
+    r"|\bis\s+it\s+(?:safe|dangerous)\s+to\s+(?:go|travel|stay|drive)(?:\s+\S+){0,2}?\s+(?:(?:to|near)\s+(?-i:[A-Z])"
     r"|(?:here|there)\b)"
     r"|\bwhat['’]?s?\s+(?:is\s+)?(?:happening|going\s+on)\s+(?:here|around\s+(?:me|here)|near\s+me)\b"
     r"|\bany\s+danger\s+(?:here|near\s+me|around\s+(?:me|here))\b")
