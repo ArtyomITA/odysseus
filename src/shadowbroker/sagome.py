@@ -106,10 +106,10 @@ SAGOME: Dict[str, Sagoma] = {
 
     # ── allerte ──────────────────────────────────────────────────────────
     "weather_alerts": Sagoma(
-        tieni=("event", "headline", "severity", "urgency", "certainty", "expires", "id"),
+        tieni=("event", "headline", "severity", "urgency", "certainty", "expires", "id", "source"),
         tronca={"headline": 200},
     ),
-    "earthquakes": Sagoma(tieni=("id", "mag", "place", "lat", "lng"), ordina_per="mag"),
+    "earthquakes": Sagoma(tieni=("id", "mag", "place", "lat", "lng", "source"), ordina_per="mag"),
     "firms_fires": Sagoma(
         tieni=("lat", "lng", "frp", "confidence", "acq_date", "brightness"),
         ordina_per="frp",

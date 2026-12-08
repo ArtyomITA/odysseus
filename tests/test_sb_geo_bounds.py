@@ -94,3 +94,17 @@ def test_allerte_senza_riquadro_a_30_km_non_la_trova(monkeypatch):
     e = {k: v for k, v in _emilia().items() if k != "bounds"}
     monkeypatch.setattr(B, "get_store", lambda: _Store({"weather_alerts": [e]}))
     assert B.allerte(luogo="45.05, 9.69", raggio_km=30)["trovate"] == 0
+
+
+def test_allerte_riporta_l_origine_del_dato(monkeypatch):
+    # T37: il backend segna da dove viene l'allerta (MeteoAlarm, INGV...), cosi' il modello lo dice
+    quake = {"_id": "q1", "mag": 3.1, "place": "Parma", "lat": 44.8, "lng": 10.3, "source": "ingv"}
+    monkeypatch.setattr(B, "get_store", lambda: _Store(
+        {"weather_alerts": [_emilia(source="meteoalarm")], "earthquakes": [quake]}))
+    voci = {v["fonte"]: v for v in B.allerte(luogo="45.05, 9.69", raggio_km=80)["allerte"]}
+    assert voci["meteo"]["origine"] == "meteoalarm" and voci["sismico"]["origine"] == "ingv"
+
+
+def test_sagome_tengono_source_per_allerte_e_terremoti():
+    from src.shadowbroker.sagome import SAGOME
+    assert "source" in SAGOME["weather_alerts"].tieni and "source" in SAGOME["earthquakes"].tieni

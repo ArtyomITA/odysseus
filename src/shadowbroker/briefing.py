@@ -988,7 +988,7 @@ def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
                 voci.append(v)
 
     aggiungi(dati.get("weather_alerts") or [],
-             lambda e: {"fonte": "meteo", "id": e.get("_id"), "cosa": e.get("event"),
+             lambda e: {"fonte": "meteo", "origine": e.get("source"), "id": e.get("_id"), "cosa": e.get("event"),
                         "testo": e.get("headline"), "gravita": e.get("severity"),
                         "urgenza": e.get("urgency"), "certezza": e.get("certainty"),
                         "scade": e.get("expires"), "km": e.get("_km")},
@@ -996,7 +996,7 @@ def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
                        + (1 if str(e.get("urgency", "")).lower() == "immediate" else 0))
 
     aggiungi(dati.get("earthquakes") or [],
-             lambda e: {"fonte": "sismico", "id": e.get("_id"),
+             lambda e: {"fonte": "sismico", "origine": e.get("source"), "id": e.get("_id"),
                         "cosa": f"terremoto M{e.get('mag')}", "testo": e.get("place"),
                         "lat": e.get("lat"), "lng": e.get("lng"), "km": e.get("_km")},
              lambda e: (e.get("mag") or 0) - 1.5)
