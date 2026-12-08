@@ -169,6 +169,29 @@ def test_occhi_spenti_restano_i_dati(mondo):
     assert d["telecamere"] and "eyes are off" in d["guardata"]["errore"] and not scaricati
 
 
+def test_immagine_non_vista_lo_dice_il_risultato(mondo, monkeypatch):
+    """U28: l'elenco, le sole dirette, gli occhi spenti, la clip rotta non sono un fotogramma guardato: nota esplicita."""
+    mondo([_cam(1), _cam(2)])
+    _, d = _esegui({"luogo": "33.7,-84.3"})
+    assert "Image not seen" in d["nota"] and "Do not describe traffic" in d["nota"] and "guardata" not in d
+    mondo([{**_cam(1, snap="clip", fonte="TfL"), "media_type": "hls"}])
+    _, d = _esegui({"luogo": "51.5,-0.1", "domanda": "Is it raining?"})
+    assert "Image not seen" in d["nota"]
+    mondo([_cam(1)], occhi=Occhi(attiva=False))
+    _, d = _esegui({"luogo": "33.7,-84.3", "domanda": "traffic?"})
+    assert "Image not seen" in d["nota"]
+    monkeypatch.setattr(T, "_scarica_clip", lambda base, ident: b"non e' un video")
+    mondo([_cam(1, snap="clip", fonte="ASPI")])
+    _, d = _esegui({"luogo": "44.4,11.3", "domanda": "traffic?"})
+    assert "Image not seen" in d["nota"]
+
+
+def test_fotogramma_guardato_niente_nota_di_non_visto(mondo):
+    mondo([_cam(1)])
+    _, d = _esegui({"luogo": "33.7,-84.3", "domanda": "How is the traffic?"})
+    assert d["guardata"]["risposta"] and "nota" not in d
+
+
 def test_backend_in_errore_e_un_errore_leggibile(mondo):
     mondo([], errore="command timed out after 30s")
     r, d = _esegui({"luogo": "33.7,-84.3"})
