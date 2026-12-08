@@ -1299,8 +1299,14 @@ class SorveglianzaTool(_Base):
     """
 
     def run(self, a, ctx):
+        from src import harness_v7
         from src.shadowbroker.client import get_client
         c = get_client()
+        if "sorv2" in harness_v7.flag():
+            return _sorv2(self, a, c)
+        return self._vecchio(a, c)
+
+    def _vecchio(self, a, c):
         azione = str(a.get("azione") or "elenca").strip().lower()
         try:
             if azione in ("avvisi", "alert", "notifiche"):
@@ -2547,6 +2553,81 @@ def _notizie2(a: Dict[str, Any]) -> Dict[str, Any]:
         t = _DISINFO.sub(" ", f"{tema or soggetto or ''}").strip() or None  # "disinformazione su Taiwan" -> "su Taiwan"
         out["disinformazione"] = briefing.fimi(t)
     return _consegna(out)
+
+
+# tipo di sorv2 -> (type di add_watch, params dal bersaglio, cosa dire). CONTRATTI 4.1.
+_TIPI_WATCH = {
+    "parola": ("keyword", lambda b: {"keyword": b, "include_telegram": True}, "news, GDELT or Telegram mentioning '{b}'"),
+    "telegram": ("telegram_rhetoric", lambda b: {"keywords": [b], "min_risk_score": 7},
+                 "Telegram posts about '{b}' with risk score 7 or more"),
+    "mercato": ("prediction_market", lambda b: {"query": b}, "a change in prediction markets about '{b}'"),
+    "callsign": ("track_callsign", lambda b: {"callsign": b.upper().replace(" ", "")}, "the callsign {B} appearing"),
+    "matricola": ("track_registration", lambda b: {"registration": b.upper().replace(" ", "")},
+                  "the aircraft registered {B} appearing"),
+}
+
+
+def _watch_attive(c) -> list:
+    """list_watches in righe corte: l'interfaccia non ha una scheda delle watch (A.14, B-26), le dice l'esito."""
+    try:
+        w = c.comando("list_watches", {}, timeout=15)
+    except Exception as e:
+        return [{"errore": f"list_watches failed: {str(e)[:80]}"}]
+    w = w.get("watches") if isinstance(w, dict) else w
+    out = []
+    for x in (w if isinstance(w, list) else []):
+        if not isinstance(x, dict):
+            continue
+        p = x.get("params") or {}
+        cosa = next((str(p[k]) for k in ("keyword", "keywords", "callsign", "registration", "query", "name", "mmsi")
+                     if p.get(k)), f"{p.get('lat')},{p.get('lng')} {p.get('radius_km')} km" if "lat" in p else "")
+        out.append({"id": x.get("id"), "tipo": x.get("type"), "cosa": cosa[:60], "scatti": x.get("fires", 0)})
+    return out
+
+
+def _sorv2(tool, a: Dict[str, Any], c) -> Dict[str, Any]:
+    """LOTTO 1b sorv2: `tipo` (parola, telegram, mercato, callsign, matricola) va su add_watch, che prima mancava (B-26:
+    lo schema prometteva 'news keyword' e finiva in track_entity). Ogni esito porta le watch attive. Le watch scattano
+    solo quando si chiede (avvisi o osint_situazione): nessun ascoltatore in sottofondo."""
+    tipo = str(a.get("tipo") or "").strip().lower()
+    bersaglio = str(a.get("bersaglio") or a.get("_testo") or "").strip()
+    azione = str(a.get("azione") or ("aggiungi" if (tipo or bersaglio or a.get("luogo")) else "elenca")).strip().lower()
+    if azione in ("avvisi", "alert", "notifiche"):
+        return tool._vecchio(a, c)
+    if tipo in _TIPI_WATCH and azione in ("aggiungi", "add"):
+        if not bersaglio:
+            return _errore(f"osint_sorveglianza aggiungi tipo={tipo}: serve il bersaglio (la parola, il callsign...): "
+                           f"chiedilo all'utente")
+        nome, params, frase = _TIPI_WATCH[tipo]
+        try:
+            r = c.comando("add_watch", {"type": nome, "params": params(bersaglio)}, timeout=20)
+        except Exception as e:
+            return _errore(f"osint_sorveglianza: watch NOT created ({str(e)[:150]}). Say it was not created.")
+        wid = r.get("id") if isinstance(r, dict) else None
+        if not wid:
+            return _errore(f"osint_sorveglianza: ShadowBroker returned no watch id ({str(r)[:120]}): "
+                           f"say it was not created.")
+        cosa = frase.format(b=bersaglio, B=bersaglio.upper().replace(" ", ""))
+        fuori = {"azione": "aggiungi", "creata": {"id": wid, "tipo": tipo, "cosa": cosa}}
+    else:
+        esito = tool._vecchio(dict(a, azione=azione), c)
+        if esito.get("exit_code") != 0:
+            return esito
+        fuori = json.loads(esito["output"])
+        fuori.pop("watch", None)  # l'elenco grezzo lo sostituisce 'attive'
+        e = fuori.get("esito")
+        wid = e.get("id") if isinstance(e, dict) else None
+        cosa = fuori.get("cosa_sorveglia") or (f"'{bersaglio}' (any entity with that name)" if bersaglio else "")
+    fuori["attive"] = _watch_attive(c)
+    if azione in ("aggiungi", "add") and wid:
+        fuori["leggi_cosi"] = (f"Say: watch created, id {wid}, it fires on {cosa}. It is saved and survives a restart. "
+                               f"Alerts are NOT pushed: they show up when the user asks 'ci sono avvisi?' "
+                               f"(osint_sorveglianza avvisi) or for the situation. Never promise 'ti avviso appena'. "
+                               f"Whether the target exists right now is unknown: do not claim you see it. "
+                               f"To remove it: rimuovi id {wid}.")
+    else:
+        fuori["leggi_cosi"] = "'attive' = every watch saved now (id, tipo, cosa, scatti = times fired so far)."
+    return _consegna(fuori)
 
 
 def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:

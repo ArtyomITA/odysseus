@@ -713,6 +713,13 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                            "('ci sono narrazioni false su Taiwan?')"},
     }, ("With tema or soggetto it also searches ShadowBroker's news cache (liveuamap, crowdthreat, Telegram) and "
         "Telegram posts by keyword ('cosa dicono su Telegram dell'attacco a Odessa?').")),
+    "sorv2": ("osint_sorveglianza", (), {
+        "tipo": {"type": "string", "enum": ["parola", "telegram", "mercato", "callsign", "matricola"],
+                 "description": "For 'aggiungi' with bersaglio: parola = news/GDELT/Telegram mentioning a word; "
+                                "telegram = risky Telegram posts on a topic; mercato = prediction markets on a topic; "
+                                "callsign = an aircraft callsign; matricola = an aircraft registration"},
+    }, ("Watches fire only when checked: the alerts show up with azione='avvisi' or in the situation, never pushed. "
+        "Every answer lists the active watches.")),
 }
 
 
