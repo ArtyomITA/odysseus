@@ -1718,12 +1718,50 @@ class SatelliteTool(_Base):
                          "hours": int(_numero(a.get("ore"), 24, 1, 72))}
                 r = c.http_post("/api/satellites/overflights", corpo, timeout=30)
                 return _consegna({"azione": "passaggi", "lat": lat, "lng": lng, "passaggi": r})
+            if azione in ("immagini", "images", "scene"):
+                return _consegna(self._immagini(lat, lng, c.http_get(
+                    "/api/ai/satellite-images", {"lat": lat, "lng": lng, "count": int(_numero(a.get("quante"), 3, 1, 5))},
+                    timeout=40)))
+            if azione in ("mostra", "show"):
+                sentinel = str(a.get("fonte") or "").strip().lower() in ("sentinel", "sentinel_hub", "copernicus")
+                args = {"lat": lat, "lng": lng}
+                if sentinel and a.get("preset"):
+                    args["preset"] = str(a["preset"])[:20]
+                r = c.comando("show_sentinel" if sentinel else "show_satellite", args, timeout=40)
+                r = r if isinstance(r, dict) else {}
+                scena = r.get("scene") if isinstance(r.get("scene"), dict) else {}
+                out = {"azione": "mostra", "lat": lat, "lng": lng, "richiesto": True,
+                       "data_scena": str(scena.get("datetime") or "")[:10] or None, "piattaforma": scena.get("platform"),
+                       "nota": r.get("note")}
+                out["leggi_cosi"] = (
+                    "The image was REQUESTED on the dashboard, not confirmed seen: say 'I asked the map to show the "
+                    "satellite image'. The scene date is when it was taken (often days ago), never 'today' unless it is "
+                    "today's date; no date = Esri mosaic, undated.")
+                return _consegna({k: v for k, v in out.items() if v is not None})
             # termico (default)
             r = c.http_get("/api/thermal/verify",
                            {"lat": lat, "lng": lng, "radius_km": _numero(a.get("raggio_km"), 10, 1, 100)}, timeout=40)
             return _consegna({"azione": "termico", "lat": lat, "lng": lng, "termico": r})
         except Exception as e:
             return _errore(f"osint_satellite {azione}: {str(e)[:180]}")
+
+    @staticmethod
+    def _immagini(lat, lng, r) -> Dict[str, Any]:
+        scene = [s for s in ((r or {}).get("scenes") or []) if isinstance(s, dict)] if isinstance(r, dict) else []
+        voci = []
+        for i, s in enumerate(scene, 1):
+            data = str(s.get("datetime") or "")[:10]
+            nuvole = s.get("cloud_cover")
+            etichetta = f"{s.get('platform') or 'Sentinel-2'} {data or 'undated'}"
+            if isinstance(nuvole, (int, float)):
+                etichetta += f", clouds {round(nuvole)}%"
+            sid = str(s.get("scene_id") or "")
+            voci.append({"n": i, "id": sid if _ID_OK.fullmatch(sid) else f"scena:{i}", "etichetta": etichetta,
+                         "data": data or None})
+        return {"azione": "immagini", "lat": lat, "lng": lng, "scene": voci, "leggi_cosi": (
+            "Optical Sentinel-2 scenes of the last 60 days with under 30% clouds, newest first. 'data' is the day it was "
+            "taken, NOT today: say how many days old it is. No scene = none clear enough, not 'nothing there'. To put one "
+            "on the dashboard use azione='mostra'.")}
 
 
 # ── LOTTO 1c, sar2: elenco numerato delle anomalie, dettaglio di una (sar_pin_click), segnarla sulla mappa (sar_pin_from_anomaly, R) ──

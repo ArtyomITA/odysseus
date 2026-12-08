@@ -690,6 +690,38 @@ OSINT_TOOL_SCHEMAS = [mappa_con_bus(s) if (s.get("function") or {}).get("name") 
                       for s in OSINT_TOOL_SCHEMAS]
 
 
+# LOTTO 1b (8 dic): azioni nuove di strumenti 4b esistenti. Il gestore le accetta sempre; lo schema le dichiara solo con
+# il flag della variante acceso (harness_v7.con_v2), cosi' a flag spenti il prompt resta identico. flag -> (strumento,
+# azioni da aggiungere all'enum, argomenti nuovi, riga in coda alla descrizione).
+OSINT_SCHEMI_V2: Dict[str, tuple] = {
+    "satellite2": ("osint_satellite", ("immagini", "mostra"), {
+        "quante": {"type": "integer", "description": "For 'immagini': how many recent scenes (1-5, default 3)"},
+        "fonte": {"type": "string", "enum": ["sentinel"],
+                  "description": "For 'mostra': 'sentinel' = Sentinel Hub panel; omit for the latest Sentinel-2 scene"},
+    }, ("azione='immagini' lists recent optical scenes with their date ('ci sono foto satellitari recenti di "
+        "Mariupol?'); azione='mostra' puts the latest image on the dashboard ('fammi vedere il porto di Tartus dal "
+        "satellite').")),
+}
+
+
+def con_variante(schema: Dict[str, Any], variante: str) -> Dict[str, Any]:
+    """Copia dello schema con le azioni e gli argomenti della variante (idempotente); schema d'altri: copia identica."""
+    s = copy.deepcopy(schema)
+    nome, azioni, props, riga = OSINT_SCHEMI_V2[variante]
+    f = s.get("function") or {}
+    if f.get("name") != nome:
+        return s
+    pr = (f.get("parameters") or {}).setdefault("properties", {})
+    az = pr.get("azione")
+    if isinstance(az, dict) and isinstance(az.get("enum"), list):
+        az["enum"] += [x for x in azioni if x not in az["enum"]]
+    for k, v in props.items():
+        pr.setdefault(k, copy.deepcopy(v))
+    if riga not in str(f.get("description") or ""):
+        f["description"] = str(f.get("description") or "").rstrip() + "\n" + riga
+    return s
+
+
 # ── strumenti finanziari ─────────────────────────────────────────────────
 #
 # Separati dagli OSINT perche' vivono in un profilo diverso. Il modello ne

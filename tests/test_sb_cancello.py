@@ -59,7 +59,7 @@ def _pulito(monkeypatch):
 def test_la_tabella_coincide_con_quella_scritta_a_mano():
     for strumento, tabella in (("osint_segni", SEGNI), ("osint_infonet", INFONET)):
         assert dict(tc._SB_AZIONI[strumento]) == tabella
-    assert set(tc._SB_AZIONI) == {"osint_segni", "osint_infonet"}
+    assert set(tc._SB_AZIONI) == {"osint_segni", "osint_infonet", "osint_satellite"}  # satellite: test_sb_satellite2
 
 
 @pytest.mark.parametrize("strumento,azione,classe", TUTTE)

@@ -315,7 +315,7 @@ _register(
         "osint_situazione", "osint_notizie", "osint_militare", "osint_allerte",
         "osint_zona", "osint_dettaglio", "osint_cerca", "osint_recon",
         "osint_web", "osint_rischio", "osint_storico", "osint_geocode",
-        "osint_cyber", "osint_radio", "osint_satellite", "osint_telecamere",
+        "osint_cyber", "osint_radio", "osint_telecamere",
         "osint_percorso", "osint_vista", "fin_mercati", "fin_appalti", "fin_insider", "fin_archivio",
         # T29 / S3 (8 dic): strumenti nuovi del lotto 1 che leggono e basta in ogni azione (quadro, scheda del luogo, mesh)
         "osint_quadro", "osint_luogo", "osint_mesh",
@@ -328,7 +328,7 @@ _register(
 # T29 / S3: due strumenti nuovi con azioni di classi diverse. La classe vera si legge per azione (vedi _SB_AZIONI); qui le
 # capacita' piene, che valgono per ogni input ambiguo o sconosciuto.
 _register(
-    {"osint_segni"},
+    {"osint_segni", "osint_satellite"},  # osint_satellite: 'mostra' (show_satellite/show_sentinel) e' R, il resto L
     ToolEffect.BROKERED_NETWORK_READ,
     ToolEffect.UI_SIDE_EFFECT,
     result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
@@ -595,6 +595,9 @@ _SB_AZIONI: Mapping[str, Mapping[str, str]] = MappingProxyType(
             "segna": "R", "togli_segno": "R", "livello": "R", "aggiorna_dati": "R",
             "togli_livello": "RD", "cancella_zone": "RD",
         }),
+        # LOTTO 1b satellite2: la scena sul cruscotto (show_satellite/show_sentinel, R in sb_classi), il resto legge
+        # "" = azione assente o illeggibile: il gestore va su 'termico' (lettura) per tutto cio' che non e' 'mostra'
+        "osint_satellite": MappingProxyType({"": "L", "termico": "L", "passaggi": "L", "immagini": "L", "mostra": "R"}),
         "osint_infonet": MappingProxyType({
             "stato": "L", "gate": "L", "leggi": "L",
             "messaggi": "A", "entra": "A", "scrivi": "A", "vota": "A", "dm": "A",

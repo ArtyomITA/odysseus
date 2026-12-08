@@ -499,6 +499,12 @@ RICETTA_RADIO2 = (" 'How many antennas / receivers / radio nodes are there near 
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
                "pass is not proof that nothing happened.")
+_SAT2 = re.compile(  # LOTTO 1b satellite2: foto recenti e "fammi vedere dal satellite" (azioni immagini e mostra)
+    r"(?i)\b(?:foto\w*|immagin\w*|images?|photos?|pictures?|scen[ae])\s+(?:dal\s+|from\s+(?:the\s+)?|del\s+|via\s+)?satellit\w*"
+    r"|\bsatellite\s+(?:images?|imagery|photos?|pictures?|view)\b"
+    r"|\b(?:fammi\s+vedere|mostrami|show\s+me|guarda(?:re)?)\b[^.?!]{0,40}\b(?:dal|from\s+the|col|con\s+il|via)\s+satellit\w*")
+RICETTA_SAT2 = ("- Recent satellite photos of a place: osint_satellite(azione='immagini', luogo) lists the scenes with the day "
+                "each was taken (never say 'today' for an older date); azione='mostra' puts the latest one on the dashboard.")
 RICETTA_SAR = ("- Radar satellite near a place: osint_sar(azione='anomalie', luogo) lists the radar detections there when the service "
                "has them. 'scene' and 'copertura' look only at a registered area (an id from azione='aree'), they do not take a "
                "place. Say what is listed; no detection is not proof of calm.")
@@ -593,6 +599,7 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("radio", "osint_radio", _RADIO, _RADIO_NO, RICETTA_RADIO),
                 ("satellite", "osint_satellite", _SAT, _SAT_NO, RICETTA_SAT),
                 ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR),
+                ("satellite2", "osint_satellite", _SAT2, _SAT_NO, RICETTA_SAT2),
                 ("quadro", "osint_quadro", _QUADRO, _QUADRO_NO, RICETTA_QUADRO),
                 ("luogo", "osint_luogo", _LUOGO, _LUOGO_NO, RICETTA_LUOGO))
 # LOTTO 1c: flag che allargano UNA famiglia (la sua, che deve avere il flag acceso): (flag, famiglia, lessico in piu', coda ricetta).
@@ -670,14 +677,15 @@ def nomi_4b(domanda: str, fl=None, messaggi=None) -> list:
     in piu'; chi guarda solo la domanda (vuole_solo_vista, vista_inquadra...) non passa i messaggi."""
     fl = flag() if fl is None else fl
     t = h.pulisci(domanda)
-    voluti = [nome for f, nome, si, no, _r in _FAMIGLIE_4B
-              if f in fl and (si.search(t) or _si_esteso(f, fl, t)) and not no.search(t)][:MAX_4B]
+    voluti = list(dict.fromkeys(  # satellite2 chiama lo stesso strumento di satellite: una volta sola
+        nome for f, nome, si, no, _r in _FAMIGLIE_4B
+        if f in fl and (si.search(t) or _si_esteso(f, fl, t)) and not no.search(t)))[:MAX_4B]
     if messaggi and "storia" in fl:
         try:
             vivi = set(vivi_4b(messaggi, fl))
         except Exception:  # la storia e' un aiuto: mai rompere il giro per un messaggio strano
             vivi = set()
-        voluti = [nome for _f, nome, *_ in _FAMIGLIE_4B if nome in vivi or nome in voluti]
+        voluti = list(dict.fromkeys(nome for _f, nome, *_ in _FAMIGLIE_4B if nome in vivi or nome in voluti))
     return voluti
 
 
@@ -1056,6 +1064,16 @@ def con_bus_mappa(lista: list) -> list:
     return [mappa_con_bus(t) if _nome(t) == "osint_mappa" else t for t in lista]
 
 
+def con_v2(lista: list, fl=None) -> list:
+    """LOTTO 1b: con il flag di una variante (satellite2...) il suo strumento, se offerto, dichiara le azioni nuove."""
+    from src.shadowbroker.schemi import OSINT_SCHEMI_V2, con_variante
+    fl = flag() if fl is None else fl
+    for variante, (nome, *_r) in OSINT_SCHEMI_V2.items():
+        if variante in fl:
+            lista = [con_variante(t, variante) if _nome(t) == nome else t for t in lista]
+    return lista
+
+
 def vuole_solo_vista(domanda: str, fl) -> bool:
     """"Apri la scheda dell'aereo" accende anche _NAVIGA ("apri"/"open"): con la vista e senza un indirizzo web esplicito i
     browser_* escono (come vuole_solo_articolo), il modello usa osint_mappa(seleziona) e non una finestra da approvare.
@@ -1097,7 +1115,7 @@ def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
     lista += [s for s in schemi_4b(domanda, None, messaggi) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
     if "instrada2" in flag():  # T30: dopo le regex (che restano), al massimo 2 famiglie dal classificatore
         lista += [s for s in schemi_instrada2(domanda, flag(), {_nome(t) for t in lista}) if _nome(s) not in via]
-    lista = con_bus_mappa(lista)
+    lista = con_v2(con_bus_mappa(lista))
     if "intenti" in flag() and not vista_inquadra(domanda, flag()):
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
