@@ -1746,9 +1746,11 @@ def _ricorda_bersaglio_pc(tool: str, args: Dict, session_id: Optional[str], resu
 _PC_SERVER_DESKTOP = "windows"
 # Strumenti Windows-MCP che non cambiano il desktop (o lo leggono soltanto):
 # non sono irreversibili e non fanno scadere la mappa delle etichette.
+# ControlStatus (8 dic, nota ANALISTA T20): dice di chi e' il desktop; con
+# release=true lo restituisce all'utente, senza toccare schermo o dati.
 _PC_SOLA_LETTURA = frozenset({
     "Snapshot", "Screenshot", "Wait", "WaitFor", "Scrape", "Clipboard",
-    "DisplayInventory",
+    "DisplayInventory", "ControlStatus",
 })
 # Strumenti con effetto che il classificatore conosce per nome (anche su un
 # server MCP con un altro nome, come fanno la guardia e la normalizzazione).

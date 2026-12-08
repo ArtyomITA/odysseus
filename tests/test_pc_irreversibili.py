@@ -244,9 +244,14 @@ def test_irreversibili_per_natura(strumento, args):
     ("App", {"mode": "switch", "name": "Blocco note"}),
     ("Snapshot", {}), ("Screenshot", {}), ("Wait", {"duration": 1}), ("WaitFor", {}),
     ("Scroll", {"loc": [1, 1]}), ("Move", {"loc": [1, 1]}), ("Clipboard", {"mode": "get"}),
+    ("ControlStatus", {}), ("ControlStatus", {"release": True}),  # 8 dic: nota ANALISTA T20, prima contava come sconosciuto
 ])
 def test_non_irreversibili_per_natura(strumento, args):
     assert classifica(f"mcp__windows__{strumento}", args) is None
+
+
+def test_uno_strumento_sconosciuto_resta_irreversibile():
+    assert "unknown desktop tool" in classifica("mcp__windows__ControlStatusX", {})
 
 
 def test_trascinamento_classificato_sul_bersaglio():
@@ -333,7 +338,7 @@ def test_mappa_scade_dopo_ogni_azione_e_col_tempo(leva, monkeypatch):
     te._aggiorna_mappa_pc("mcp__windows__Snapshot", SESSIONE, {"stdout": albero, "exit_code": 0})
     assert te.irreversibile_nella_sessione("mcp__windows__Click", _click(50, 500), SESSIONE) is None
     # le letture non la toccano
-    for sola_lettura in ("Screenshot", "Wait", "WaitFor", "Clipboard"):
+    for sola_lettura in ("Screenshot", "Wait", "WaitFor", "Clipboard", "ControlStatus"):
         te._aggiorna_mappa_pc(f"mcp__windows__{sola_lettura}", SESSIONE, {"exit_code": 0})
     assert te.irreversibile_nella_sessione("mcp__windows__Click", _click(50, 500), SESSIONE) is None
     # uno Snapshot fallito non la sostituisce
