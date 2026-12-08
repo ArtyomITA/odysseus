@@ -3417,6 +3417,10 @@ class IntornoTool(_Base):
             "This is NOT a safety check: never say a place is safe, not dangerous or calm, and never estimate a risk "
             "yourself. If asked whether it is safe to go: list what there is, say what is missing, and leave the "
             "decision to the person.")
+        if da > 0 and not elenco:  # oltre la fine: non e' "niente qui" (REVISORE #1041)
+            fuori["fine_elenco"] = True
+            fuori["leggi_cosi"] += (f" 'fine_elenco': all {len(tutte)} entries were already shown in the earlier pages; "
+                                    "say the list is over, NOT that there is nothing here.")
         if restano > 0:
             fuori["leggi_cosi"] += (
                 f" The list was cut to stay short: {restano} more entries ('altri'). Say \"ci sono altre {restano} voci\" "

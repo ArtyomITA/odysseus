@@ -194,6 +194,8 @@ def test_gli_altri_arrivano_nello_stesso_ordine(intorno):
     assert {"terremoto M3.0: scossa 1", "terremoto M2.0: scossa 0", "notizia: Aid convoy"} <= set(cosa)
     assert cosa.index("terremoto M3.0: scossa 1") > 9  # i primi dieci restano quelli di prima
     assert "altri" not in d and "quiet" not in d["leggi_cosi"]
+    oltre = _dati(_esegui(luogo="46.64,32.61", da=len(viste) + 5))
+    assert oltre["elenco"] == [] and oltre["fine_elenco"] is True and "NOT that there is nothing" in oltre["leggi_cosi"]
 
 
 def test_schema_fuori_dalla_lista_standard_e_sola_lettura():
