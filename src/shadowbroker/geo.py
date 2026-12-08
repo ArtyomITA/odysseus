@@ -212,6 +212,8 @@ POSTI: Dict[str, Tuple[float, float]] = {
     "londra": (51.51, -0.13), "london": (51.51, -0.13),
     "parigi": (48.86, 2.35), "paris": (48.86, 2.35),
     "berlino": (52.52, 13.4), "berlin": (52.52, 13.4),
+    # "Madrid" da solo andava al geocoder, che sceglieva quella della Colombia (8 dic, Q10 di VERIFICA)
+    "madrid": (40.42, -3.7),
     "washington": (38.9, -77.04), "new york": (40.71, -74.01),
     "europa": (50.0, 15.0), "europe": (50.0, 15.0),
     # Prima "Unione Europea" arrivava all'Europa per pezzo di testo ("europe"

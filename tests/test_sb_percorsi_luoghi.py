@@ -208,6 +208,12 @@ def test_risolvi_posto_resta_locale():
     assert geo.risolvi_posto("Mar Nero") == (43.4, 34.3)
 
 
+def test_madrid_e_quella_di_spagna_senza_chiedere_alla_rete():
+    # Prima "Madrid" andava al geocoder, che scelse quella della Colombia (Q10 di VERIFICA, 8 dic).
+    assert geo.risolvi_posto("Madrid") == (40.42, -3.7)
+    assert geo.posto_locale("telecamera del traffico a Madrid").coordinate == (40.42, -3.7)
+
+
 def test_riflesso_mappa_riconosce_i_mari_nuovi():
     from src.shadowbroker import riflesso
     assert riflesso.riconosci("Mostrami il Mar Nero sulla mappa") == ("mar nero", (43.4, 34.3))
