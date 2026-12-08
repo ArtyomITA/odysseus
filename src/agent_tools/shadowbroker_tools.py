@@ -2383,15 +2383,20 @@ class QuadroTool(_Base):
                 return _consegna({"azione": azione, **_riassunto_playbook(d), "leggi_cosi": (
                     "Counts are how many items each live layer holds now, not new events. Titles are the highest-scored "
                     "items in the feeds; cite them by number. Nothing here is a trend over time: for 'what changed' use "
-                    "azione='cambiato'. There is NO probability of war or escalation and NO Italian road traffic data "
-                    "here: if asked, say you have none, never estimate a number.")})
+                    "azione='cambiato'. There is NO computed probability of war or escalation here (market quotes "
+                    "exist only through azione='probabilita', and only if the operator switched them on) and NO "
+                    "Italian road traffic data: if asked, say you have none, never estimate a number.")})
             if azione in ("anomalie", "correlazioni"):
                 return _consegna(self._anomalie(c.comando("get_correlations", {}, timeout=30)))
             if azione in ("freschezza", "salute"):
                 return _consegna(self._freschezza(c.comando("get_fetch_health", {}, timeout=30)))
+            if azione in ("probabilita", "mercati"):
+                return _consegna(self._probabilita(c.comando("get_prediction_markets", {}, timeout=30), a.get("tema")))
+            if azione in ("fornitori", "catena"):
+                return _consegna(self._fornitori(c.http_get("/api/scm-suppliers", {}, timeout=20)))
             if azione not in ("cambiato", "novita"):
                 return _errore(f"osint_quadro: unknown azione '{azione[:30]}' "
-                               "(cambiato, buongiorno, controllo, caldo, anomalie, freschezza)")
+                               "(cambiato, buongiorno, controllo, caldo, anomalie, freschezza, probabilita, fornitori)")
             return _consegna(self._cambiato(c, a.get("livelli")))
         except Exception as e:
             return _errore(f"osint_quadro {azione}: {str(e)[:180]}")
@@ -2471,6 +2476,66 @@ class QuadroTool(_Base):
                 "leggi_cosi": (
                     "Counts are since the backend started (not persistent). A feed in trouble can still have data in "
                     "its layer (older items stay). Only the feeds not healthy are listed.")}
+
+    @staticmethod
+    def _probabilita(d, tema) -> Dict[str, Any]:
+        """Quote Polymarket/Kalshi (get_prediction_markets, CONTRATTI 3.9). Raccolta spenta = lista vuota: mai "nessun mercato"."""
+        mercati = [m for m in (d if isinstance(d, list) else []) if isinstance(m, dict) and m.get("title")]
+        if not mercati:
+            return {"azione": "probabilita", "mercati": [], "stato": "spenti", "leggi_cosi": (
+                "The prediction-market collection is switched OFF on this ShadowBroker (operator setting), so there "
+                "are NO quotes at all. An empty list means no data, NOT 'no market exists' and NOT 'low probability'. "
+                "Say you have no market quotes here; never estimate a probability of war or of any event.")}
+        parole = [w for w in re.split(r"\W+", str(tema or "").lower()) if len(w) >= 3][:5]
+        scelti = [m for m in mercati if all(w in " ".join(str(m.get(k) or "") for k in ("title", "description", "category")).lower()
+                                            for w in parole)]
+        scelti.sort(key=lambda m: (m.get("volume") or 0) + (m.get("kalshi_volume") or 0), reverse=True)
+        scelti = scelti[:10]
+        if not scelti:
+            return {"azione": "probabilita", "mercati": [], "stato": "nessuna_corrispondenza", "quanti_totali": len(mercati),
+                    "leggi_cosi": ("Markets are ON but none matches that topic. Titles are in English: retry once with "
+                                   "English keywords, or say there is no quoted market on it. Never invent a number.")}
+        from src.shadowbroker.store import get_store
+        ids = get_store().registra("mercati", scelti)
+        voci = []
+        for n, (m, i) in enumerate(zip(scelti, ids), 1):
+            pct = m.get("consensus_pct")
+            riga = str(m["title"])[:120]
+            if isinstance(pct, (int, float)):
+                riga += f" | {pct:g}%"
+            if isinstance(m.get("delta_pct"), (int, float)) and m["delta_pct"]:
+                riga += f" ({m['delta_pct']:+g} since the last fetch)"
+            fonti = "+".join(str(s.get("name", "")).title() for s in (m.get("sources") or []) if isinstance(s, dict))
+            if fonti:
+                riga += f" | {fonti}"
+            if m.get("end_date"):
+                riga += f" | ends {str(m['end_date'])[:10]}"
+            voci.append({"n": n, "id": i, "etichetta": riga})
+        return {"azione": "probabilita", "mercati": voci, "quanti_totali": len(mercati), "leggi_cosi": (
+            "Quotes from Polymarket and/or Kalshi, ordered by trading volume: the price of a yes bet, i.e. what "
+            "traders collectively bet on, NOT a forecast, NOT a measured probability and NOT an official source. Say "
+            "'the market quotes X%' and name the source; low-volume markets are noisy. Cite by number.")}
+
+    @staticmethod
+    def _fornitori(d) -> Dict[str, Any]:
+        """/api/scm-suppliers: i 14 fornitori fissi della catena di fornitura (PIANO 5.1), con il livello di rischio."""
+        elenco = d.get("suppliers") if isinstance(d, dict) else d
+        righe = [s for s in (elenco if isinstance(elenco, list) else []) if isinstance(s, dict) and s.get("name")]
+        righe.sort(key=lambda s: (-len(s.get("active_threats") or []), str(s.get("name"))))
+        from src.shadowbroker.store import get_store
+        ids = get_store().registra("fornitori", righe[:20])
+        voci = []
+        for n, (s, i) in enumerate(zip(righe[:20], ids), 1):
+            luogo = ", ".join(str(x) for x in (s.get("city"), s.get("country")) if x)
+            minacce = len(s.get("active_threats") or [])
+            riga = f"{str(s['name'])[:60]} | {s.get('category') or '?'} | {luogo} | risk {s.get('risk_level') or '?'}"
+            if minacce:
+                riga += f" | {minacce} active threats"
+            voci.append({"n": n, "id": i, "etichetta": riga[:160]})
+        return {"azione": "fornitori", "fornitori": voci, "quanti": len(righe), "leggi_cosi": (
+            "A FIXED list of about a dozen Tier 1/Tier 2 suppliers (chips, electronics, cars, batteries), not the "
+            "user's own supply chain and not a map of world trade. risk NORMAL means ShadowBroker saw no threat near the "
+            "site in its feeds: it is not a guarantee. An empty list means the list could not be read, not 'no suppliers'.")}
 
 
 _QUI = {"qui", "qua", "here", "vista", "mappa", "map", "view", "dove sto guardando"}

@@ -52,7 +52,7 @@ def test_registrato_con_schema():
     p = s["function"]["parameters"]
     assert p["required"] == ["azione"] and len(s["function"]["description"]) < 900
     assert set(p["properties"]["azione"]["enum"]) == {"cambiato", "buongiorno", "caldo", "controllo", "anomalie",
-                                                       "freschezza"}
+                                                       "freschezza", "probabilita", "fornitori"}
 
 
 def test_cambiato_prima_volta_onesto_poi_solo_i_nuovi(quadro):
@@ -100,7 +100,7 @@ def test_playbook_riassunto_compatto(quadro, azione, ricetta):
     assert [x["etichetta"] for x in d["news"]] == ["n7", "n6", "n5", "n4", "n3"]  # i 5 a rischio piu' alto
     assert [x["n"] for x in d["news"]] == [1, 2, 3, 4, 5] and all(x["id"] for x in d["news"])
     assert d["earthquakes"][0]["id"].startswith("earthquakes:")
-    assert "NO probability of war" in d["leggi_cosi"]
+    assert "NO computed probability of war" in d["leggi_cosi"] and "probabilita" in d["leggi_cosi"]
 
 
 def test_anomalie_celle_calcolate(quadro):

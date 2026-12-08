@@ -607,18 +607,22 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "The whole live picture, no place needed: what is NEW since the "
                 "previous check, the morning digest, hot items now, whether the "
                 "feeds are up, automatic anomaly cells, which data feeds are "
-                "stale. Use for 'cosa e' cambiato dalle otto?', 'cosa c'e' di "
+                "stale, prediction-market quotes, the fixed supplier list. Use "
+                "for 'cosa e' cambiato dalle otto?', 'cosa c'e' di "
                 "nuovo?', 'fammi il punto della mattina', 'cosa sta succedendo "
                 "di caldo adesso?', 'ci sono anomalie?', 'i dati sono "
-                "aggiornati?'. For one place use osint_zona; for news on a topic "
-                "osint_notizie."
+                "aggiornati?', 'cosa quotano i mercati di previsione?', "
+                "'i fornitori di chip sono a rischio?'. For one place use "
+                "osint_zona; for news on a topic osint_notizie."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "azione": {"type": "string",
-                               "enum": ["cambiato", "buongiorno", "caldo", "controllo", "anomalie", "freschezza"],
-                               "description": "cambiato = new since the last check; buongiorno = morning digest; caldo = hot items now; controllo = are the feeds up; anomalie = correlation cells; freschezza = stale feeds"},
+                               "enum": ["cambiato", "buongiorno", "caldo", "controllo", "anomalie", "freschezza", "probabilita", "fornitori"],
+                               "description": "cambiato = new since the last check; buongiorno = morning digest; caldo = hot items now; controllo = are the feeds up; anomalie = correlation cells; freschezza = stale feeds; probabilita = Polymarket/Kalshi quotes (not forecasts; may be switched off); fornitori = fixed Tier 1/2 supplier list with risk level"},
+                    "tema": {"type": "string",
+                             "description": "For 'probabilita': English keywords to filter the markets (e.g. 'ukraine ceasefire')"},
                     "livelli": {"type": "array", "items": {"type": "string"},
                                 "description": "For 'cambiato': layers to compare (default military_flights, earthquakes, news, gdelt, telegram_osint, crowdthreat)"},
                 },

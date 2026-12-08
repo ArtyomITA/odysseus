@@ -576,7 +576,9 @@ _QUADRO = re.compile(
     r"|(?:dati|feed|fonti)\s+(?:sono\s+)?(?:aggiornat\w*|fresch\w*|vecch\w*|ferm\w*|stale|up\s+to\s+date)"
     r"|(?:feed|fonti)\s+(?:in\s+errore|che\s+non\s+funzionano|rott\w*)|(?:stale|broken)\s+feeds?)(?=\W|$)")
 _QUADRO_NO = re.compile(r"(?i)\b(?:radar|sar|termic\w*|thermal|satellit\w*|borsa|azion[ei]|titol[oi]|stock\w*|prezz\w*"
-                        r"|mercat\w*|markets?|cripto\w*|bitcoin|meteo|sangue|esami|analisi\s+del|codice|software|release|versione|legge"
+                        # i mercati di PREVISIONE (Polymarket, Kalshi) non sono di borsa: li chiama l'estensione quadro2
+                        r"|mercat\w*(?!\s+(?:di|delle?|dei)\s+(?:previsione|predizione|scommesse))|(?<!prediction\s)(?<!prediction-)markets?"
+                        r"|cripto\w*|bitcoin|meteo|sangue|esami|analisi\s+del|codice|software|release|versione|legge"
                         r"|foglio|excel|python"
                         # con un luogo ("cos'e' cambiato a Kherson") e' osint_storico: il quadro non ha luogo (VERIFICA #853)
                         r"|cambiat\w*\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su)\s+(?-i:[A-ZÀ-Ý])\w*"
@@ -585,7 +587,24 @@ RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambi
                   "(the first call has no 'before': say so, never call current items new); 'buongiorno' = morning digest; "
                   "'caldo' = hot items now; 'controllo' = are the feeds up; 'anomalie' = automatic correlation cells "
                   "(computed, not confirmed events); 'freschezza' = stale feeds. Cite the items by number. There is no "
-                  "probability of war and no Italian road traffic data: say so, never invent a number.")
+                  "computed probability of war and no Italian road traffic data: say so, never invent a number.")
+# quadro2 (LOTTO 1c, 8 dic): le quote dei mercati di previsione (get_prediction_markets) e i fornitori fissi (/api/scm-suppliers).
+# La raccolta dei mercati e' SPENTA nel backend per scelta dell'operatore: lista vuota = "nessuna quota", mai "probabilita' bassa".
+_QUADRO2 = re.compile(
+    r"(?i)\b(?:prediction\s+markets?|mercat\w+\s+(?:di|delle?|dei)\s+(?:previsione|predizione|scommesse)|polymarket|kalshi"
+    r"|(?:probabilit\w+|possibilit\w+)['’]?\s+(?:di|che)\s+(?:una?\s+)?(?:guerra|conflitto|escalation|invasione|tregua|cessate)"
+    r"|(?:chances?|odds)\s+(?:of|for)\s+(?:una?\s+|an?\s+|the\s+)?(?:guerra|conflitto|escalation|invasione"
+    r"|tregua|cessate|war|conflict|invasion|ceasefire)"
+    r"|(?:fornitor\w+|supplier\w*)\s+(?:di\s+|of\s+)?(?:chip|semiconduttor\w*|semiconductors?|component\w*|batterie|batteries|elettronic\w*)"
+    r"|catena\s+(?:di\s+)?(?:fornitura|approvvigionamento)\s+(?:globale|mondiale|dei\s+chip)|(?:global|chip)\s+supply\s+chain"
+    r"|(?:tsmc|hynix|catl|foxconn)\b[^.?!]{0,40}\b(?:rischi\w*|risk\w*|minacc\w*|threats?))\b")
+_QUADRO2_NO = re.compile(r"(?i)\b(?:attack\w*|attacc\w*|npm|pypi|malware|dipendenz\w+|dependenc\w+|mi[ao]|mie|miei|nostr\w+|my|our|azienda|aziend\w+"
+                         r"|company|progetto|project|ottimizz\w+|gestire|gestione|magazzino|inventory|erp)\b")
+RICETTA_QUADRO2 = (" Prediction-market quotes: osint_quadro(azione='probabilita'[, tema='english keywords']) = what Polymarket/Kalshi "
+                   "traders bet, NOT a forecast: say 'the market quotes X%' with the source. The collection can be switched off: "
+                   "an empty answer means you have no quotes, never 'no market' or 'low probability'. Never put your own number "
+                   "on war. 'fornitori' = a fixed list of Tier 1/2 chip, electronics, car and battery suppliers with their risk "
+                   "level (NORMAL = no threat seen, not a guarantee), not the user's supply chain.")
 _LUOGO = re.compile(
     r"(?i)\b(?:parlami\s+(?:di\s+)?(?:questo|quel)\s+(?:posto|luogo|paese)|tell\s+me\s+about\s+this\s+(?:place|town|city)"
     r"|che\s+(?:posto|luogo)\s+(?:[eè]|e['’])|cos['’]\s*[eè]\s+(?:questo|quel)\s+posto"
@@ -613,8 +632,9 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
 _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),
                    ("sar2", "sar", _SAR2, RICETTA_SAR2),
-                   ("radio2", "radio", _RADIO2, RICETTA_RADIO2))
-_ESTENSIONI_NO = {"radio2": _RADIO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
+                   ("radio2", "radio", _RADIO2, RICETTA_RADIO2),
+                   ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2))
+_ESTENSIONI_NO = {"radio2": _RADIO2_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
 MAX_VIVI = 2
 
