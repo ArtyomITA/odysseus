@@ -174,5 +174,8 @@ def test_schema_flag_e_lista_standard(monkeypatch):
     for frase in ("qual e' il pin del bancomat?", "segna sul calendario la riunione", "ciao", "che tempo fa a Roma?",
                   # REVISORE #944 (b): gruppi delle app di messaggi
                   "cancella quel gruppo whatsapp", "togli il gruppo telegram dei vicini", "che gruppi ho su whatsapp?",
-                  "elimina il gruppo della chat di famiglia"):
+                  "elimina il gruppo della chat di famiglia",
+                  # REVISORE #965: gruppi armati / organizzazioni in un luogo = OSINT, non i nostri segnaposto
+                  "quali gruppi ci sono a Kherson?", "che gruppi ci sono in Siria?",
+                  "quali gruppi ci sono vicino a Gaza?", "che gruppi hai visto vicino a Kherson?"):
         assert "osint_segni" not in v7.nomi_4b(frase, fl={"segni"}), frase
