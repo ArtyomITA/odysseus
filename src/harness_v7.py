@@ -631,9 +631,8 @@ _SEGNI = re.compile(
     r"|\b(?:che|quali)\s+gruppi\s+(?:ho|abbiamo|hai|ci\s+sono)(?:\s+(?:creat\w*|fatt\w*|salvat\w*|mess\w*))?"
     r"(?:\s+(?:sulla|nella)\s+mappa)?\s*[?.!]*\s*$")
 # gruppi delle app di messaggi: mai a uno strumento con azioni RD (REVISORE #944 (b))
-_SEGNI_NO = re.compile(r"(?i)\bgrupp[oi]\b.*\b(?:a|in|vicino\s+a|presso|intorno\s+a|attorno\s+a)\s+(?-i:[A-Z])"  # luogo (#965)
-                       # "fammi il punto", "il punto della giornata" = quadro, non un segnaposto (ODY #973, probe instrada2)
-                       r"|\b(?:fa(?:mmi|i|cciamo|re)|dimmi)\s+(?:il|un)\s+punto\b"
+# "fammi il punto", "il punto della giornata" = quadro, non un segnaposto (ODY #973, probe instrada2)
+_SEGNI_NO = re.compile(r"(?i)\b(?:fa(?:mmi|i|cciamo|re)|dimmi)\s+(?:il|un)\s+punto\b"
                        r"|\bil\s+punto\s+(?:della|sulla)\s+(?:giornata|situazione|settimana|guerra)\b"
                        r"|\b(?:whatsapp|telegram|signal|messenger|facebook|chat|contatt\w*"
                        r"|codice|bancomat|sim|telefono|cellulare|carta|password|calendario|agenda|promemoria"
