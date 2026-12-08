@@ -18,7 +18,10 @@ SI = {
     "osint_sorveglianza": ["quali sorveglianze ho attive?", "avvisami se un aereo militare decolla da Sigonella",
                            "keep an eye on the vessel Eclipse and alert me if it moves", "tieni d'occhio quella nave nel Mar Nero",
                            "rimuovi la sorveglianza sull'aereo", "elenca le sorveglianze", "notificami se entrano droni al confine",
-                           "show my active watches", "avvisami se un volo militare decolla in ritardo da Sigonella"],
+                           "show my active watches", "avvisami se un volo militare decolla in ritardo da Sigonella",
+                           # Q17c di VERIFICA (8 dic): "le MIE" non faceva scattare la famiglia, zero strumenti
+                           "Rimuovi le mie sorveglianze", "Cancella tutte le mie sorveglianze",
+                           "elimina la mia sorveglianza su Odessa", "Mostra le mie sorveglianze"],
     "osint_storico": ["com'era la situazione nel mondo 3 ore fa?", "save a snapshot of the current situation",
                       "fammi vedere gli snapshot salvati", "salva lo stato adesso", "riproduci lo snapshot di stamattina",
                       "how was the situation 6 hours ago?", "voglio usare la time machine della mappa",
@@ -58,6 +61,7 @@ NO = [
     "avvisami domani alle 8 di chiamare Marco", "come funziona la videosorveglianza in un condominio?",
     "avvisami se piove domani", "monitora la CPU del server", "ricordami di comprare il latte", "tieni d'occhio il prezzo del bitcoin",
     "notificami quando finisce il download", "ho una sorveglianza sanitaria da fare",
+    "elimina la mia sorveglianza sanitaria dall'agenda", "rimuovi i miei file temporanei", "la mia videosorveglianza del condominio",
     # storico
     "com'era il prezzo di Leonardo ieri?", "salva questo testo negli appunti: riunione alle 10", "fai uno snapshot dello schermo",
     "com'era la situazione in Ucraina nel 2014?", "crea uno snapshot del database", "salva il file sul desktop",

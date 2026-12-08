@@ -340,7 +340,7 @@ _SORV = re.compile(
     r"|sorvol\w*|confine|aeroporto|callsign|nominativo|matricola|vessel|ship|aircraft|flight|plane|military|airport|border"
     r"|notizi\w*|news|parola\s+chiave|keyword)\b"
     r"|\bquali\s+sorveglianz\w*|\bsorveglianz\w+\s+(?:attiv\w+|ho\b)|\b(?:elenca|mostra|lista|rimuovi|cancella|togli|elimina)\s+"
-    r"(?:le\s+|la\s+)?sorveglianz\w*|\bwatchlist\b|\b(?:my|active)\s+watches\b|\b(?:list|remove|clear)\s+(?:my\s+)?watches\b|\bgeofenc\w*")
+    r"(?:(?:le|la|i|il|tutte\s+le)\s+)?(?:(?:mie|miei|mio|mia)\s+)?sorveglianz\w*|\bwatchlist\b|\b(?:my|active)\s+watches\b|\b(?:list|remove|clear)\s+(?:my\s+)?watches\b|\bgeofenc\w*")
 _SORV_NO = re.compile(
     r"(?i)\b(?:videosorveglian\w*|sanitari\w*|epidemiolog\w*|baby|bambin\w*|neonat\w*|figli\w*|cane|gatto|ricordami|promemoria"
     r"|reminder|sveglia|calendario|appuntamento|riunione|meeting|compleanno|email|mail|prezzo|quotazion\w*|borsa|bitcoin|azion\w*"
