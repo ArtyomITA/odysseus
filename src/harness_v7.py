@@ -422,9 +422,23 @@ RICETTA_STORICO2 = ("- The map or the world in the past ('3 ore fa', 'ieri', 'ho
 # Con "vista" (Q18 di VERIFICA, 8 dic): "Salva lo stato della mappa" faceva chiamare osint_mappa(nota) due volte.
 STORICO_SALVA = (" 'Save the map state / the situation now' = osint_storico(azione='cattura'), never osint_mappa(nota) "
                  "(a nota pins a written note at a point).")
+# "storico3" (LOTTO 1c, 8 dic): impostazioni della macchina del tempo e confronto fra due istantanee. Il lessico di base resta
+# quello di _STORICO ("snapshot", "macchina del tempo"); qui entrano le parole italiane che il base non prende ("istantanea").
+_STORICO3 = re.compile(
+    r"(?i)\bistantane[ae]\b[^.?!]{0,50}\b(?:mappa|situazione|salvat\w+|macchina\s+del\s+tempo|osint)\b"
+    r"|\b(?:mappa|situazione|macchina\s+del\s+tempo)\b[^.?!]{0,50}\bistantane[ae]\b"
+    r"|\b(?:confront\w+|compar\w+|differenz\w+|cosa\s+[eè]['’]?\s+cambiato|what\s+changed)\b[^.?!]{0,60}\b(?:istantane[ae]|momenti\s+salvat\w+|saved\s+moments?)\b"
+    r"|\bogni\s+quanto\b[^.?!]{0,30}\b(?:salv\w+|registr\w+)\b[^.?!]{0,40}\b(?:mappa|situazione|stato|istantane\w*)\b"
+    r"|\bsalvataggi\w*\s+automatic\w+\b[^.?!]{0,40}\b(?:mappa|situazione)\b"
+    r"|\bstorico\s+(?:della|dei|delle|del)\s+(?:mappa|situazione|quadro)\b"
+    r"|\bhow\s+often\b[^.?!]{0,30}\b(?:save|saves|snapshot\w*)\b[^.?!]{0,30}\b(?:map|situation)\b")
+RICETTA_STORICO3 = (" 'Is the time machine on / how often does it save / how much space' = azione='impostazioni' (read only: it "
+                    "never turns anything on). 'Compare two saved moments' = azione='confronta' with id and con (two ids from "
+                    "'elenca', numbered newest first); add livello for one layer. It compares COUNTS per layer, not which items "
+                    "appeared or left: a big jump can be a feed that was not loaded then, never say why.")
 RICETTA_RISCHIO = ("- Where risk is building: osint_rischio(azione='classifica') for the ranking, 'dossier' with a region for one "
                    "place. It is a forward-looking model, not live incidents (those are osint_allerte): say it is a model score.")
-# "rischio2" (LOTTO 1c, 9 dic): mappa del rischio, affidabilita' del modello, congela/etichetta la settimana. Con il flag acceso
+# "rischio2" (LOTTO 1c, 8 dic): mappa del rischio, affidabilita' del modello, congela/etichetta la settimana. Con il flag acceso
 # il lessico di "rischio" si allarga con _RISCHIO2 e la ricetta ha questa coda (il flag "rischio" resta quello che accende la famiglia).
 _RISCHIO2 = re.compile(
     r"(?i)\b(?:mappa|cartina|heat\s*map)\s+(?:di\s+calore\s+)?(?:del|di|dei|delle|of)\s+(?:rischio|rischi|risk)\b"
@@ -513,7 +527,8 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR))
 # LOTTO 1c: flag che allargano UNA famiglia (la sua, che deve avere il flag acceso): (flag, famiglia, lessico in piu', coda ricetta).
 # Spento il flag, nomi_4b e ricette_4b danno quello di prima. Il _NO della famiglia vale anche per il lessico in piu'.
-_ESTENSIONI_4B = (("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),
+_ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
+                   ("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),
                    ("sar2", "sar", _SAR2, RICETTA_SAR2))
 MAX_4B = 2
 MAX_VIVI = 2

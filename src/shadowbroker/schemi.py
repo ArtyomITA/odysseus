@@ -331,19 +331,25 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "function": {
             "name": "osint_storico",
             "description": (
-                "TIME MACHINE: how the map looked in the past. Take a snapshot "
-                "of the current situation, list past snapshots, or replay one. "
-                "Use for 'com'era la situazione 3 ore fa', 'salva lo stato "
-                "adesso', 'fammi vedere gli snapshot'. For financial history use "
-                "fin_archivio instead; this is the OSINT map state."
+                "TIME MACHINE: how the map looked in the past. 'elenca' = numbered list of the saved "
+                "snapshots, newest first, [id] in brackets (quante = how many, default 10); 'riproduci' (id) "
+                "replays one; 'cattura' saves one now; 'impostazioni' = is the automatic time machine on, how "
+                "often it saves, how much disk (read only); 'confronta' (id and con = two snapshot ids, "
+                "optional livello = one layer) = item COUNTS per layer between the two moments, not which "
+                "items. Use for 'com'era la situazione 3 ore fa', 'salva lo stato adesso', 'fammi vedere gli "
+                "snapshot', 'confronta due istantanee'. Financial history is fin_archivio."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "azione": {"type": "string",
-                               "enum": ["elenca", "cattura", "riproduci"],
-                               "description": "elenca = list snapshots; cattura = take one now; riproduci = replay a snapshot"},
-                    "id": {"type": "string", "description": "For 'riproduci': the snapshot id from 'elenca'"},
+                               "enum": ["elenca", "cattura", "riproduci", "impostazioni", "confronta"],
+                               "description": ("elenca = list snapshots; cattura = take one now; riproduci = replay a snapshot; "
+                                               "impostazioni = time machine settings; confronta = compare two snapshots")},
+                    "id": {"type": "string", "description": "For 'riproduci' and 'confronta': a snapshot id from 'elenca'"},
+                    "con": {"type": "string", "description": "For 'confronta': the second snapshot id from 'elenca'"},
+                    "livello": {"type": "string", "description": "For 'confronta': one layer name (ships, military_flights, ...); empty = all layers"},
+                    "quante": {"type": "integer", "description": "For 'elenca': how many snapshots to show (1-50, default 10)"},
                 },
             },
         },

@@ -1230,6 +1230,102 @@ class SorveglianzaTool(_Base):
                 f"OPENCLAW_ACCESS_TIER=full.")
 
 
+# ── LOTTO 1c, storico3: elenco numerato delle istantanee, impostazioni della macchina del tempo, confronto fra due istantanee ──
+
+_ID_SNAPSHOT = re.compile(r"[A-Za-z0-9][\w.:\-]{0,79}")
+_LIVELLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
+_LEGGI_STORICO = (
+    "Each line is one saved snapshot of the map, newest first: [id] in brackets is what 'riproduci' and 'confronta' take. A snapshot "
+    "is a photo of the moment it was taken, not a continuous record: between two of them nothing is known. Say the time of the "
+    "snapshot you use. An empty list means none is saved, not that nothing happened.")
+
+
+def _ora_snapshot(s: Dict[str, Any]) -> str:
+    return _pulito(str(s.get("timestamp") or "")[:16].replace("T", " "), 16)
+
+
+def _conteggi(s: Dict[str, Any]) -> Dict[str, Any]:
+    n = s.get("layer_counts")
+    return n if isinstance(n, dict) else {}
+
+
+def _riga_snapshot(i: int, s: Dict[str, Any]) -> str:
+    n = _conteggi(s)
+    tot = sum(v for v in n.values() if isinstance(v, (int, float)) and not isinstance(v, bool))
+    livelli = len(n) or len(s.get("layers") or [])
+    return f"{i}. [{_pulito(s.get('id'), 60)}] {_ora_snapshot(s)} UTC, {livelli} livelli, {int(tot)} elementi in tutto"
+
+
+def _storico_elenco(r: Any, quante: int) -> Dict[str, Any]:
+    if not isinstance(r, list):
+        return {"azione": "elenca", "snapshot": r}
+    snaps = sorted((s for s in r if isinstance(s, dict)), key=lambda s: str(s.get("timestamp") or ""), reverse=True)
+    righe = [_riga_snapshot(i, s) for i, s in enumerate(snaps[:quante], 1)]
+    return {"azione": "elenca", "totale": len(snaps), "mostrate": len(righe), "snapshot": righe, "leggi_cosi": _LEGGI_STORICO}
+
+
+def _storico_impostazioni(c) -> Dict[str, Any]:
+    d = c.comando("timemachine_config", {}, timeout=15)
+    d = d if isinstance(d, dict) else {}
+    prof = d.get("profiles") if isinstance(d.get("profiles"), dict) else {}
+
+    def _profilo(nome: str) -> Dict[str, Any]:
+        x = prof.get(nome) if isinstance(prof.get(nome), dict) else {}
+        return {"ogni_minuti": x.get("interval_minutes"), "massimo_istantanee": x.get("max_snapshots"),
+                "livelli": [_pulito(v, 30) for v in (x.get("layers") or [])][:15]}
+
+    preset = d.get("presets") if isinstance(d.get("presets"), dict) else {}
+    fuori = {
+        "azione": "impostazioni", "attiva": bool(d.get("enabled")), "preset": _pulito(d.get("preset"), 20),
+        "veloci": _profilo("high_freq"), "lenti": _profilo("standard"),
+        "preset_disponibili": {_pulito(k, 20): f"veloci ogni {v.get('high_freq')} min, lenti ogni {v.get('standard')} min"
+                               for k, v in preset.items() if isinstance(v, dict)},
+        "costo": _pulito(d.get("storage_notice"), 320),
+        "leggi_cosi": ("attiva=false means no automatic snapshots: only the ones saved by hand (azione='cattura') exist. This is a "
+                       "read: turning it on is the operator's choice in the ShadowBroker settings and costs disk space (see "
+                       "costo); never say you turned it on. 'lenti ogni 0 min' means that group is off in that preset."),
+    }
+    return fuori
+
+
+def _riga_livello(nome: str, a: Any, b: Any) -> str:
+    if not isinstance(a, int) or not isinstance(b, int):
+        return f"{nome}: {a if a is not None else 'n/d'} -> {b if b is not None else 'n/d'}"
+    return f"{nome}: {a} -> {b} ({b - a:+d})"
+
+
+def _storico_confronta(c, a: Dict[str, Any]) -> Dict[str, Any]:
+    ida, idb = _pulito(a.get("id"), 80), _pulito(a.get("con") or a.get("id2"), 80)
+    livello = _pulito(a.get("livello"), 40).lower()
+    if not (_ID_SNAPSHOT.fullmatch(ida) and _ID_SNAPSHOT.fullmatch(idb)) or ida == idb:
+        raise ValueError("servono due id di istantanee diverse: id e con, quelli tra parentesi quadre di azione='elenca'")
+    if livello and not _LIVELLO.fullmatch(livello):
+        raise ValueError("livello non valido: e' il nome di un livello della mappa (per esempio ships, military_flights)")
+    elenco = c.comando("timemachine_list", {}, timeout=15)
+    per_id = {str(s.get("id")): s for s in elenco if isinstance(s, dict)} if isinstance(elenco, list) else {}
+    mancanti = [i for i in (ida, idb) if i not in per_id]
+    if mancanti:
+        raise ValueError(f"istantanea non trovata: {', '.join(mancanti)}. Gli id vengono da azione='elenca', non si inventano")
+    prima, dopo = sorted((per_id[ida], per_id[idb]), key=lambda s: str(s.get("timestamp") or ""))
+    if livello:
+        noti = sorted(set(_conteggi(prima)) | set(_conteggi(dopo)))
+        if livello not in noti:  # la rotta risponde 0 -> 0 anche per un nome inventato: lo fermiamo prima
+            raise ValueError(f"livello '{livello}' sconosciuto in queste due istantanee. Livelli noti: {', '.join(noti[:20])}")
+        d = c.http_get("/api/ai/timemachine/diff", {"snapshot_a": prima["id"], "snapshot_b": dopo["id"], "layer": livello}, timeout=30)
+        d = d if isinstance(d, dict) else {}
+        righe, fermi = [_riga_livello(livello, d.get("count_a"), d.get("count_b"))], 0
+    else:
+        ca, cb = _conteggi(prima), _conteggi(dopo)
+        coppie = sorted(((n, ca.get(n), cb.get(n)) for n in set(ca) | set(cb)),
+                        key=lambda t: (-abs((t[2] if isinstance(t[2], int) else 0) - (t[1] if isinstance(t[1], int) else 0)), t[0]))
+        mossi = [t for t in coppie if t[1] != t[2]]
+        righe, fermi = [_riga_livello(*t) for t in mossi[:10]], len(coppie) - len(mossi)
+    return {"azione": "confronta", "prima": f"[{prima['id']}] {_ora_snapshot(prima)} UTC", "dopo": f"[{dopo['id']}] {_ora_snapshot(dopo)} UTC",
+            "differenze": righe, "livelli_invariati": fermi,
+            "leggi_cosi": ("Counts of items per layer in the two snapshots, not which items appeared or left. A big jump can be a feed "
+                           "that was not loaded at the time rather than an event: say it is a count change, never an explanation.")}
+
+
 class StoricoTool(_Base):
     """Time Machine: com'era la mappa nel passato. Facciata su timemachine_*.
 
@@ -1241,6 +1337,13 @@ class StoricoTool(_Base):
         from src.shadowbroker.client import get_client
         c = get_client()
         azione = str(a.get("azione") or "elenca").strip().lower()
+        if azione in ("impostazioni", "confronta"):  # storico3: letture, non toccano la macchina del tempo
+            try:
+                return _consegna(_storico_impostazioni(c) if azione == "impostazioni" else _storico_confronta(c, a))
+            except ComandoNonConsentito:
+                raise
+            except Exception as e:  # noqa: BLE001
+                return _errore(f"osint_storico {azione}: {str(e)[:200]}")
         try:
             if azione in ("cattura", "salva", "snapshot"):
                 r = c.comando("take_snapshot", {"profile": "openclaw"}, timeout=30)
@@ -1252,7 +1355,7 @@ class StoricoTool(_Base):
                 r = c.comando("timemachine_playback", {"snapshot_id": str(sid)}, timeout=30)
                 return _consegna({"azione": "riproduci", "id": sid, "dati": r})
             r = c.comando("timemachine_list", {}, timeout=15)
-            return _consegna({"azione": "elenca", "snapshot": r})
+            return _consegna(_storico_elenco(r, int(_numero(a.get("quante"), 10, 1, 50))))
         except Exception as e:
             return _errore(
                 f"osint_storico {azione}: {str(e)[:180]}. "
