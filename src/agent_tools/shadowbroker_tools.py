@@ -2221,6 +2221,172 @@ class PercorsoTool(_Base):
         return _consegna(out)
 
 
+# ── LOTTO 1 (T35, 8 dic): esiti compatti e numerati, con l'id che "la seconda" (S2, liste_json) sa leggere ───────────────
+_ID_OK = re.compile(r"[A-Za-z0-9_.:/!\-]{3,60}")  # gli stessi caratteri di _ID_SICURO in harness_v7
+_CHIAVI_ETICHETTA = ("title", "name", "callsign", "place", "label", "headline", "registration", "site_name", "description")
+
+
+def _voce(layer: str, x: Any, n: int) -> Dict[str, Any]:
+    """Un elemento di un livello di ShadowBroker in una riga: {n, id, etichetta}. L'id e' quello del magazzino (gdelt:a3f19c),
+    lo stesso che osint_dettaglio e osint_mappa evidenzia sanno usare."""
+    from src.shadowbroker.store import _identificativo
+    if not isinstance(x, dict):
+        return {"n": n, "etichetta": str(x)[:120]}
+    nome = next((str(x[k]).strip() for k in _CHIAVI_ETICHETTA if isinstance(x.get(k), str) and x[k].strip()), "")
+    if isinstance(x.get("mag"), (int, float)):
+        nome = f"M{x['mag']:.1f} {nome}".strip()
+    out = {"n": n, "id": _identificativo(layer, x), "etichetta": nome[:120] or "(no name)"}
+    if x.get("source"):
+        out["fonte"] = str(x["source"])[:40]
+    return out
+
+
+def _lista_livello(layer: str, elementi: Any, quanti: int) -> list:
+    righe = [e for e in elementi if isinstance(e, dict)] if isinstance(elementi, list) else []
+    if layer in ("news", "gdelt"):
+        righe.sort(key=lambda e: e.get("risk_score") or 0, reverse=True)
+    return [_voce(layer, e, i) for i, e in enumerate(righe[:quanti], 1)]
+
+
+# livelli che contano per la gente comune, nell'ordine in cui li si dice
+_LIVELLI_CONTO = ("military_flights", "ships", "private_jets", "earthquakes", "news", "gdelt", "telegram_osint",
+                  "crowdthreat", "liveuamap")
+_LIVELLI_CAMBIATO = ("military_flights", "earthquakes", "news", "gdelt", "telegram_osint", "crowdthreat")
+# shortcut: memoria del processo, non della conversazione; con piu' utenti insieme va tenuta per conversazione
+_QUADRO_VISTO: Dict[str, tuple] = {}  # livello -> (versione, id gia' visti)
+
+
+def _riassunto_playbook(d: Any) -> Dict[str, Any]:
+    """Una ricetta di run_playbook in 800-1500 caratteri: conteggi che contano e le notizie piu' alte (CONTRATTI 3.23)."""
+    out: Dict[str, Any] = {}
+    risultati = d.get("results") if isinstance(d, dict) else None
+    for r in risultati if isinstance(risultati, list) else []:
+        if not isinstance(r, dict):
+            continue
+        cmd, dati = r.get("cmd"), r.get("data")
+        if cmd == "channel_status":
+            out["canale"] = "ok" if r.get("ok", True) else "error"
+        elif cmd == "get_summary" and isinstance(dati, dict):
+            conti = dati.get("counts") or {}
+            out["conteggi"] = {k: conti[k] for k in _LIVELLI_CONTO if k in conti}
+            if dati.get("last_updated"):
+                out["aggiornato"] = dati["last_updated"]
+        elif cmd == "get_layer_slice" and isinstance(dati, dict):
+            livelli = dati.get("layers") or {}
+            for layer, quanti in (("news", 5), ("telegram_osint", 3), ("earthquakes", 3), ("crowdthreat", 3)):
+                voci = _lista_livello(layer, livelli.get(layer), quanti)
+                if voci:
+                    out[layer] = voci
+    return out
+
+
+class QuadroTool(_Base):
+    """Il quadro generale senza un luogo: cosa e' cambiato, il punto della mattina, anomalie, freschezza dei dati.
+
+    Facciata su what_changed, run_playbook (morning_brief, status_check, hot_snapshot), get_correlations, get_fetch_health.
+    Tutto in lettura (classe L).
+    """
+
+    _RICETTE = {"buongiorno": "morning_brief", "controllo": "status_check", "caldo": "hot_snapshot"}
+
+    def run(self, a, ctx):
+        from src.shadowbroker.client import get_client
+        c = get_client()
+        azione = str(a.get("azione") or "cambiato").strip().lower()
+        try:
+            if azione in self._RICETTE:
+                d = c.comando("run_playbook", {"name": self._RICETTE[azione]}, timeout=60)
+                return _consegna({"azione": azione, **_riassunto_playbook(d), "leggi_cosi": (
+                    "Counts are how many items each live layer holds now, not new events. Titles are the highest-scored "
+                    "items in the feeds; cite them by number. Nothing here is a trend over time: for 'what changed' use "
+                    "azione='cambiato'. There is NO probability of war or escalation and NO Italian road traffic data "
+                    "here: if asked, say you have none, never estimate a number.")})
+            if azione in ("anomalie", "correlazioni"):
+                return _consegna(self._anomalie(c.comando("get_correlations", {}, timeout=30)))
+            if azione in ("freschezza", "salute"):
+                return _consegna(self._freschezza(c.comando("get_fetch_health", {}, timeout=30)))
+            if azione not in ("cambiato", "novita"):
+                return _errore(f"osint_quadro: unknown azione '{azione[:30]}' "
+                               "(cambiato, buongiorno, controllo, caldo, anomalie, freschezza)")
+            return _consegna(self._cambiato(c, a.get("livelli")))
+        except Exception as e:
+            return _errore(f"osint_quadro {azione}: {str(e)[:180]}")
+
+    @staticmethod
+    def _cambiato(c, livelli) -> Dict[str, Any]:
+        if isinstance(livelli, str):
+            livelli = re.split(r"[,;\s]+", livelli)
+        livelli = [str(x) for x in (livelli or ()) if re.fullmatch(r"[a-z_]{2,40}", str(x))][:8] or list(_LIVELLI_CAMBIATO)
+        prima = {k: _QUADRO_VISTO[k] for k in livelli if k in _QUADRO_VISTO}
+        args = {"layers": livelli, "limit_per_layer": 25}
+        if prima:
+            args["since_layer_versions"] = {k: v[0] for k, v in prima.items()}
+        d = c.comando("what_changed", args, timeout=30)
+        d = d if isinstance(d, dict) else {}
+        versioni, dati, tagliati = d.get("layer_versions") or {}, d.get("layers") or {}, d.get("truncated") or {}
+        cambi = []
+        for layer in livelli:
+            if layer not in dati:  # non cambiato da allora: SB non lo rimanda
+                if layer in versioni and layer not in _QUADRO_VISTO:
+                    _QUADRO_VISTO[layer] = (versioni[layer], frozenset())
+                continue
+            visti = prima[layer][1] if layer in prima else frozenset()
+            elementi = [e for e in dati[layer] if isinstance(e, dict)] if isinstance(dati[layer], list) else []
+            con_id = [(_voce(layer, e, 0)["id"], e) for e in elementi]
+            nuovi = [e for i, e in con_id if i not in visti]
+            _QUADRO_VISTO[layer] = (versioni.get(layer, 0), visti | {i for i, _e in con_id})
+            if layer in prima and nuovi:
+                cambi.append({"livello": layer, "nuovi": len(nuovi), "altri_non_mandati": tagliati.get(layer, 0),
+                              "voci": _lista_livello(layer, nuovi, 5)})
+        if not prima:
+            return {"azione": "cambiato", "prima_volta": True, "livelli": livelli, "leggi_cosi": (
+                "This is the FIRST check: there is no 'before' to compare with. Say so plainly, give no change, and offer "
+                "to check again later (or use azione='buongiorno' for the picture now). Never present current items as "
+                "new.")}
+        return {"azione": "cambiato", "cambi": cambi,
+                "invariati": [k for k in livelli if all(x["livello"] != k for x in cambi)], "leggi_cosi": (
+                    "Changes since the previous osint_quadro check in this session, layer by layer: 'nuovi' items "
+                    "appeared, 'invariati' layers have nothing new. It is not a clock time: if the user asked 'since 8 "
+                    "o'clock', say it is since the last check. Cite items by number.")}
+
+    @staticmethod
+    def _anomalie(d) -> Dict[str, Any]:
+        celle = [x for x in (d if isinstance(d, list) else []) if isinstance(x, dict)]
+        celle.sort(key=lambda x: x.get("score") or 0, reverse=True)
+        voci = []
+        for i, x in enumerate(celle[:10], 1):
+            lat, lng = x.get("lat"), x.get("lng")
+            voce = {"n": i, "etichetta": f"{x.get('type', '?')} {x.get('severity', '')} score {x.get('score', '?')}: "
+                                         + "; ".join(str(s) for s in (x.get("drivers") or [])[:3]),
+                    "lat": lat, "lng": lng}
+            if isinstance(lat, (int, float)) and isinstance(lng, (int, float)):
+                voce["id"] = f"cella:{lat}_{lng}"
+            voci.append(voce)
+        return {"azione": "anomalie", "celle": voci, "quante": len(celle), "leggi_cosi": (
+            "Each entry is a 1-degree grid cell (lat,lng), not a city: name the area only from the coordinates. "
+            "These are automatic correlations between layers (for example internet outage plus radio receivers), "
+            "computed, NOT confirmed events. Score 0-100. No cells = no correlation found now, not proof of calm.")}
+
+    @staticmethod
+    def _freschezza(d) -> Dict[str, Any]:
+        compiti = d.get("tasks") if isinstance(d, dict) else None
+        compiti = compiti if isinstance(compiti, dict) else {}
+        malati = [(k, v) for k, v in compiti.items() if isinstance(v, dict) and v.get("condition") != "healthy"]
+        malati.sort(key=lambda kv: kv[1].get("error_count") or 0, reverse=True)
+        voci = []
+        for i, (k, v) in enumerate(malati[:15], 1):
+            testo = f"{k}: {v.get('error_count', 0)} errors, {v.get('ok_count', 0)} ok"
+            if v.get("last_ok"):
+                testo += f", last ok {v['last_ok']}"
+            if (v.get("last_duration_ms") or 0) >= 110000:
+                testo += ", hits the 120 s timeout"
+            voci.append({"n": i, "id": k if _ID_OK.fullmatch(k) else "", "etichetta": testo})
+        return {"azione": "freschezza", "sani": f"{len(compiti) - len(malati)} of {len(compiti)}", "in_difficolta": voci,
+                "leggi_cosi": (
+                    "Counts are since the backend started (not persistent). A feed in trouble can still have data in "
+                    "its layer (older items stay). Only the feeds not healthy are listed.")}
+
+
 SHADOWBROKER_TOOL_HANDLERS = {
     "osint_situazione": SituazioneTool().execute,
     "osint_notizie": NotizieTool().execute,
@@ -2244,6 +2410,7 @@ SHADOWBROKER_TOOL_HANDLERS = {
     "osint_articolo": ArticoloTool().execute,
     "osint_vista": VistaTool().execute,
     "osint_percorso": PercorsoTool().execute,
+    "osint_quadro": QuadroTool().execute,
     "fin_mercati": MercatiTool().execute,
     "fin_appalti": AppaltiTool().execute,
     "fin_insider": InsiderTool().execute,

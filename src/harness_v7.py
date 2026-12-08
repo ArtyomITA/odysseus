@@ -556,6 +556,24 @@ RICETTA_VISTA = ("- What the user has on the map: osint_vista() reads the dashbo
                  "area ('inquadra', a radius around a place) = azione='centra', luogo=..., raggio_km=N (or bounds=[w,s,e,n]), "
                  "never 'evidenzia'; open an aircraft/ship card = azione='seleziona' (id or query); close the card = "
                  "azione='deseleziona'. Say 'requested', not 'opened'. No dashboard open = say so, do not guess.")
+# "quadro" (T35 LOTTO 1a, 8 dic): il quadro senza un luogo. U26 "cosa e' cambiato dalle otto" rispondeva con le notizie del
+# giorno (manca what_changed). Le anomalie radar o termiche sono di osint_sar / osint_satellite, i dati di borsa di fin_*.
+_QUADRO = re.compile(
+    r"(?i)\b(?:(?:cosa|che\s+cosa|che)\s+(?:[eè]|e['’])\s*cambiat\w*|cos['’]\s*[eè]\s+cambiat\w*"
+    r"|what(?:['’]s|\s+has|\s+have|\s+is)?\s+changed|cosa\s+c['’]?\s*[eè]\s+di\s+nuovo|what['’]?s\s+new\b"
+    r"|(?:punto|briefing|brief|riassunto|quadro)\s+(?:della|del|di)\s+(?:mattin[ao]|giornata|stamattina)"
+    r"|morning\s+(?:brief\w*|digest|report)|buongiorno\s+(?:osint|intelligence)"
+    r"|(?:cosa|che\s+cosa)\s+(?:sta\s+succedendo|succede)\s+di\s+(?:caldo|importante)|hot\s+(?:spots?|items?)\s+now"
+    r"|anomali\w+\s+(?:correlat\w*|automatic\w*)|correlazion\w+\s+(?:fra|tra)\s+(?:i\s+)?livell\w*|ci\s+sono\s+anomali\w+"
+    r"|(?:dati|feed|fonti)\s+(?:sono\s+)?(?:aggiornat\w*|fresch\w*|vecch\w*|ferm\w*|stale|up\s+to\s+date)"
+    r"|(?:feed|fonti)\s+(?:in\s+errore|che\s+non\s+funzionano|rott\w*)|(?:stale|broken)\s+feeds?)(?=\W|$)")
+_QUADRO_NO = re.compile(r"(?i)\b(?:radar|sar|termic\w*|thermal|satellit\w*|borsa|azion[ei]|titol[oi]|stock\w*|prezz\w*"
+                        r"|mercat\w*|cripto\w*|bitcoin|meteo|sangue|esami|analisi\s+del)\b")
+RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambiato' = what is new since the previous check "
+                  "(the first call has no 'before': say so, never call current items new); 'buongiorno' = morning digest; "
+                  "'caldo' = hot items now; 'controllo' = are the feeds up; 'anomalie' = automatic correlation cells "
+                  "(computed, not confirmed events); 'freschezza' = stale feeds. Cite the items by number. There is no "
+                  "probability of war and no Italian road traffic data: say so, never invent a number.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),
@@ -564,7 +582,8 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("rischio", "osint_rischio", _RISCHIO, _RISCHIO_NO, RICETTA_RISCHIO),
                 ("radio", "osint_radio", _RADIO, _RADIO_NO, RICETTA_RADIO),
                 ("satellite", "osint_satellite", _SAT, _SAT_NO, RICETTA_SAT),
-                ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR))
+                ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR),
+                ("quadro", "osint_quadro", _QUADRO, _QUADRO_NO, RICETTA_QUADRO))
 # LOTTO 1c: flag che allargano UNA famiglia (la sua, che deve avere il flag acceso): (flag, famiglia, lessico in piu', coda ricetta).
 # Spento il flag, nomi_4b e ricette_4b danno quello di prima. Il _NO della famiglia vale anche per il lessico in piu'.
 _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
