@@ -115,3 +115,11 @@ def test_schema_solo_col_flag_e_spento_di_serie(monkeypatch):
     monkeypatch.setattr(entita, "get_client", lambda: c)
     assert "rotta" not in _dati(T.CercaTool().run({"query": "AZA123"}, {}))
     assert [x[0] for x in c.chiamate] == ["get_entity_profile"]
+
+
+def test_numera_valori_non_numerici_perdono_solo_il_campo():
+    from src.agent_tools.shadowbroker_tools import _numera
+    r = _numera([{"callsign": "X1", "lat": "n/d", "lng": 1, "altitude": "ground"}, {"name": "Y", "lat": 1, "lng": 2,
+                                                                                    "altitude": 3000}], "cerca_candidati")
+    assert "dove" not in r[0] and "quota_piedi" not in r[0] and r[0]["etichetta"] == "X1"
+    assert r[1]["dove"] == "1.000,2.000" and r[1]["quota_piedi"] == 3000

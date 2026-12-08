@@ -2590,10 +2590,14 @@ def _numera(righe: list, layer: str) -> list:
         for k, d in (("owner", "proprietario"), ("type", "tipo")):
             if r.get(k) and str(r[k]) != "NULL":
                 v[d] = str(r[k])[:50]
-        if r.get("lat") is not None and r.get("lng") is not None:
+        try:  # un valore non numerico perde il campo, non l'intera risposta (REVISORE #890)
             v["dove"] = f"{float(r['lat']):.3f},{float(r['lng']):.3f}"
-        if r.get("altitude") is not None:
+        except (KeyError, TypeError, ValueError):
+            pass
+        try:
             v["quota_piedi"] = round(float(r["altitude"]))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            pass
         fuori.append(v)
     return fuori
 
