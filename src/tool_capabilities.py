@@ -317,10 +317,26 @@ _register(
         "osint_web", "osint_rischio", "osint_storico", "osint_geocode",
         "osint_cyber", "osint_radio", "osint_satellite", "osint_telecamere",
         "osint_percorso", "osint_vista", "fin_mercati", "fin_appalti", "fin_insider", "fin_archivio",
+        # T29 / S3 (8 dic): strumenti nuovi del lotto 1 che leggono e basta in ogni azione (quadro, scheda del luogo, mesh)
+        "osint_quadro", "osint_luogo", "osint_mesh",
     },
     ToolEffect.BROKERED_NETWORK_READ,
     # ShadowBroker OSINT/financial feeds: brokered reads of external sources
     # (news, geodata, satellite, market data); treat every result as untrusted.
+    result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
+)
+# T29 / S3: due strumenti nuovi con azioni di classi diverse. La classe vera si legge per azione (vedi _SB_AZIONI); qui le
+# capacita' piene, che valgono per ogni input ambiguo o sconosciuto.
+_register(
+    {"osint_segni"},
+    ToolEffect.BROKERED_NETWORK_READ,
+    ToolEffect.UI_SIDE_EFFECT,
+    result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
+)
+_register(
+    {"osint_infonet"},
+    ToolEffect.BROKERED_NETWORK_READ,
+    ToolEffect.EXTERNAL_SIDE_EFFECT,
     result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED,
 )
 _register(
@@ -568,6 +584,51 @@ _VIEW_ONLY_CAPABILITIES = _capabilities(
 )
 
 
+# T29 / S3 (Fable, 8 dic): classe dell'effetto PER AZIONE dei due strumenti ShadowBroker con azioni miste. L parte da sola;
+# R (UI_SIDE_EFFECT) parte da sola solo per le azioni elencate qui una per una; RD cancella e chiede la scheda; A ha effetto
+# verso l'esterno (o legge una cassetta privata) e chiede la scheda di approvazione ESATTA. Azione assente o sconosciuta:
+# trattata come A (fail high). Mai lo strumento intero in SHADOWBROKER_AUTOMATICI.
+_SB_AZIONI: Mapping[str, Mapping[str, str]] = MappingProxyType(
+    {
+        "osint_segni": MappingProxyType({
+            "livelli": "L", "segni": "L",
+            "segna": "R", "togli_segno": "R", "livello": "R", "aggiorna_dati": "R",
+            "togli_livello": "RD", "cancella_zone": "RD",
+        }),
+        "osint_infonet": MappingProxyType({
+            "stato": "L", "gate": "L", "leggi": "L",
+            "messaggi": "A", "entra": "A", "scrivi": "A", "vota": "A", "dm": "A",
+        }),
+    }
+)
+_SB_CAPACITA_PER_CLASSE: Mapping[str, ToolCapabilities] = MappingProxyType(
+    {
+        "L": _capabilities(ToolEffect.BROKERED_NETWORK_READ, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED),
+        "R": _capabilities(ToolEffect.BROKERED_NETWORK_READ, ToolEffect.UI_SIDE_EFFECT,
+                           result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED),
+        "RD": _capabilities(ToolEffect.BROKERED_NETWORK_READ, ToolEffect.UI_SIDE_EFFECT, ToolEffect.DESTRUCTIVE,
+                            result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED),
+        "A": _capabilities(ToolEffect.BROKERED_NETWORK_READ, ToolEffect.EXTERNAL_SIDE_EFFECT,
+                           result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED),
+        # ignota: tutto il peggio insieme
+        "?": _capabilities(ToolEffect.BROKERED_NETWORK_READ, ToolEffect.UI_SIDE_EFFECT, ToolEffect.EXTERNAL_SIDE_EFFECT,
+                           ToolEffect.DESTRUCTIVE, result_integrity=ResultIntegrity.EXTERNAL_UNTRUSTED),
+    }
+)
+
+
+def classe_azione_sb(tool_name: Any, content: Any) -> str | None:
+    """"L", "R", "RD" o "A" per un'azione di osint_segni / osint_infonet; None se lo strumento non e' in tabella.
+
+    Legge `azione` come `_view_only_action` (stesso lettore del gestore, con test di parita'); un'azione che non si legge con
+    certezza o che non e' in tabella vale "A", la piu' alta con scheda.
+    """
+    tabella = _SB_AZIONI.get(tool_name) if isinstance(tool_name, str) else None
+    if tabella is None:
+        return None
+    return tabella.get(_view_only_action(content) or "", "A")
+
+
 def _view_only_action(content: Any) -> str | None:
     """Legge `azione` ESATTAMENTE come `_args()` + `MappaTool.run`.
 
@@ -716,6 +777,11 @@ def capabilities_for_action(tool_name: Any, content: Any) -> ToolCapabilities:
                 base.result_integrity,
                 known=base.known,
             )
+
+    if tool_name in _SB_AZIONI:
+        tabella = _SB_AZIONI[tool_name]
+        azione = _view_only_action(content)
+        return _SB_CAPACITA_PER_CLASSE[tabella[azione] if azione in tabella else "?"]
 
     view_only = _VIEW_ONLY_ACTIONS.get(tool_name)
     if view_only is not None and _view_only_action(content) in view_only:
@@ -1279,6 +1345,20 @@ class ToolRunSecurityContext:
                 ),
                 irreversibile=True,
             )
+        # T29 / S3: le azioni A (invii, cassetta privata, scritture su disco) e RD (cancellano) di ShadowBroker chiedono
+        # SEMPRE la loro scheda di approvazione esatta, come R0: prima dei bypass, "Allow for this task/chat", dei compiti
+        # programmati, e anche senza varco esterno armato. Azione ambigua o sconosciuta = A (fail high).
+        classe_sb = classe_azione_sb(tool_name, content)
+        if classe_sb in ("A", "RD"):
+            return ToolGateDecision(
+                False,
+                (
+                    f"'{tool_name}' with this action {'deletes things' if classe_sb == 'RD' else 'sends something outside or reads a private mailbox'}: "
+                    "it needs its own approval card showing the exact text, recipient and network, and the card "
+                    "is valid once. Nothing was sent."
+                ),
+                irreversibile=True,
+            )
         if self.approval_gate_bypassed:
             return ToolGateDecision(True)
         if isinstance(tool_name, str) and tool_name in self.unattended_tools:
@@ -1286,7 +1366,7 @@ class ToolRunSecurityContext:
         # Vergilius (Adrian, 30 nov 2026): mappa e ShadowBroker in automatico, senza approvazione: cambiano solo il
         # cruscotto e si annullano da li'. Per NOME ESATTO (niente mcp__...). PC, codice, rete in uscita e azioni
         # distruttive restano col varco; gli irreversibili sul desktop sono controllati qui sopra.
-        if tool_name in SHADOWBROKER_AUTOMATICI:
+        if tool_name in SHADOWBROKER_AUTOMATICI or classe_sb in ("L", "R"):
             return ToolGateDecision(True)
         if not self.external_untrusted_context_seen:
             return ToolGateDecision(True)

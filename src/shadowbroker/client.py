@@ -33,6 +33,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
+from src.sb_classi import ComandoNonConsentito, controlla_comando
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_API = "http://127.0.0.1:8000"
@@ -40,6 +42,8 @@ DEFAULT_API = "http://127.0.0.1:8000"
 # Comandi che restituiscono l'intero magazzino. Misurati: 2,3-2,4 milioni di
 # token. Bloccati a monte, sempre.
 COMANDI_VIETATI = frozenset({"get_telemetry", "get_slow_telemetry", "get_report"})
+# Gli unici POST diretti che un tool puo' fare (S3): ogni altra scrittura passa dal canale e dalla sua tabella delle classi.
+POST_DIRETTI_CONSENTITI = frozenset({"/api/satellites/overflights"})
 
 # Layer che non sono liste di elementi ma un unico oggetto geometrico:
 # `limit_per_layer` non li tocca. `frontlines` con limite 1 costa comunque
@@ -150,6 +154,7 @@ class ShadowBrokerClient:
                 f"comando '{cmd}' bloccato: restituisce milioni di token "
                 f"(misurato: get_telemetry = 2.470.667). Usare get_layer_slice."
             )
+        controlla_comando(cmd)  # terza serratura (S3): comando senza riga, o A/RD senza scheda sigillata, o invio spento
         risposta = self._post("/api/ai/channel/command", {"cmd": cmd, "args": args or {}}, timeout)
         risultato = risposta.get("result") or {}
         if isinstance(risultato, dict):
@@ -170,6 +175,7 @@ class ShadowBrokerClient:
         """
         if cmd in COMANDI_VIETATI:
             raise ValueError(f"comando '{cmd}' bloccato")
+        controlla_comando(cmd)
         req = urllib.request.Request(
             f"{self.base}/api/ai/channel/command",
             data=json.dumps({"cmd": cmd, "args": args or {}}).encode("utf-8"),
@@ -219,7 +225,10 @@ class ShadowBrokerClient:
 
     def http_post(self, percorso: str, corpo: Dict[str, Any],
                   timeout: float = _TIMEOUT_NORMALE) -> Any:
-        """POST verso un endpoint HTTP diretto di ShadowBroker."""
+        """POST verso un endpoint HTTP diretto di ShadowBroker. Solo quelli in elenco: senza, un POST a /api/ai/channel/command
+        o a un endpoint della rete mesh scavalcherebbe la tabella delle classi."""
+        if str(percorso).split("?", 1)[0] not in POST_DIRETTI_CONSENTITI:
+            raise ComandoNonConsentito(f"POST diretto a '{percorso}' rifiutato: non e' nell'elenco dei POST consentiti")
         return self._post(percorso, corpo, timeout)
 
     # ── override dei layer lato server ───────────────────────────────────
@@ -325,6 +334,7 @@ class ShadowBrokerClient:
         for c in comandi:
             if c.get("cmd") in COMANDI_VIETATI:
                 raise ValueError(f"comando '{c.get('cmd')}' bloccato nel batch")
+            controlla_comando(c.get("cmd"))
         if len(comandi) > 20:
             raise ValueError(f"il batch accetta al massimo 20 comandi, ricevuti {len(comandi)}")
         risposta = self._post("/api/ai/channel/batch", {"commands": comandi}, timeout)

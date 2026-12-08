@@ -29,6 +29,8 @@ import os
 import re
 from typing import Any, Dict, Optional
 
+from src.sb_classi import ComandoNonConsentito
+
 logger = logging.getLogger(__name__)
 
 # Tetto oltre il quale una risposta viene tagliata comunque, qualunque cosa
@@ -204,6 +206,9 @@ class _Base:
         a = _args(content)
         try:
             r = await asyncio.to_thread(self.run, a, ctx or {})
+        except ComandoNonConsentito as e:
+            # la terza serratura (S3) ha fermato il comando: non e' un guasto del canale, e non si ritenta
+            return _errore(f"{e}")
         except Exception as e:
             logger.exception("[osint] %s fallito", type(self).__name__)
             return _non_raggiungibile(e)

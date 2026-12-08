@@ -175,6 +175,10 @@ PLAN_MODE_READONLY_TOOLS = {
     "osint_telecamere",
     "osint_percorso",
     "osint_vista",
+    # T29 / S3: strumenti nuovi del lotto 1 che leggono e basta in ogni azione.
+    "osint_quadro",
+    "osint_luogo",
+    "osint_mesh",
     "fin_mercati",
     "fin_appalti",
     "fin_insider",
@@ -229,6 +233,8 @@ _PLAN_MODE_KNOWN_MUTATORS = {
     # fallisce restano bloccati lo stesso (fail closed).
     "osint_mappa", "osint_sar", "osint_sorveglianza", "osint_storico",
     "osint_rischio", "osint_situazione", "osint_articolo",
+    # T29 / S3: osint_segni scrive (pin, livelli, zone); osint_infonet ha azioni che inviano o leggono la cassetta privata.
+    "osint_segni", "osint_infonet",
 }
 
 

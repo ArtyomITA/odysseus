@@ -41,6 +41,7 @@ from src.tool_capabilities import (
 )
 from src.tool_approvals import ExactToolApproval
 from src.tool_policy import ToolPolicy
+from src.sb_classi import con_approvazione_esatta
 from src.client_tool_contract import TUI_ROUTED_BRIDGE_TOOL_NAMES
 from src.constants import (
     DATA_DIR,
@@ -3040,7 +3041,8 @@ async def execute_tool_block(
         sealed_document = owned_operation or (exact_approval.pending if approval_claimed else None)
         with (bind_request_authority(authority), bind_resource_operation(resource_operation),
               bind_backend_operation(backend_operation), bind_owned_operation(owned_operation),
-              bind_process_operation(process_operation), bind_browser_operation(browser_operation)):
+              bind_process_operation(process_operation), bind_browser_operation(browser_operation),
+              con_approvazione_esatta(approval_claimed)):
             output = await _execute_tool_block_impl(
                 ToolBlock(transport, normalized.execution_input) if normalized is not None else block,
                 session_id=session_id,
