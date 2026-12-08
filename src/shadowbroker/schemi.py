@@ -178,14 +178,21 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "list it is, OFAC SDN, BIS Entity List / CSL, DoD Chinese military companies, FCC Covered List). "
                 "Not about the map: digital-infrastructure investigation. "
                 "tipo='espandi' returns the relationship graph around an "
-                "entity (who owns it, what it is linked to)."
+                "entity (who owns it, what it is linked to). "
+                "tipo='strumenti' lists the lookups this tool offers (valore='elenco'). "
+                "tipo='esposizione' (valore=ONE public IPv4, optional cidr 24-32): what Shodan InternetDB already saw open "
+                "on that subnet; it sends the address to an external service, so the user confirms first. "
+                "Es. 'che strumenti OSINT hai?', 'cosa e' esposto sulla rete 8.8.8.0/24?'."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "tipo": {"type": "string",
-                             "enum": ["ip", "dns", "whois", "certs", "bgp", "sanctions", "cve", "mac", "github", "leaks", "threats", "espandi"]},
-                    "valore": {"type": "string", "description": "The value to look up"},
+                             "enum": ["ip", "dns", "whois", "certs", "bgp", "sanctions", "cve", "mac", "github", "leaks", "threats", "espandi",
+                                      "strumenti", "esposizione"]},
+                    "valore": {"type": "string", "description": "The value to look up ('elenco' for tipo='strumenti')"},
+                    "cidr": {"type": "integer", "minimum": 24, "maximum": 32,
+                             "description": "For 'esposizione': subnet size, 24 (256 addresses, default) to 32"},
                     "entita": {"type": "string",
                                "enum": ["aircraft", "vessel", "company", "person", "ip", "country"],
                                "description": "For 'espandi': what the value is"},

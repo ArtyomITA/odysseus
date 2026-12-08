@@ -412,7 +412,8 @@ async def test_il_gestore_vero_lascia_passare_le_letture(monkeypatch):
 
 def test_rischio_non_entra_nella_tabella_per_azione_ma_in_quella_dei_valori_a():
     assert "osint_rischio" not in tc._SB_AZIONI
-    assert dict(tc._SB_VALORI_A) == {"osint_rischio": ("azione", frozenset({"congela", "etichetta"}))}
+    assert dict(tc._SB_VALORI_A) == {"osint_rischio": ("azione", frozenset({"congela", "etichetta"})),
+                                     "osint_recon": ("tipo", frozenset({"esposizione"}))}
 
 
 @pytest.mark.parametrize("contenuto", [_c("congela"), _c(" ETICHETTA "), _c("Congela"), json.dumps({"azione": "congela", "force": True})])

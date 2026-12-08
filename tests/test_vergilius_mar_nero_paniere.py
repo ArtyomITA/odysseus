@@ -304,7 +304,7 @@ def test_osint_mappa_mostra_e_non_legge():
 
 _LETTURE_SB = {
     "osint_notizie", "osint_militare", "osint_allerte", "osint_zona",
-    "osint_dettaglio", "osint_cerca", "osint_recon", "osint_web",
+    "osint_dettaglio", "osint_cerca", "osint_web",
     "osint_geocode", "osint_cyber", "osint_radio", "osint_satellite",
     "osint_telecamere", "osint_percorso", "osint_vista",
     "fin_mercati", "fin_appalti", "fin_insider", "fin_archivio",
@@ -312,6 +312,7 @@ _LETTURE_SB = {
 _AZIONI_SB = {
     "osint_mappa", "osint_sar", "osint_sorveglianza", "osint_storico",
     "osint_rischio", "osint_situazione", "osint_articolo",
+    "osint_recon",  # LOTTO 1c: tipo 'esposizione' (osint_sweep) e' classe A, quindi fuori dal Piano
 }
 
 

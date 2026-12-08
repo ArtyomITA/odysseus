@@ -80,8 +80,9 @@ _GRUPPI: List[Dict[str, Any]] = [
         "titolo": "Indagine tecnica",
         "icona": "🔎",
         "tool": [
-            {"nome": "osint_recon", "frase": "IP, dominio, certificati, CVE, sanzioni",
-             "esempi": ["chi c'è dietro questo IP", "dammi i dati di questo CVE"]},
+            {"nome": "osint_recon", "frase": "IP, dominio, certificati, CVE, sanzioni, cosa e' esposto su una rete",
+             "esempi": ["chi c'è dietro questo IP", "dammi i dati di questo CVE", "che strumenti OSINT hai",
+                        "cosa e' esposto sulla rete 8.8.8.0/24"]},
         ],
     },
     {

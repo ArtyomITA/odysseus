@@ -401,8 +401,10 @@ class ReconTool(_Base):
     direttamente i servizi esterni.
     """
 
+    # LOTTO 1c (recon2): `strumenti` (osint_tools, L) e `esposizione` (osint_sweep, classe A: serve la scheda approvata; il
+    # cancello la vede dal valore ESATTO di `tipo`, per questo nessun alias).
     _TIPI = {"ip", "dns", "whois", "certs", "bgp", "sanctions", "cve", "mac",
-             "github", "leaks", "threats", "espandi"}
+             "github", "leaks", "threats", "espandi", "strumenti", "esposizione"}
     _ALIAS = {"sanzioni": "sanctions", "dominio": "dns", "certificati": "certs",
               "minacce": "threats", "violazioni": "leaks",
               "expand": "espandi", "entity_expand": "espandi", "grafo": "espandi"}
@@ -417,11 +419,15 @@ class ReconTool(_Base):
         from src.shadowbroker.client import get_client
         tipo = str(a.get("tipo") or "").strip().lower()
         tipo = self._ALIAS.get(tipo, tipo)
+        if tipo == "strumenti":
+            return self._strumenti(get_client())
         valore = a.get("valore") or a.get("_testo")
         if not valore:
             return _errore("osint_recon: serve un valore (indirizzo IP, dominio, CVE…)")
         if tipo not in self._TIPI:
             return _errore(f"osint_recon: tipo '{tipo}' sconosciuto. Ammessi: {', '.join(sorted(self._TIPI))}")
+        if tipo == "esposizione":
+            return self._esposizione(get_client(), str(valore), a)
         if tipo == "espandi":
             return self._espandi(get_client(), str(valore), a)
         args = {"tool": tipo, "query": valore, tipo: valore}
@@ -492,6 +498,92 @@ class ReconTool(_Base):
         except Exception as e:
             return _errore(f"osint_recon espandi: {str(e)[:200]}")
         return _consegna({"tipo": "espandi", "entita": ent, "valore": valore, "grafo": r})
+
+    # ── LOTTO 1c (recon2) ────────────────────────────────────────────────────
+    _RE_NOME_STRUMENTO = re.compile(r"[a-z0-9_]{1,24}")
+    _RE_HOST_DNS = re.compile(r"[A-Za-z0-9._-]{1,80}")
+    _RE_CVE_ID = re.compile(r"CVE-\d{4}-\d{3,7}")
+
+    @staticmethod
+    def _lista(v) -> list:
+        return v if isinstance(v, list) else []  # una stringa si scorrerebbe lettera per lettera
+
+    def _strumenti(self, client) -> Dict[str, Any]:
+        """Elenco degli strumenti OSINT del canale (`osint_tools`, sola lettura, nessun argomento)."""
+        try:
+            d = client.comando("osint_tools", {}, timeout=30)
+        except ComandoNonConsentito:
+            raise
+        except Exception as e:
+            return _errore(f"osint_recon strumenti: {str(e)[:200]}")
+        d = d if isinstance(d, dict) else {}
+        nomi = [t for t in self._lista(d.get("tools")) if isinstance(t, str) and self._RE_NOME_STRUMENTO.fullmatch(t)][:20]
+        entita = [t for t in self._lista(d.get("entity_types")) if isinstance(t, str) and self._RE_NOME_STRUMENTO.fullmatch(t)][:10]
+        if not nomi:
+            return _errore("osint_recon strumenti: il canale non ha mandato l'elenco")
+        return _consegna({
+            "tipo": "strumenti", "strumenti": nomi, "tipi_di_entita": entita,
+            "leggi_cosi": ("Each name is a `tipo` of osint_recon and is a PASSIVE lookup by value (ip, dns, whois, certs, bgp, "
+                           "sanctions, cve, mac, github, leaks, threats), except sweep_init: that one is not a lookup, it is a "
+                           "scan of a whole subnet (tipo='esposizione') and only runs after the user asks for it and confirms. "
+                           "Say what each can look up in plain words; name no tool that is not in this list.")})
+
+    def _esposizione(self, client, valore: str, a: Dict[str, Any]) -> Dict[str, Any]:
+        """Che cosa Shodan InternetDB ha gia' visto aperto in una sottorete (`osint_sweep`). Classe A: arriva qui solo con la
+        scheda approvata (il client rifiuta il comando senza). Manda a un servizio esterno l'indirizzo: solo quello chiesto."""
+        import ipaddress
+        try:
+            ip = ipaddress.IPv4Address(valore.strip())
+        except ValueError:
+            return _errore("osint_recon esposizione: serve UN indirizzo IPv4 pubblico (es. 8.8.8.8), non un nome, un dominio "
+                           "o un intervallo")
+        c = a.get("cidr")
+        if c is None or (isinstance(c, str) and not c.strip()):
+            cidr = 24
+        else:
+            try:
+                cidr = int(c) if isinstance(c, float) and c.is_integer() else int(str(c).strip().lstrip("/"))
+            except ValueError:
+                cidr = 0
+            if not 24 <= cidr <= 32:
+                return _errore("osint_recon esposizione: cidr da 24 a 32 (24 = 256 indirizzi, il massimo permesso)")
+        rete = ipaddress.ip_network(f"{ip}/{cidr}", strict=False)
+        # is_global lascia passare il multicast: lo si esclude a parte
+        if any(not x.is_global or x.is_multicast or x.is_reserved for x in (rete.network_address, rete.broadcast_address)):
+            return _errore("osint_recon esposizione: l'indirizzo e' privato, locale o riservato: non si scansiona")
+        try:
+            d = client.comando("osint_sweep", {"ip": str(ip), "cidr": cidr}, timeout=90)
+        except ComandoNonConsentito:
+            raise
+        except Exception as e:
+            return _errore_scrittura("osint_recon esposizione", e)
+        if not isinstance(d, dict) or str(d.get("status") or "").lower() == "failed":
+            motivo = _pulito((d or {}).get("error") or (d or {}).get("message") or "", 160) if isinstance(d, dict) else ""
+            return _errore(f"osint_recon esposizione: scansione non riuscita{': ' + motivo if motivo else ''}")
+        riassunto = d.get("summary") if isinstance(d.get("summary"), dict) else {}
+        righe = []
+        visti = [x for x in self._lista(d.get("devices")) if isinstance(x, dict)]
+        for x in visti[:15]:
+            try:
+                ind = str(ipaddress.IPv4Address(str(x.get("ip") or "").strip()))
+            except ValueError:
+                continue  # un indirizzo che non e' un IPv4 non e' un risultato
+            porte = [str(p) for p in self._lista(x.get("ports")) if isinstance(p, int) and not isinstance(p, bool) and 0 < p < 65536][:12]
+            cve = [v for v in self._lista(x.get("vulns")) if isinstance(v, str) and self._RE_CVE_ID.fullmatch(v)][:5]
+            nomi = [h for h in self._lista(x.get("hostnames")) if isinstance(h, str) and self._RE_HOST_DNS.fullmatch(h)][:2]
+            righe.append(f"[{len(righe) + 1}] {ind} | porte {','.join(porte) or 'nessuna'} | CVE note {', '.join(cve) or 'nessuna'}"
+                         + (f" | nome {', '.join(nomi)}" if nomi else ""))
+        def _n(v):
+            return int(v) if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+        return _consegna({
+            "tipo": "esposizione", "sottorete": str(rete), "indirizzi_controllati": rete.num_addresses,
+            "con_servizi_visti": _n(riassunto.get("total_responsive")), "mostrati": len(righe),
+            "altri_non_mostrati": max(0, len(visti) - len(righe)), "host": righe,
+            "leggi_cosi": ("Shodan InternetDB is a PASSIVE database: it lists what Shodan already saw, it does not scan live. "
+                           "A host that is missing was not seen, which is NOT proof that nothing is open. Ports and CVE are the "
+                           "service's known exposure, never a confirmed vulnerability. Say which subnet was checked "
+                           "(sottorete) and that the address was sent to an external service. Never offer to scan other "
+                           "addresses on your own.")})
 
 
 # ── mappa ────────────────────────────────────────────────────────────────

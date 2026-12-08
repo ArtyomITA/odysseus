@@ -624,6 +624,8 @@ _SB_VALORI_A: Mapping[str, tuple[str, frozenset[str]]] = MappingProxyType(
     {
         # congela/etichetta scrivono il registro settimanale su disco (gt_rolling_freeze / gt_rolling_label, classe A)
         "osint_rischio": ("azione", frozenset({"congela", "etichetta"})),
+        # esposizione chiede a Shodan InternetDB (osint_sweep, fino a 256 richieste) cosa ha visto su una sottorete di terzi
+        "osint_recon": ("tipo", frozenset({"esposizione"})),
     }
 )
 

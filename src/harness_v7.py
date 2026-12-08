@@ -201,6 +201,19 @@ RICETTA_RECON = ("- Sanctions, IP, domain, botnet C2 and CVE lookups: osint_reco
                  "BIS Entity List = export control; DoD Chinese military companies = 1260H; FCC Covered List = "
                  "telecom security) and that it is not proof of identity.")
 _NOMI_RECON = ("osint_recon", "osint_cyber")
+# "recon2" (LOTTO 1c, 8 dic): l'elenco degli strumenti OSINT e cosa e' esposto su una rete (osint_recon tipo strumenti / esposizione).
+# Estensione di "recon": serve il flag proprio E "recon". Lessico stretto: serve la parola di rete accanto a "esposto"/"esposizione"
+# (da sole sono una mostra, la fotografia, un reclamo) e "strumenti" solo con OSINT o indagine ("che strumenti usi" e' generico).
+_RECON2 = re.compile(
+    r"(?i)(?:\bstrumenti\s+osint\b|\bosint\s+(?:tools?|toolkit|strumenti)\b"
+    r"|\b(?:che|quali)\s+(?:strumenti|tool)\s+(?:di\s+)?(?:indagine|investigazione|intelligence)\s+(?:hai|usi|ci\s+sono)\b|\binternetdb\b|\bshodan\b"
+    r"|\b(?:espost[oaie]|exposed|exposure|esposizione)\b[^.?!]{0,40}\b(?:rete|reti|sottorete|subnet|network|cidr|indirizz\w+|ip)\b"
+    r"|\b(?:rete|reti|sottorete|subnet|network|cidr|indirizz\w+|ip)\b[^.?!]{0,40}\b(?:espost[oaie]|exposed|exposure|esposizione)\b"
+    r"|\b(?:porte|servizi|ports|services)\s+(?:apert\w+|open)\s+(?:su|sulla|di|della|on|of)\s+(?:una\s+|la\s+|questa\s+|questo\s+|the\s+|this\s+)?(?:rete|sottorete|subnet|network|ip)\b)")
+RICETTA_RECON2 = ("- Which OSINT lookups exist: osint_recon(tipo='strumenti', valore='elenco'), then name only those. What a public network "
+                  "exposes: osint_recon(tipo='esposizione', valore=ONE public IPv4, cidr 24 to 32): the user confirms first, it "
+                  "reads what Shodan InternetDB already saw, it is not a live scan. No IP given: ask for it, never invent one. "
+                  "Not for a domain, a private address or a range.")
 
 
 def schemi_recon(domanda: str) -> list:
@@ -208,6 +221,8 @@ def schemi_recon(domanda: str) -> list:
     from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
     t = h.pulisci(domanda)
     voluti = {n for n, rx in zip(_NOMI_RECON, (_RECON, _CYBER)) if rx.search(t)}
+    if "recon2" in flag() and _RECON2.search(t):
+        voluti.add("osint_recon")
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) in voluti]
 
 
@@ -1298,6 +1313,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_SCRIVI)
         if "recon" in fl and any(_nome(t) in _NOMI_RECON for t in p.get("tools") or []):  # T7: solo se offerti
             righe.append(RICETTA_RECON)
+            if "recon2" in fl and _RECON2.search(h.pulisci(dom)):  # LOTTO 1c: solo se la domanda e' di strumenti o di esposizione
+                righe.append(RICETTA_RECON2)
         if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # T8: solo se offerta
             righe.append(RICETTA_CAMERE2 if "camere2" in fl else RICETTA_CAMERE)
         if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in p.get("tools") or []):  # T9: solo se offerto

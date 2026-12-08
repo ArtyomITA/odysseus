@@ -159,14 +159,14 @@ PLAN_MODE_READONLY_TOOLS = {
     # in OGNI loro azione. Fuori: osint_mappa, osint_sar, osint_sorveglianza
     # (muovono la mappa o scrivono), osint_storico ('cattura' scrive
     # un'istantanea), osint_rischio ('ricalcola' rilancia il modello GT),
-    # osint_situazione (svuota la coda degli avvisi delle sorveglianze).
+    # osint_situazione (svuota la coda degli avvisi delle sorveglianze),
+    # osint_recon (LOTTO 1c: tipo 'esposizione' manda a un servizio esterno gli indirizzi di una sottorete).
     "osint_notizie",
     "osint_militare",
     "osint_allerte",
     "osint_zona",
     "osint_dettaglio",
     "osint_cerca",
-    "osint_recon",
     "osint_web",
     "osint_geocode",
     "osint_cyber",
@@ -235,6 +235,8 @@ _PLAN_MODE_KNOWN_MUTATORS = {
     "osint_rischio", "osint_situazione", "osint_articolo",
     # T29 / S3: osint_segni scrive (pin, livelli, zone); osint_infonet ha azioni che inviano o leggono la cassetta privata.
     "osint_segni", "osint_infonet",
+    # LOTTO 1c (recon2): osint_recon ha il tipo 'esposizione' (osint_sweep verso Shodan InternetDB, classe A).
+    "osint_recon",
 }
 
 
