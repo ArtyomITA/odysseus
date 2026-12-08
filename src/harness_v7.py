@@ -713,8 +713,9 @@ def _abbina_voce(riga: str, liste: list):
     return primi[0] if len(primi) == 1 else None
 
 
-def risolvi_json(liste: list, serie: dict, n: int):
-    """Id della voce `n` (0 = l'ultima) dell'elenco che l'assistente ha mostrato, o '' se non si puo' dire con certezza."""
+def risolvi_json(liste: list, serie: dict, n: int, primo: bool = True):
+    """Id della voce `n` (0 = l'ultima) dell'elenco che l'assistente ha mostrato, o '' se non si puo' dire con certezza.
+    `primo`: l'elenco e' anche il primo testo dell'assistente dopo l'esito (solo allora vale il ripiego per posizione)."""
     if serie:
         i = max(serie) if n == 0 else n
         if i not in serie:
@@ -725,9 +726,10 @@ def risolvi_json(liste: list, serie: dict, n: int):
         # nomi cambiati dal modello: vale la posizione, ma solo se l'elenco mostrato e' tutta una lista del JSON e le voci che
         # si riconoscono stanno al loro posto
         pari = [l for l in liste if len(l) == len(serie)]
-        if len(pari) == 1 and i <= len(pari[0]):
+        if primo and len(pari) == 1 and i <= len(pari[0]):
             altre = {k: _abbina_voce(r, liste) for k, r in serie.items()}
-            if all(v in (None, pari[0][k - 1][1]) for k, v in altre.items()):
+            # almeno una voce riconosciuta: con tutte sconosciute (altro elenco, nomi tutti riscritti) la posizione non prova nulla
+            if any(altre.values()) and all(v in (None, pari[0][k - 1][1]) for k, v in altre.items()):
                 return pari[0][i - 1][1]
         return ""
     if n >= 1 and len(liste) == 1 and n <= len(liste[0]):
@@ -746,11 +748,17 @@ def _risolutore_ordinali(storia):
             return lambda n: (max(voci) if n == 0 else n, voci.get(max(voci) if n == 0 else n, ""))
         liste = liste_json(storia[k].get("content"))
         if liste:
-            # il PRIMO messaggio dell'assistente con testo dopo l'esito (quello che lo racconta): un elenco di un turno dopo, di
-            # un altro argomento, non vale: col ripiego sulla posizione darebbe un id sbagliato
+            # l'ULTIMO elenco numerato che l'assistente ha scritto dopo l'esito (e' quello che l'utente ha sotto gli occhi); vale
+            # per id o nome riconosciuto, il ripiego per posizione solo se e' anche il primo testo dopo l'esito (quello che lo
+            # racconta): l'elenco di un altro argomento, di un turno dopo, non deve dare un id a caso
             testi = [y.get("content") for y in storia[k + 1:] if y.get("role") == "assistant" and str(y.get("content") or "").strip()]
-            serie = _serie_numerata(testi[0]) if testi else {}
-            return lambda n: (max(serie) if (n == 0 and serie) else n, risolvi_json(liste, serie, n))
+            serie, primo = {}, False
+            for j in range(len(testi) - 1, -1, -1):
+                serie = _serie_numerata(testi[j])
+                if serie:
+                    primo = j == 0
+                    break
+            return lambda n: (max(serie) if (n == 0 and serie) else n, risolvi_json(liste, serie, n, primo))
     return lambda n: (n, "")
 
 

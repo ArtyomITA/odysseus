@@ -111,7 +111,8 @@ ELENCHI = {
 @pytest.mark.parametrize("quale", sorted(ELENCHI))
 def test_la_seconda_e_l_id_della_seconda_telecamera(quale):
     m = _turno(_storia("osint_telecamere", esito("telecamere_milano"), ELENCHI[quale]), "la seconda")
-    assert _id(m, "la seconda") == "ASPI-171", quale
+    # nessuna voce riconosciuta: la posizione non prova nulla (VERIFICA, LEAD #786), meglio che il modello chieda
+    assert _id(m, "la seconda") == ("" if quale == "senza nomi riconoscibili, stesso numero" else "ASPI-171"), quale
 
 
 def test_l_ultima_con_elenco_completo_o_con_elenco_corto():
@@ -174,20 +175,44 @@ def test_l_elenco_dell_assistente_si_cerca_dopo_l_esito_non_prima():
     assert _id(_turno(s, "la terza"), "la terza") == "ASPI-268"  # l'elenco "Vecchia" non conta: sta prima dell'esito
 
 
-def test_vale_l_elenco_che_racconta_l_esito_non_uno_di_un_turno_dopo_con_lo_stesso_numero_di_voci():
-    """REVISORE su 8a812cad: un elenco dopo, di un altro argomento e di cinque voci come l'esito, col ripiego per posizione
-    dava l'id sbagliato. Vale il primo messaggio con testo dopo l'esito."""
+def test_un_elenco_piu_nuovo_di_un_altro_argomento_vince_e_non_da_nessun_id():
+    """REVISORE su 8a812cad, VERIFICA su b35633c1 (caso d), LEAD #786: l'utente ha sotto gli occhi l'ULTIMO elenco numerato;
+    se e' di un altro argomento (cinque voci come l'esito, nessun nome in comune) niente riga e niente "do not ask"."""
     riordinato = ("1. Cormano itinere ovest\n2. Bivio Fiorenza\n3. Fiorenza itinere ovest\n4. Certosa itinere nord\n"
                   "5. Portale 1E")
     s = _storia("osint_telecamere", esito("telecamere_milano"), riordinato) + [
         {"role": "user", "content": "dammi cinque consigli per la serata"},
         {"role": "assistant", "content": "1. Cena\n2. Cinema\n3. Passeggiata\n4. Concerto\n5. Libro"}]
-    assert _id(_turno(s, "la prima"), "la prima") == "ASPI-36"  # Cormano, la prima dell'elenco che racconta l'esito
-    assert _id(_turno(s, "la seconda"), "la seconda") == "ASPI-268"
-    # un messaggio con le sole chiamate (senza testo) in mezzo non conta come "primo messaggio"
+    for q in ("la prima", "la seconda", "il terzo", "l'ultima"):
+        assert _id(_turno(s, q), q) == ""
+        assert not v7.righe_storia(_turno(s, q), q)
+    # e con la riga di prima nel messaggio: nemmeno il testo della domanda cambia, resta com'e'
+    assert "do not ask" not in _giro(_turno(s, "la seconda"), "la seconda")
+    # un messaggio con le sole chiamate (senza testo) in mezzo non conta come elenco
     s2 = _storia("osint_telecamere", esito("telecamere_milano"), riordinato)
     s2.insert(4, {"role": "assistant", "content": "", "tool_calls": []})
     assert _id(_turno(s2, "la prima"), "la prima") == "ASPI-36"
+
+
+def test_un_testo_senza_elenco_dopo_l_elenco_dell_esito_non_lo_toglie():
+    riordinato = "1. Cormano itinere ovest\n2. Bivio Fiorenza\n3. Fiorenza itinere ovest"
+    s = _storia("osint_telecamere", esito("telecamere_milano"), riordinato) + [
+        {"role": "user", "content": "grazie, e com'e' il traffico?"},
+        {"role": "assistant", "content": "Scorrevole su tutta la tangenziale."}]
+    assert _id(_turno(s, "la seconda"), "la seconda") == "ASPI-268"
+
+
+def test_un_elenco_piu_nuovo_che_nomina_le_voci_dell_esito_vale_per_nome():
+    nuovo = "Le ho riordinate:\n1. Bivio Fiorenza\n2. Cormano itinere ovest"
+    s = _storia("osint_telecamere", esito("telecamere_milano"), "1. Portale 1E\n2. Bivio Fiorenza") + [
+        {"role": "user", "content": "riordinale"}, {"role": "assistant", "content": nuovo}]
+    assert _id(_turno(s, "la seconda"), "la seconda") == "ASPI-36"  # Cormano, la seconda dell'elenco che l'utente vede
+
+
+def test_nomi_tutti_riscritti_senza_una_parola_in_comune_non_danno_l_id_per_posizione():
+    """VERIFICA: caso "tradotto": tre voci, nessun nome riconosciuto, stesso numero di voci di una lista del JSON."""
+    s = _storia("osint_radio", esito("radio_kiwisdr_roma"), "1. Uno\n2. Due\n3. Tre")
+    assert _id(_turno(s, "la seconda"), "la seconda") == ""
 
 
 def test_un_esito_senza_voci_dopo_non_nasconde_quello_con_le_voci():
