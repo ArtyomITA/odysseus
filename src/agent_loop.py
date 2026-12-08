@@ -26963,7 +26963,7 @@ async def stream_agent_loop(
             schemas = _harness_p5.filtra_schemi(schemas or (), _last_user)
         if _v7_strumenti and schemas:  # v7: stessa lista per ogni domanda (niente router che lascia solo ask_user)
             schemas = _harness_v7.strumenti_fissi(set(disabled_tools or ()) | set(_caller_hard_denials or ()),
-                                                  domanda=_last_user)
+                                                  domanda=_last_user, messaggi=messages)
         return _pin_schema_order([schema for schema in schemas or ()
                 if schema.get("function", {}).get("name", schema.get("name")) not in _caller_hard_denials
                 and not (tool_policy and tool_policy.block_all_tool_calls)

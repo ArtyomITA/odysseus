@@ -30,6 +30,9 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
   scrivi     (6 dic sera, con ricette) app aperta in un turno prima + "scrivici/write" -> riga che chiede Type
   meteo / meteo2 / mappa2  (6 dic sera, in prova; commento accanto a schema_meteo) get_weather sempre / solo sul meteo;
              "mostra solo X" con livelli se X e' un livello della mappa
+  storia     (8 dic, LOTTO 0 S2, spento di default, con ricette) stato dalla storia dei messaggi: gli strumenti 4b dei due
+             turni prima restano offerti (tetto 2), "la seconda"/"il terzo" risolti dall'ultima lista numerata (id), "si'/no"
+             con la domanda dell'assistente nei suggerimenti
 """
 import datetime
 import copy
@@ -483,19 +486,77 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("satellite", "osint_satellite", _SAT, _SAT_NO, RICETTA_SAT),
                 ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR))
 MAX_4B = 2
+MAX_VIVI = 2
 
 
-def nomi_4b(domanda: str, fl=None) -> list:
-    """Strumenti 4b chiamati dalla domanda: solo quelli con il flag acceso, al massimo MAX_4B, nell'ordine di _FAMIGLIE_4B."""
+# ── "storia" (LOTTO 0, S2 della verifica di Fable): lo stato della conversazione si ricava dalla storia dei messaggi ──────
+# Il modello da 2B perde il filo da un turno all'altro ("e a Napoli?", "la seconda", "si'"). Niente stato nel codice: ogni giro
+# riparte dai messaggi e guarda solo cio' che sta PRIMA del turno in corso, cosi' i suggerimenti sono uguali a ogni giro del
+# turno (prefisso KV stabile) e un messaggio vecchio non cambia mai. Interruttore "storia" (spento di default).
+def _sintetico(x) -> bool:
+    """Messaggio utente messo dal loop, non scritto dall'utente (obbligo, dati non fidati)."""
+    c = str(x.get("content") or "")
+    return c == OBBLIGO or c.startswith("UNTRUSTED SOURCE DATA")
+
+
+def _turno_vero(messaggi):
+    """Indice del messaggio utente vero del turno in corso: col blocco di contesto, se no l'ultimo non sintetico."""
+    for solo_contesto in (True, False):
+        for k in range(len(messaggi) - 1, -1, -1):
+            x = messaggi[k]
+            if (x.get("role") == "user" and not _sintetico(x)
+                    and (not solo_contesto or _CONTESTO in str(x.get("content") or ""))):
+                return k
+    return None
+
+
+def storia_prima(messaggi, turni: int = 2):
+    """I messaggi degli ultimi `turni` turni utente PRIMA di quello in corso (il blocco di messaggi utente che finisce al
+    turno in corso comincia dopo l'ultima risposta: documenti, skill e blocco di data stanno li')."""
+    k = _turno_vero(messaggi)
+    if k is None:
+        return []
+    while k > 0 and messaggi[k - 1].get("role") == "user" and not _sintetico(messaggi[k - 1]):
+        k -= 1
+    inizi = [i for i in range(k) if messaggi[i].get("role") == "user" and not _sintetico(messaggi[i])
+             and (i == 0 or messaggi[i - 1].get("role") != "user")]
+    return messaggi[(inizi[-turni] if len(inizi) >= turni else 0):k]
+
+
+def vivi_4b(messaggi, fl=None) -> list:
+    """Strumenti 4b chiamati negli ultimi due turni (il piu' recente prima), al massimo MAX_VIVI: restano in lista anche se la
+    domanda in corso non li chiama ("e a Napoli?", "il secondo"). Solo quelli con il flag acceso."""
+    fl = flag() if fl is None else fl
+    attivi = {nome for f, nome, *_ in _FAMIGLIE_4B if f in fl}
+    visti = []
+    for x in reversed(storia_prima(messaggi or [])):
+        chiamate = (x.get("tool_calls") or []) if x.get("role") == "assistant" else []
+        for c in reversed(chiamate):
+            n = str((c.get("function") or {}).get("name") or "")
+            if n in attivi and n not in visti:
+                visti.append(n)
+    return visti[:MAX_VIVI]
+
+
+def nomi_4b(domanda: str, fl=None, messaggi=None) -> list:
+    """Strumenti 4b chiamati dalla domanda: solo quelli con il flag acceso, al massimo MAX_4B, nell'ordine di _FAMIGLIE_4B.
+    Con "storia" e i messaggi, restano in lista anche gli strumenti 4b dei due turni precedenti (vivi_4b), al massimo MAX_VIVI
+    in piu'; chi guarda solo la domanda (vuole_solo_vista, vista_inquadra...) non passa i messaggi."""
     fl = flag() if fl is None else fl
     t = h.pulisci(domanda)
-    voluti = [nome for f, nome, si, no, _r in _FAMIGLIE_4B if f in fl and si.search(t) and not no.search(t)]
-    return voluti[:MAX_4B]
+    voluti = [nome for f, nome, si, no, _r in _FAMIGLIE_4B if f in fl and si.search(t) and not no.search(t)][:MAX_4B]
+    if messaggi and "storia" in fl:
+        try:
+            vivi = set(vivi_4b(messaggi, fl))
+        except Exception:  # la storia e' un aiuto: mai rompere il giro per un messaggio strano
+            vivi = set()
+        voluti = [nome for _f, nome, *_ in _FAMIGLIE_4B if nome in vivi or nome in voluti]
+    return voluti
 
 
-def schemi_4b(domanda: str, fl=None) -> list:
+def schemi_4b(domanda: str, fl=None, messaggi=None) -> list:
     """Copie degli schemi 4b chiamati dalla domanda, nell'ordine di nomi_4b."""
-    voluti = nomi_4b(domanda, fl)
+    voluti = nomi_4b(domanda, fl, messaggi)
     if not voluti:
         return []
     from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
@@ -508,6 +569,93 @@ def ricette_4b(offerti, fl=None) -> list:
     fl = flag() if fl is None else fl
     return [(RICETTA_STORICO2 if "storico2" in fl else r) + (STORICO_SALVA if "vista" in fl else "") if f == "storico" else r
             for f, nome, _si, _no, r in _FAMIGLIE_4B if f in fl and nome in offerti]
+
+
+# "storia": ordinali e risposte brevi. Il codice li risolve dalla storia e li scrive nei suggerimenti accanto alla domanda.
+# Nei suggerimenti entra solo cio' che il codice puo' garantire: l'id (insieme di caratteri ristretto) e le parole dell'utente.
+# Mai il testo di una voce o di un messaggio altrui: puo' essere ostile (S3).
+_ART_IT = (r"(?:(?:il|lo|la|alla|al|allo|della|del|dello|dalla|dal|dallo|sulla|sul|sullo|nella|nel|nello)\s+"
+           r"|(?:l|dell|all|sull|nell|dall)['’]\s*)")
+_NO_ORD = (r"(?!\s+(?:guerr\w+|volt[ae]|mondial\w*|ministr\w+|maggio|pagina|persona|settiman\w+|giorn\w+|mes[ei]|ann[oi]|"
+           r"or[ae]\b|notizi\w+|news|aggiornament\w+|minut\w+|decenni\w*|secol\w+|repubblica|colazione|tempo|classe|lingua))")
+_NO_ORD_EN = (r"(?!\s+(?:time|world|war|minister|half|quarter|week|day|month|year|hour|minute|few|decade|century|update|"
+              r"news|days|weeks|months|years|hours|moment|thing)\b)")
+_ORDINALE = re.compile(
+    r"(?i)(?<![\w'’])(?:" + _ART_IT + r"(?P<it>prim|second|terz|quart|quint|sest|settim|ottav|ultim)[oa]\b" + _NO_ORD
+    + r"|\bthe\s+(?P<en>first|second|third|fourth|fifth|sixth|seventh|eighth|last)\b" + _NO_ORD_EN
+    + r"(?:\s+(?:one|item|result|entry|option|link|story|article)\b)?"
+    + r"|\b(?:numero|numer|n\.|n°|nº|number|no\.|voce|riga|item|punto|opzione|option|risultato|result)\s*(?P<n1>\d{1,2})\b"
+    + r"|#\s*(?P<n2>\d{1,2})\b)")
+_NUM_ORD = {"prim": 1, "first": 1, "second": 2, "terz": 3, "third": 3, "quart": 4, "fourth": 4, "quint": 5, "fifth": 5,
+            "sest": 6, "sixth": 6, "settim": 7, "seventh": 7, "ottav": 8, "eighth": 8}
+_VOCE = re.compile(r"(?m)^[ \t]*(\d{1,2})[.)][ \t]+(.+?)[ \t\r]*$")
+_ID_VOCE = re.compile(r"\(([a-z0-9_]+:[A-Za-z0-9_.\-]{3,60})\)[ \t]*$")  # (kind:id), come "id" dei risultati di SB
+_BREVE = re.compile(r"(?i)^\s*(?:s[iì]['’]?(?:\s+s[iì]['’]?)?|ok(?:ay)?|va\s+bene|certo|certamente|confermo|conferma|esatto|"
+                    r"esattamente|assolutamente|d['’]accordo|perfetto|no|non\s+ancora|yes|yep|yeah|sure|confirm(?:ed)?|"
+                    r"go\s+ahead|vai|procedi|avanti|do\s+it|fallo)(?:[\s,.!]*(?:grazie|thanks|thank\s+you|please|"
+                    r"per\s+favore|pure|dai))?[\s.!?]*$")
+
+
+def ordinali_domanda(dom: str, massimo: int = 3) -> list:
+    """[(frase dell'utente, N)] per 'la seconda', 'il terzo', 'the last one', 'numero 4' (N=0: l'ultima voce), nell'ordine
+    in cui compaiono. L'articolo e' obbligatorio per le parole italiane: 'prima di partire' non e' un ordinale."""
+    out = []
+    for m in _ORDINALE.finditer(h.pulisci(dom)):
+        parola = (m["it"] or m["en"] or "").lower()
+        if parola:
+            n = 0 if parola in ("ultim", "last") else _NUM_ORD.get(parola, -1)
+        else:
+            n = int(m["n1"] or m["n2"]) or -1  # "numero 0" non e' una voce
+        frase = re.sub(r"[\"'`\r\n]+", " ", " ".join(m[0].split()))[:40].strip()
+        if n >= 0 and all(n != x[1] for x in out):
+            out.append((frase, n))
+    return out[:massimo]
+
+
+def voci_numerate(testo: str) -> dict:
+    """L'ultima serie '1. ... 2. ...' del testo di un risultato: {numero: id}, id '' se la riga non finisce con (kind:id).
+    Vuoto se le voci sono meno di due."""
+    ultima, cur = {}, {}
+    for n, riga in _VOCE.findall(str(testo or "")):
+        n = int(n)
+        if n == 1:
+            cur = {}
+        if n == len(cur) + 1:
+            cur[n] = (_ID_VOCE.search(riga) or [None, ""])[1]
+            if len(cur) >= 2:
+                ultima = cur
+    return ultima
+
+
+def righe_storia(messaggi, dom: str) -> list:
+    """Righe per i suggerimenti del turno ("storia"): ordinali risolti dall'ultima lista numerata e risposta breve alla
+    domanda dell'assistente. Solo dalla storia prima del turno in corso. Mai solo un aiuto: errore = nessuna riga."""
+    try:
+        storia = storia_prima(messaggi or [])
+        righe = []
+        ordinali = ordinali_domanda(dom)
+        if ordinali:
+            voci = next((v for v in (voci_numerate(x.get("content")) for x in reversed(storia) if x.get("role") == "tool") if v), {})
+            for frase, n in ordinali:
+                i = max(voci) if (n == 0 and voci) else n
+                if voci.get(i):
+                    righe.append(f"- The user's \"{frase}\" is item {i} of the last numbered list shown: id {voci[i]}. "
+                                 "Use that id, do not ask which one.")
+        if _BREVE.match(str(dom or "")):
+            for x in reversed(storia):
+                ruolo, c = x.get("role"), str(x.get("content") or "").strip("⁣ \t\r\n")
+                if ruolo == "user":
+                    break
+                if ruolo == "assistant" and c:
+                    ultime = re.split(r"(?<=[.!?])\s+", " ".join(c.split()))[-2:]
+                    dom_ass = [f for f in ultime if f.endswith("?")]
+                    if dom_ass:
+                        righe.append("- The user's message is a short reply to your last question: \""
+                                     + dom_ass[-1].replace('"', "'")[:200] + "\". Take it as the answer, do not ask it again.")
+                    break
+        return righe
+    except Exception:
+        return []
 
 
 def data_italiana(testo: str) -> str:
@@ -565,9 +713,10 @@ def vista_inquadra(domanda: str, fl) -> bool:
     return "vista" in fl and "osint_vista" in nomi_4b(domanda, fl) and bool(_INQUADRA.search(h.pulisci(domanda)))
 
 
-def strumenti_fissi(disabilitati=(), domanda="") -> list:
+def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
     """Lista fissa (copie), meno gli strumenti che il profilo disabilita; + l'intento mappa se acceso; con "meteo2"
-    e una domanda di meteo, get_weather in coda (cosi' agent_loop lo considera offerto; stesso posto del banco)."""
+    e una domanda di meteo, get_weather in coda (cosi' agent_loop lo considera offerto; stesso posto del banco).
+    Con "storia" e i messaggi, restano offerti anche gli strumenti 4b dei due turni precedenti (vivi_4b)."""
     global _STRUMENTI
     if _STRUMENTI is None:
         _STRUMENTI = json.loads(_FILE_STRUMENTI.read_text(encoding="utf-8"))
@@ -583,7 +732,7 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
         lista += [s for s in schemi_articolo(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "percorso" in flag():  # solo sulle domande di strada fra due luoghi (T10)
         lista += [s for s in schemi_percorso(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
-    lista += [s for s in schemi_4b(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
+    lista += [s for s in schemi_4b(domanda, None, messaggi) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
     lista = con_bus_mappa(lista)
     if "intenti" in flag() and not vista_inquadra(domanda, flag()):
         lista.append(copy.deepcopy(INTENTO_MAPPA))
@@ -837,6 +986,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
         righe += ricette_4b({_nome(t) for t in p.get("tools") or []}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        if "storia" in fl and k is not None:  # LOTTO 0 S2: ordinali e risposte brevi dalla storia, prima del turno in corso
+            righe += righe_storia(m, dom)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente
