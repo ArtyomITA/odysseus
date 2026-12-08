@@ -23,6 +23,9 @@ NO = [
     "dove si trova Kharkiv?", "compra un modellino di aereo selezionato", "come cambio il raggio in Minecraft?",
     "cosa c'è nel mio schermo del pc", "che tempo fa a Milano?", "chi ha vinto la partita?", "ciao", "mostrami la mappa",
     "chiudi la scheda del browser", "cosa sta succedendo nel mondo?", "dov'è adesso Air Force One?", "quali satelliti passano sopra Kyiv?",
+    # "centrale/centrali/centralina" non e' "centra" (REVISORE #540)
+    "quante centrali nucleari ci sono entro 100 km da Roma", "mostrami le centrali elettriche nel raggio di 50 km",
+    "centrali a carbone entro 30 km da Taranto sulla mappa", "quanti aerei nel raggio di 50 km dalla centrale di Zaporizhzhia?",
 ]
 
 
@@ -115,3 +118,30 @@ def test_apri_la_scheda_toglie_i_browser_un_indirizzo_li_tiene(con_vista):
     assert "browser_open" in _tools_dopo("apri il sito del Louvre", fl)
     assert "browser_open" in _tools_dopo("apri la scheda del browser", fl)
     assert "browser_open" in _tools_dopo("apri la scheda dell'aereo con icao24 3c6444", {"browser"})  # senza "vista" come prima
+
+
+def test_domanda_sulla_mappa_toglie_vista_schermo_e_windows_ma_non_con_parole_di_pc(con_vista):
+    """Dal vivo (8 dic, vi6/vi7) "chiudi la scheda dell'aereo" faceva chiamare vista_schermo, una scheda da approvare."""
+    fl = {"vista"}
+    for d in ("chiudi la scheda dell'aereo", "apri la scheda dell'aereo con icao24 3c6444", "cosa sto guardando sulla mappa?",
+              "what am I looking at on my map right now?", "inquadra Roma sulla mappa con un raggio di 50 km"):
+        dopo = _tools_dopo(d, fl)
+        assert not [n for n in dopo if n.startswith(("vista_", "mcp__windows__"))], d
+        assert "osint_vista" in dopo and "osint_mappa" in dopo, d
+    # con una parola di PC, o senza il flag, o fuori dalla vista: restano
+    assert "vista_schermo" in _tools_dopo("chiudi la scheda dell'aereo che vedo sul mio schermo", fl)
+    assert "mcp__windows__App" in _tools_dopo("cosa sto guardando sulla mappa nella finestra di Chrome?", fl)
+    assert "vista_schermo" in _tools_dopo("chiudi la scheda dell'aereo", set())
+    assert "vista_schermo" in _tools_dopo("cosa c'è nel mio schermo del pc", fl)
+    assert "vista_schermo" in _tools_dopo("che film sto guardando stasera?", fl)
+
+
+def test_inquadra_con_un_raggio_toglie_l_intento_mostra_sulla_mappa(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS", "v7")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,vista,intenti")
+    assert "mostra_sulla_mappa" not in _nomi(v7.strumenti_fissi(domanda="frame the area within 200 km of Taiwan on the map"))
+    assert "mostra_sulla_mappa" not in _nomi(v7.strumenti_fissi(domanda="inquadra Roma sulla mappa con un raggio di 50 km"))
+    assert "mostra_sulla_mappa" in _nomi(v7.strumenti_fissi(domanda="cosa sto guardando sulla mappa?"))
+    assert "mostra_sulla_mappa" in _nomi(v7.strumenti_fissi(domanda="mostrami le navi nel Mar Nero sulla mappa"))
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,intenti")  # senza "vista": come prima
+    assert "mostra_sulla_mappa" in _nomi(v7.strumenti_fissi(domanda="inquadra Roma sulla mappa con un raggio di 50 km"))

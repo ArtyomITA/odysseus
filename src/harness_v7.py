@@ -425,6 +425,10 @@ RICETTA_SAR = ("- Radar satellite: osint_sar(azione='scene' or 'copertura' with 
 # dichiara anche raggio_km, bounds, seleziona, deseleziona (con_bus_mappa). Lessico di sola lettura, parole-oggetto nelle NO.
 # parole-oggetto: aerei, navi e simili (le stesse in tutte le alternative sull'elemento selezionato)
 _OGG_VISTA = r"aere\w*|nave|navi|volo|voli|yacht|barca|jet|elicotter\w*|aircraft|plane|ship|vessel|flight|helicopter|boat"
+_INQ1 = (r"(?:inquadr\w*|frame|zoom\w*\s+(?:su|sull|on)|centra(?!l)\w*)[^.?!]{0,60}?\b"
+         r"(?:raggio|radius|riquadro|bounds|bounding\s+box|\d+\s*(?:km|chilometr\w*))")
+_INQ2 = (r"(?:raggio|radius)\s+(?:di\s+|of\s+)?\d+\s*(?:km|chilometr\w*)[^.?!]{0,40}?\b"
+         r"(?:mappa|map|centra(?!l)\w*|inquadr\w*|zoom\w*)")
 _VISTA = re.compile(
     r"(?i)\b(?:(?:che\s+(?:zona|area|posto|parte)|dove)\s+(?:sto|stiamo)\s+(?:guardando|vedendo|inquadrando)"
     r"|(?:zona|area|parte|mappa)\s+che\s+(?:sto|stiamo)\s+(?:guardando|vedendo|inquadrando)"
@@ -445,8 +449,12 @@ _VISTA = re.compile(
     r"|(?:chiudi|togli|nascondi|close)\s+(?:la\s+|the\s+)?(?:scheda|card)"
     r"|(?:apri|mostra|open|show|seleziona|select)\s+(?:la\s+)?(?:scheda|card)\s+(?:dell\W*|del\s+|della\s+|di\s+|of\s+(?:the\s+)?|for\s+(?:the\s+)?)(?:" + _OGG_VISTA + r"|icao|mmsi)"
     r"|(?:seleziona|select|clicca\s+su|click\s+on)\s+(?:l\W*|la\s+|il\s+|the\s+)?(?:" + _OGG_VISTA + r")\b"
-    r"|(?:inquadr\w*|frame|zoom\w*\s+(?:su|sull|on)|centra\w*)[^.?!]{0,60}?\b(?:raggio|radius|riquadro|bounds|bounding\s+box|\d+\s*(?:km|chilometr\w*))"
-    r"|(?:raggio|radius)\s+(?:di\s+|of\s+)?\d+\s*(?:km|chilometr\w*)[^.?!]{0,40}?\b(?:mappa|map|centra\w*|inquadr\w*|zoom\w*))(?=\W|$)")
+    r"|" + _INQ1 + r"|" + _INQ2 + r")(?=\W|$)")
+# inquadrare un'area con un raggio lo fa osint_mappa(centra, raggio_km), non l'intento mostra_sulla_mappa (vi5 dal vivo, 8 dic)
+_INQUADRA = re.compile(r"(?i)\b(?:" + _INQ1 + r"|" + _INQ2 + r")(?=\W|$)")
+# parole di PC: con una di queste "la scheda", "sto guardando" possono voler dire lo schermo, non la mappa
+_PC_ESPLICITO = re.compile(r"(?i)\b(?:schermo|screen|desktop|pc|computer|finestr\w*|windows?|app|programma|clipboard|appunti"
+                           r"|tastiera|mouse|browser)\b")
 # solo parole-oggetto (mai verbi o parole d'evento): un gioco, un film, il browser non sono la mappa
 _VISTA_NO = re.compile(
     r"(?i)\b(?:biglietto|biglietti|lego|gioco|giochi|giocattol\w*|game|minecraft|film|serie|libro|canzone"
@@ -535,6 +543,17 @@ def vuole_solo_vista(domanda: str, fl) -> bool:
     return "vista" in fl and "osint_vista" in nomi_4b(domanda, fl) and not _WEB_ESPLICITO.search(h.pulisci(domanda))
 
 
+def vista_toglie_pc(domanda: str, fl) -> bool:
+    """Domanda sulla mappa senza parole di PC: vista_* e mcp__windows__* escono. Dal vivo (8 dic, vi6/vi7) "chiudi la scheda
+    dell'aereo" faceva chiamare vista_schermo (una scheda da approvare) invece di osint_mappa(deseleziona/seleziona)."""
+    return vuole_solo_vista(domanda, fl) and not _PC_ESPLICITO.search(h.pulisci(domanda))
+
+
+def vista_inquadra(domanda: str, fl) -> bool:
+    """Chiede di inquadrare un'area con un raggio o un riquadro: l'intento mostra_sulla_mappa esce (evidenzia, non inquadra)."""
+    return "vista" in fl and "osint_vista" in nomi_4b(domanda, fl) and bool(_INQUADRA.search(h.pulisci(domanda)))
+
+
 def strumenti_fissi(disabilitati=(), domanda="") -> list:
     """Lista fissa (copie), meno gli strumenti che il profilo disabilita; + l'intento mappa se acceso; con "meteo2"
     e una domanda di meteo, get_weather in coda (cosi' agent_loop lo considera offerto; stesso posto del banco)."""
@@ -555,7 +574,7 @@ def strumenti_fissi(disabilitati=(), domanda="") -> list:
         lista += [s for s in schemi_percorso(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     lista += [s for s in schemi_4b(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
     lista = con_bus_mappa(lista)
-    if "intenti" in flag():
+    if "intenti" in flag() and not vista_inquadra(domanda, flag()):
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
             and not any(_nome(t) == "get_weather" for t in lista)):  # con "meteo" e' gia' dentro
@@ -726,6 +745,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             f["description"] = d
     if "browser" in fl and (not _NAVIGA.search(dom) or vuole_solo_articolo(dom, fl) or vuole_solo_vista(dom, fl)):  # prima di pulisci (righe fantasma)
         p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith("browser_")]
+    if vista_toglie_pc(dom, fl):  # prima di pulisci (righe fantasma)
+        p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith(("vista_", "mcp__windows__"))]
     if "pulisci" in fl:
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
