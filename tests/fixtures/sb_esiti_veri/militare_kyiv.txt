@@ -1,0 +1,16 @@
+{
+ "tipo": "movimenti_militari",
+ "ora_utc": "2026-12-08T06:48:29+00:00",
+ "centro": {
+  "nome": "Kyiv",
+  "lat": 50.45,
+  "lng": 30.52,
+  "raggio_km": 300.0
+ },
+ "totali": {
+  "velivoli_notevoli_tracciati": 0,
+  "di_cui_militari_o_governativi": 0,
+  "voli_militari_da_adsb": 0,
+  "navi_militari": 0
+ }
+}

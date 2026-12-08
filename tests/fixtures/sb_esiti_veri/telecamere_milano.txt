@@ -1,0 +1,44 @@
+{
+ "luogo": "Milano",
+ "lat": 45.4641943,
+ "lng": 9.1896346,
+ "raggio_km": 10.0,
+ "trovate": 11,
+ "telecamere": [
+  {
+   "id": "ASPI-434",
+   "nome": "A4 Km. 127,00 Portale 1E_est itinere Ovest",
+   "fonte": "Autostrade per l'Italia",
+   "distanza_km": 7.79,
+   "fotogramma": "clip"
+  },
+  {
+   "id": "ASPI-171",
+   "nome": "A4 km. 126,0 Fiorenza itinere ovest",
+   "fonte": "Autostrade per l'Italia",
+   "distanza_km": 7.8,
+   "fotogramma": "clip"
+  },
+  {
+   "id": "ASPI-268",
+   "nome": "A4 km. 125,0 Bivio Fiorenza",
+   "fonte": "Autostrade per l'Italia",
+   "distanza_km": 8.0,
+   "fotogramma": "clip"
+  },
+  {
+   "id": "ASPI-582",
+   "nome": "A4 km. 125,0 V.le Certosa Itinere Nord",
+   "fonte": "Autostrade per l'Italia",
+   "distanza_km": 8.0,
+   "fotogramma": "clip"
+  },
+  {
+   "id": "ASPI-36",
+   "nome": "A4 km. 129,8 Cormano itinere ovest",
+   "fonte": "Autostrade per l'Italia",
+   "distanza_km": 8.33,
+   "fotogramma": "clip"
+  }
+ ]
+}

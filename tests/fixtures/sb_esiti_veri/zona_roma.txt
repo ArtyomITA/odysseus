@@ -1,0 +1,92 @@
+{
+ "tipo": "zona",
+ "ora_utc": "2026-12-08T06:48:29+00:00",
+ "centro": {
+  "nome": "Roma",
+  "lat": 41.9,
+  "lng": 12.5,
+  "raggio_km": 20.0
+ },
+ "vicino": {
+  "gdelt": {
+   "quanti": 1,
+   "primi": [
+    {
+     "id": "gdelt:c49bd0",
+     "dove": "Rome, Lazio, Italy",
+     "articoli": 77,
+     "fonti": 15,
+     "gravita": -10.0,
+     "tono": -0.8,
+     "data": "20261208",
+     "attori": [
+      "AFRICA",
+      "BRUSSELS",
+      "CHRISTIAN SAINT",
+      "COCA COLA",
+      "DALLAS",
+      "GAUTENG"
+     ],
+     "titoli": [
+      "Le Pen Meets Meloni Rome",
+      "Leo Xiv Urges Seminarians To Revitalize Christianity In Europe",
+      "Patricia Heaton Calls Out Pope Leo Xiv Over Violence In Nigeria Some Say Is Targeting C...",
+      "Rome Woman Jailed For Attack Of Another 2"
+     ],
+     "km": 1,
+     "titoli_non_ricavabili": 5
+    }
+   ]
+  },
+  "power_plants": {
+   "quanti": 1,
+   "primi": [
+    {
+     "name": "TOR DI VALLE",
+     "country": "Italy",
+     "fuel_type": "Gas",
+     "capacity_mw": 223.0,
+     "owner": "GDF Suez",
+     "lat": 41.8117,
+     "lng": 12.4228
+    }
+   ]
+  },
+  "datacenters": {
+   "quanti": 10,
+   "primi": [
+    {
+     "name": "CASPUR",
+     "company": "Caspur",
+     "city": "Rome",
+     "country": "Italy",
+     "lat": 41.8989432,
+     "lng": 12.512178
+    },
+    {
+     "name": "Data Center Cineca (Data Processing Center)",
+     "company": "Cineca",
+     "city": "Roma",
+     "country": "Italy",
+     "lat": 41.8989446,
+     "lng": 12.5121142
+    },
+    {
+     "name": "Consortio Namex",
+     "company": "Namex",
+     "city": "Rome",
+     "country": "Italy",
+     "lat": 41.8933203,
+     "lng": 12.4829321
+    }
+   ]
+  }
+ },
+ "layer_vuoti": [
+  "firms_fires",
+  "gps_jamming",
+  "ukraine_alerts",
+  "crowdthreat"
+ ],
+ "nota": "distanze ricalcolate qui, non fornite da ShadowBroker"
+}

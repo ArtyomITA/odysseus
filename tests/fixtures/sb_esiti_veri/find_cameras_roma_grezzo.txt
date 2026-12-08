@@ -1,0 +1,37 @@
+{
+ "cameras": [
+  {
+   "id": "ASPI-458",
+   "name": "A1 km. 22,6 Settebagni Itinere Nord HD",
+   "source": "Autostrade per l'Italia",
+   "lat": 41.98744,
+   "lng": 12.52678,
+   "distance_km": 9.74,
+   "media_type": "video",
+   "snapshot": "clip"
+  },
+  {
+   "id": "ASPI-275",
+   "name": "A1 km. 20,0 Gra Sud HD",
+   "source": "Autostrade per l'Italia",
+   "lat": 41.85325,
+   "lng": 12.59737,
+   "distance_km": 10.01,
+   "media_type": "video",
+   "snapshot": "clip"
+  },
+  {
+   "id": "ASPI-450",
+   "name": "A1 km. 17,7 Torrenova Sud HD",
+   "source": "Autostrade per l'Italia",
+   "lat": 41.84811,
+   "lng": 12.61158,
+   "distance_km": 11.31,
+   "media_type": "video",
+   "snapshot": "clip"
+  }
+ ],
+ "count": 3,
+ "matched": 11,
+ "radius_km": 20.0
+}

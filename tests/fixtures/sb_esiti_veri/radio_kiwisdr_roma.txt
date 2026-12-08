@@ -1,0 +1,34 @@
+{
+ "azione": "kiwisdr",
+ "lat": 41.9,
+ "lng": 12.5,
+ "ricevitori": [
+  {
+   "name": "KiwiSDR – Alvito, Italy | ☀️ 100% Solar Powered | Worldwide HF Receiver",
+   "url": "http://iz6198swl.proxy.kiwisdr.com",
+   "distance_deg": 1.28,
+   "bands": "0-30000000",
+   "location": "Alvito, Italy",
+   "lat": 41.69474,
+   "lon": 13.75925
+  },
+  {
+   "name": "0-30 MHZ-KiwiSDR, IZ6BYY - 🇮🇹 Magnetic Loop Antenna in Central Italy 📶",
+   "url": "http://iz6byy.k1fm.us",
+   "distance_deg": 1.7,
+   "bands": "0-30000000",
+   "location": "Martinsicuro, Italy",
+   "lat": 42.88014,
+   "lon": 13.89381
+  },
+  {
+   "name": "0-30 MHz SDR | San Benedetto del Tronto 🇮🇹",
+   "url": "http://fabrys.proxy.kiwisdr.com",
+   "distance_deg": 1.74,
+   "bands": "0-30000000",
+   "location": "San Benedetto del Tronto 🇮🇹",
+   "lat": 42.98,
+   "lon": 13.87
+  }
+ ]
+}

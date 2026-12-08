@@ -612,34 +612,160 @@ def ordinali_domanda(dom: str, massimo: int = 3) -> list:
     return out[:massimo]
 
 
-def voci_numerate(testo: str) -> dict:
-    """L'ultima serie '1. ... 2. ...' del testo di un risultato: {numero: id}, id '' se la riga non finisce con (kind:id).
-    Vuoto se le voci sono meno di due."""
+def _serie_numerata(testo) -> dict:
+    """L'ultima serie '1. ... 2. ...' di un testo: {numero: testo della riga}. Vuota se le voci sono meno di due."""
     ultima, cur = {}, {}
     for n, riga in _VOCE.findall(str(testo or "")):
         n = int(n)
         if n == 1:
             cur = {}
         if n == len(cur) + 1:
-            cur[n] = (_ID_VOCE.search(riga) or [None, ""])[1]
+            cur[n] = riga
             if len(cur) >= 2:
                 ultima = cur
     return ultima
 
 
+def voci_numerate(testo: str) -> dict:
+    """L'ultima serie '1. ... 2. ...' del testo di un risultato: {numero: id}, id '' se la riga non finisce con (kind:id).
+    Vuoto se le voci sono meno di due."""
+    return {n: (_ID_VOCE.search(riga) or [None, ""])[1] for n, riga in _serie_numerata(testo).items()}
+
+
+# Esiti JSON (osint_telecamere, osint_radio, osint_zona, near_summary...): il modello vede una lista JSON e l'elenco numerato lo
+# scrive lui. "La seconda" vale per l'elenco che l'assistente ha scritto: le sue voci si abbinano a quelle del JSON per id citato
+# o per parole del nome; se non c'e' un elenco numerato (punti, prosa) vale l'ordine del JSON, ma solo con una lista sola.
+# Nei suggerimenti entra comunque solo l'id, con i caratteri di un id vero (niente spazi, virgolette, a capo): mai un nome.
+_ID_SICURO = re.compile(r"[A-Za-z0-9_.:/!\-]{3,60}")  # SB-123, !db5d86d8, ASPI-275, http://host.it:8073, gdelt:c49bd0
+_CHIAVI_NOME = ("name", "nome", "title", "titolo", "dove", "label", "etichetta")
+_CHIAVI_ID = ("id", "url")
+_PAROLA = re.compile(r"\w+")
+MAX_VOCI_JSON = 50
+MAX_PROFONDITA_JSON = 6
+
+
+def _voce_json(d: dict):
+    """(nome, id sicuro o '') di un oggetto di un esito; None se non ha ne' nome ne' id."""
+    nome = next((str(d[k]) for k in _CHIAVI_NOME if isinstance(d.get(k), str) and d[k].strip()), "")
+    id_ = next((str(d[k]) for k in _CHIAVI_ID if isinstance(d.get(k), (str, int)) and not isinstance(d.get(k), bool)
+                and str(d[k]).strip()), "")
+    if not nome and not id_:
+        return None
+    return (nome, id_ if _ID_SICURO.fullmatch(id_) else "")
+
+
+def liste_json(testo) -> list:
+    """[[(nome, id), ...], ...]: le liste di oggetti di un esito JSON (>= 2 voci, almeno un id sicuro), nell'ordine del
+    documento. Il JSON comincia a inizio testo o a inizio riga (dopo un'eventuale intestazione); tagliato = nessuna lista."""
+    t = str(testo or "")
+    liste = []
+
+    def cammina(x, prof):
+        if prof > MAX_PROFONDITA_JSON:
+            return
+        if isinstance(x, dict):
+            for v in x.values():
+                cammina(v, prof + 1)
+        elif isinstance(x, list):
+            voci = [v for v in (_voce_json(d) for d in x[:MAX_VOCI_JSON] if isinstance(d, dict)) if v]
+            if len(voci) >= 2 and any(v[1] for v in voci):
+                liste.append(voci)
+            else:
+                for d in x[:MAX_VOCI_JSON]:
+                    cammina(d, prof + 1)
+
+    for a in [m.start() for m in re.finditer(r"(?m)^[{\[]", t)][:5]:
+        try:
+            dato, _fine = json.JSONDecoder().raw_decode(t[a:])
+        except (ValueError, RecursionError):
+            continue
+        cammina(dato, 0)
+        if liste:
+            break
+    return liste
+
+
+def _parole(s: str) -> set:
+    return {p for p in _PAROLA.findall(str(s).lower()) if len(p) > 1 or p.isdigit()}
+
+
+def _abbina_voce(riga: str, liste: list):
+    """La voce del JSON che l'assistente ha scritto in `riga`: per id citato, poi per parole del nome (almeno due in comune, o
+    una sola se il nome e' di una parola, e il 60% del nome o della riga). Pari fra id diversi o nessuno = None."""
+    for lista in liste:
+        for _n, i in lista:
+            if i and re.search(r"(?<![\w\-])" + re.escape(i) + r"(?![\w\-])", riga):
+                return i
+    pr = _parole(riga)
+    punti = {}
+    for lista in liste:
+        for nome, i in lista:
+            pn = _parole(nome)
+            if i and pn:
+                trovate = len(pn & pr)
+                p = max(trovate / len(pn), trovate / len(pr)) if pr else 0  # nome intero nella riga, o riga abbreviata
+                if trovate >= min(2, len(pn)) and p >= 0.6:
+                    punti[i] = max(punti.get(i, 0), p)
+    if not punti:
+        return None
+    migliore = max(punti.values())
+    primi = [i for i, p in punti.items() if p == migliore]
+    return primi[0] if len(primi) == 1 else None
+
+
+def risolvi_json(liste: list, serie: dict, n: int):
+    """Id della voce `n` (0 = l'ultima) dell'elenco che l'assistente ha mostrato, o '' se non si puo' dire con certezza."""
+    if serie:
+        i = max(serie) if n == 0 else n
+        if i not in serie:
+            return ""
+        trovato = _abbina_voce(serie[i], liste)
+        if trovato:
+            return trovato
+        # nomi cambiati dal modello: vale la posizione, ma solo se l'elenco mostrato e' tutta una lista del JSON e le voci che
+        # si riconoscono stanno al loro posto
+        pari = [l for l in liste if len(l) == len(serie)]
+        if len(pari) == 1 and i <= len(pari[0]):
+            altre = {k: _abbina_voce(r, liste) for k, r in serie.items()}
+            if all(v in (None, pari[0][k - 1][1]) for k, v in altre.items()):
+                return pari[0][i - 1][1]
+        return ""
+    if n >= 1 and len(liste) == 1 and n <= len(liste[0]):
+        return liste[0][n - 1][1]
+    return ""
+
+
+def _risolutore_ordinali(storia):
+    """Funzione n -> (numero della voce, id o '') per l'ultimo risultato di strumento che ha voci: l'elenco "N. testo (kind:id)"
+    del gestore; se non c'e', le liste JSON dell'esito abbinate all'elenco numerato che l'assistente ha scritto dopo."""
+    for k in range(len(storia) - 1, -1, -1):
+        if storia[k].get("role") != "tool":
+            continue
+        voci = voci_numerate(storia[k].get("content"))
+        if voci:
+            return lambda n: (max(voci) if n == 0 else n, voci.get(max(voci) if n == 0 else n, ""))
+        liste = liste_json(storia[k].get("content"))
+        if liste:
+            serie = next((s for s in (_serie_numerata(y.get("content")) for y in reversed(storia[k + 1:])
+                                      if y.get("role") == "assistant") if s), {})
+            return lambda n: (max(serie) if (n == 0 and serie) else n, risolvi_json(liste, serie, n))
+    return lambda n: (n, "")
+
+
 def righe_storia(messaggi, dom: str) -> list:
-    """Righe per i suggerimenti del turno ("storia"): ordinali risolti dall'ultima lista numerata e risposta breve alla
-    domanda dell'assistente. Solo dalla storia prima del turno in corso. Mai solo un aiuto: errore = nessuna riga."""
+    """Righe per i suggerimenti del turno ("storia"): ordinali risolti dall'ultima lista (numerata dal gestore o scritta
+    dall'assistente sopra un esito JSON) e risposta breve alla domanda dell'assistente. Solo dalla storia prima del turno in
+    corso. Mai solo un aiuto: errore = nessuna riga."""
     try:
         storia = storia_prima(messaggi or [])
         righe = []
         ordinali = ordinali_domanda(dom)
         if ordinali:
-            voci = next((v for v in (voci_numerate(x.get("content")) for x in reversed(storia) if x.get("role") == "tool") if v), {})
+            risolvi = _risolutore_ordinali(storia)
             for frase, n in ordinali:
-                i = max(voci) if (n == 0 and voci) else n
-                if voci.get(i):
-                    righe.append(f"- The user's \"{frase}\" is item {i} of the last numbered list shown: id {voci[i]}. "
+                i, id_ = risolvi(n)
+                if id_:
+                    righe.append(f"- The user's \"{frase}\" is item {i} of the last numbered list shown: id {id_}. "
                                  "Use that id, do not ask which one.")
         if _BREVE.match(str(dom or "")):
             for x in reversed(storia):
@@ -647,8 +773,10 @@ def righe_storia(messaggi, dom: str) -> list:
                 if ruolo == "user":
                     break
                 if ruolo == "assistant" and c:
-                    ultime = re.split(r"(?<=[.!?])\s+", " ".join(c.split()))[-2:]
-                    dom_ass = [f for f in ultime if f.endswith("?")]
+                    # per riga: l'ultima voce di un elenco senza punto non si incolla alla domanda che la segue
+                    ultime = [f for r in [r for r in c.splitlines() if r.strip()][-2:]
+                              for f in re.split(r"(?<=[.!?])\s+", " ".join(r.split()))][-2:]
+                    dom_ass = [f for f in (re.sub(r"^(?:[-*•]|\d{1,2}[.)])\s+", "", f.strip("*_ ")) for f in ultime) if f.endswith("?")]
                     if dom_ass:
                         righe.append("- The user's message is a short reply to your last question: \""
                                      + dom_ass[-1].replace('"', "'")[:200] + "\". Take it as the answer, do not ask it again.")

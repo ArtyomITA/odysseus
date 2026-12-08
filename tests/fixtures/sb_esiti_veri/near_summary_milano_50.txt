@@ -1,0 +1,67 @@
+{
+ "center": [
+  45.4642,
+  9.19
+ ],
+ "radius_km": 50.0,
+ "kinds": {
+  "cameras": {
+   "n": 101,
+   "of": 46532,
+   "near": [
+    {
+     "id": "ASPI-434",
+     "name": "A4 Km. 127,00 Portale 1E_est i",
+     "distance_km": 7.8
+    },
+    {
+     "id": "ASPI-171",
+     "name": "A4 km. 126,0 Fiorenza itinere ",
+     "distance_km": 7.8
+    },
+    {
+     "id": "ASPI-268",
+     "name": "A4 km. 125,0 Bivio Fiorenza",
+     "distance_km": 8.0
+    }
+   ]
+  },
+  "meshtastic": {
+   "n": 14,
+   "of": 8920,
+   "near": [
+    {
+     "id": "!9ef0cab8",
+     "name": "Nodo Alfa cab8",
+     "distance_km": 5.8
+    },
+    {
+     "id": "!1c650ed8",
+     "name": "Nodo Beta",
+     "distance_km": 5.8
+    },
+    {
+     "id": "!17ef8da3",
+     "name": "Nodo Gamma 8da3",
+     "distance_km": 5.9
+    }
+   ]
+  },
+  "kiwisdr": {
+   "n": 2,
+   "of": 842,
+   "near": [
+    {
+     "id": "http://milano1602.dyndns.org:8073",
+     "name": "Milano Sdr",
+     "distance_km": 1.8
+    },
+    {
+     "id": "http://www.dxcluster.world:8073",
+     "name": "0-30 MHz SDR KiwiSDR | IW2KPL ",
+     "distance_km": 44.4
+    }
+   ]
+  }
+ }
+}
