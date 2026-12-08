@@ -2023,7 +2023,8 @@ try:
         OSINT_TOOL_SCHEMAS as _OSINT_SCHEMAS,
         FINANCE_TOOL_SCHEMAS as _FIN_SCHEMAS,
     )
-    FUNCTION_TOOL_SCHEMAS.extend(_OSINT_SCHEMAS)
+    # osint_segni scrive (pin, gruppi, zone): solo dall'harness v7 col flag "segni", mai nella lista standard
+    FUNCTION_TOOL_SCHEMAS.extend(s for s in _OSINT_SCHEMAS if (s.get("function") or {}).get("name") != "osint_segni")
     FUNCTION_TOOL_SCHEMAS.extend(_FIN_SCHEMAS)
 except Exception as _e:  # pragma: no cover
     logger.warning("Schemi OSINT non caricati: %s", _e)

@@ -618,6 +618,20 @@ _LUOGO_NO = re.compile(r"(?i)\b(?:rischi\w*|risk\w*|linkedin|azienda|aziend\w+|c
                        r"paziente|persona|candidat\w*|ristorante|hotel|albergo|appartamento|casa\s+mia|aere\w*|nav[ei]|vol[oi]|tecnic\w*)\b")
 RICETTA_LUOGO = ("- Background of a place (country, languages, currency, short description): osint_luogo(luogo). Population "
                  "and area are of the whole country, not the town; a missing field is no data. Live events there: osint_zona.")
+_SEGNI = re.compile(
+    r"(?i)\b(?:segnaposto|segnaposti|pin|pins|marker)\b"
+    r"|\bsegna(?:mi|lo|la|li|le)?\s+(?:qui|qua|questo|questa|quest['’]|l[aio]\b|sulla\s+mappa|un\s+punto|dove)"
+    r"|\b(?:cosa|che\s+cosa|quali\s+posti|che\s+posti)\s+(?:\w+\s+){0,3}(?:segnat\w*)"
+    r"|\bpulisci\s+(?:i|le)\s+(?:quadrat\w+|zone|aree)|\b(?:togli|cancella|rimuovi)\s+(?:tutte\s+)?le\s+zone\s+di\s+analisi"
+    r"|\b(?:ricarica|aggiorna)\s+(?:il\s+)?feed\s+(?:di|del)\s+(?:quel|questo)?\s*gruppo"
+    r"|\bgrupp[oi]\s+di\s+(?:segnaposto|punti|pin)\b|\baggiungi\s+alla\s+mappa\s+-?\d"
+    r"|\b(?:rinomina|nascondi|cancella|togli|elimina)\s+(?:il|quel)\s+gruppo\b")
+_SEGNI_NO = re.compile(r"(?i)\b(?:codice|bancomat|sim|telefono|cellulare|carta|password|calendario|agenda|promemoria"
+                       r"|appuntament\w*|segnalibr\w*|pinterest|bowling)\b")
+RICETTA_SEGNI = ("- Map PINS and pin GROUPS of the assistant: osint_segni(azione). segni = list; segna = place (punti 'lat,lng' "
+                 "from osint_vista/osint_geocode, or luogo='qui' for the view center; max 10); togli_segno = by id, after "
+                 "asking 'cancello il pin X?'; livelli/livello = groups; togli_livello and cancella_zone remove for good: say "
+                 "what goes away and wait for a written yes. Analysis zones (notes) are osint_mappa, not pins.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),
@@ -629,7 +643,8 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR),
                 ("satellite2", "osint_satellite", _SAT2, _SAT_NO, RICETTA_SAT2),
                 ("quadro", "osint_quadro", _QUADRO, _QUADRO_NO, RICETTA_QUADRO),
-                ("luogo", "osint_luogo", _LUOGO, _LUOGO_NO, RICETTA_LUOGO))
+                ("luogo", "osint_luogo", _LUOGO, _LUOGO_NO, RICETTA_LUOGO),
+                ("segni", "osint_segni", _SEGNI, _SEGNI_NO, RICETTA_SEGNI))
 # LOTTO 1c: flag che allargano UNA famiglia (la sua, che deve avere il flag acceso): (flag, famiglia, lessico in piu', coda ricetta).
 # Spento il flag, nomi_4b e ricette_4b danno quello di prima. Il _NO della famiglia vale anche per il lessico in piu'.
 _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),

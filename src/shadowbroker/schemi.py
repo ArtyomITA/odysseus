@@ -648,6 +648,42 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "osint_segni",
+            "description": (
+                "PINS (markers) and PIN GROUPS of the assistant on the map. "
+                "Not the analysis zones: those are the notes of osint_mappa. "
+                "Use for 'segna qui', 'metti un segnaposto su Odessa', 'quali "
+                "posti mi avevi segnato?', 'togli quel pin', 'crea un gruppo "
+                "di segnaposto con i porti', 'che gruppi ho?', 'nascondi il "
+                "gruppo dei porti', 'cancella quel gruppo', 'pulisci i "
+                "quadrati che hai messo'. Before togli_segno ask 'cancello il "
+                "pin X?'; before togli_livello and cancella_zone say what goes "
+                "away and wait for a written yes (the app also asks)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "azione": {"type": "string",
+                               "enum": ["segni", "segna", "togli_segno", "livelli", "livello", "togli_livello",
+                                        "aggiorna_dati", "cancella_zone"],
+                               "description": "segni = list pins; segna = place pins; togli_segno = remove a pin (id); livelli = list groups; livello = create or change a group (nome, mostra, punti); togli_livello = delete a group with its pins; aggiorna_dati = reload a group's feed; cancella_zone = remove all the assistant's analysis zones"},
+                    "punti": {"type": "array", "items": {"type": "string"},
+                              "description": "For segna/livello: points as 'lat,lng' (from osint_vista or osint_geocode), at most 10"},
+                    "luogo": {"type": "string", "description": "For segna: one place name, or 'qui' = the center of the map view"},
+                    "etichetta": {"type": "string", "description": "Pin label"},
+                    "categoria": {"type": "string", "description": "threat, news, military, maritime, flight, infrastructure, weather, custom..."},
+                    "ore": {"type": "number", "description": "Pin expires after these hours (0 = never)"},
+                    "nome": {"type": "string", "description": "Group name (livello, togli_livello, aggiorna_dati) or pin id (togli_segno)"},
+                    "mostra": {"type": "boolean", "description": "For livello: show (true) or hide (false) the group"},
+                    "nuovo_nome": {"type": "string", "description": "For livello: rename the group"},
+                },
+                "required": ["azione"],
+            },
+        },
+    },
 ]
 
 

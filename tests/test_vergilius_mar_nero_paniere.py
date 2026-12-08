@@ -311,7 +311,7 @@ _LETTURE_SB = {
 }
 _AZIONI_SB = {
     "osint_mappa", "osint_sar", "osint_sorveglianza", "osint_storico",
-    "osint_rischio", "osint_situazione", "osint_articolo",
+    "osint_rischio", "osint_situazione", "osint_articolo", "osint_segni",
     "osint_recon",  # LOTTO 1c: tipo 'esposizione' (osint_sweep) e' classe A, quindi fuori dal Piano
 }
 

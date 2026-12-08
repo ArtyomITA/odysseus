@@ -2935,6 +2935,255 @@ class LuogoTool(_Base):
         return _consegna(out)
 
 
+# ── segni (LOTTO 1b): pin e gruppi di pin dell'agente, NON le note di osint_mappa (zone di analisi, ODY #668) ──────────
+# Classi per azione in tool_capabilities._SB_AZIONI: livelli/segni L, segna/togli_segno/livello/aggiorna_dati R,
+# togli_livello/cancella_zone RD (la scheda di approvazione esatta e' la bozza; senza, il client rifiuta: S3).
+# Punti di un gruppo: place_pin con layer_id, mai inject_data (CONTRATTI 4.8: un oggetto finto fra i dati veri).
+# Mai feed_url (A-04): il gestore non lo passa in nessun caso.
+_CATEGORIE_PIN = {"threat", "news", "geolocation", "custom", "anomaly", "military", "maritime", "flight",
+                  "infrastructure", "weather", "sigint", "prediction", "research"}
+_MAX_PIN = 10  # shortcut: tetto per chiamata, non per turno; se il modello lo aggira in piu' chiamate serve un contatore del turno
+_VERO = ("true", "1", "si", "si'", "sì", "yes", "mostra", "visibile", "show")
+_FALSO = ("false", "0", "no", "nascondi", "nascosto", "hide")
+
+
+def _scade(p: dict) -> Any:
+    import time
+    t = p.get("expires_at")
+    if not isinstance(t, (int, float)):
+        return "mai"
+    m = int((t - time.time()) // 60)
+    return f"tra {m} min" if m > 0 else "scaduto"
+
+
+def _pin_riga(n: int, p: dict) -> Dict[str, Any]:
+    r = {"n": n, "id": str(p.get("id") or ""), "nome": str(p.get("label") or "(senza etichetta)")[:80],
+         "categoria": p.get("category") or "custom", "scade": _scade(p)}
+    try:
+        r["dove"] = f"{float(p['lat']):.3f},{float(p['lng']):.3f}"
+    except (KeyError, TypeError, ValueError):
+        pass
+    if p.get("layer_id"):
+        r["gruppo"] = str(p["layer_id"])
+    return r
+
+
+def _gruppo_riga(n: int, g: dict) -> Dict[str, Any]:
+    return {"n": n, "id": str(g.get("id") or ""), "nome": str(g.get("name") or "")[:80],
+            "pin": int(g.get("pin_count") or 0), "visibile": bool(g.get("visible", True)),
+            "feed": bool(g.get("feed_url"))}
+
+
+def _gruppi(c) -> list:
+    r = c.comando("get_layers", {}, timeout=10)
+    return [g for g in (r if isinstance(r, list) else []) if isinstance(g, dict)]
+
+
+def _trova_gruppo(gruppi: list, chiave: str) -> Optional[dict]:
+    k = chiave.strip().casefold()
+    return next((g for g in gruppi if str(g.get("id") or "").casefold() == k), None) or next(
+        (g for g in gruppi if str(g.get("name") or "").strip().casefold() == k), None)
+
+
+def _punti_da(c, a: Dict[str, Any]):
+    """[(lat, lng, etichetta)], [scartati]: da `punti` (oggetti o 'lat,lng'), da lat/lng, o da luogo ('qui' = la vista)."""
+    grezzi = a.get("punti")
+    if isinstance(grezzi, (str, dict)):
+        grezzi = [grezzi]
+    if not grezzi and (a.get("lat") is not None or a.get("luogo")):
+        grezzi = [{"lat": a.get("lat"), "lng": a.get("lng"), "luogo": a.get("luogo")}]
+    buoni, scarti = [], []
+    for x in grezzi or []:
+        d = x if isinstance(x, dict) else {"luogo": x}
+        et = str(d.get("etichetta") or d.get("label") or a.get("etichetta") or "").strip()[:200]
+        luogo = str(d.get("luogo") or "").strip()
+        try:
+            if d.get("lat") is not None and d.get("lng") is not None:
+                lat, lng = float(d["lat"]), float(d["lng"])
+            elif luogo.lower() in _QUI:
+                v = vista_leggibile(c.comando("get_view_state", {}, timeout=8))
+                centro = (v.get("vista") or {}).get("center") or {}
+                if v.get("vecchia") or not isinstance(centro.get("lat"), (int, float)):
+                    scarti.append({"punto": luogo, "perche": "no current map view: ask the user where"})
+                    continue
+                lat, lng = float(centro["lat"]), float(centro.get("lng"))
+                et = et or "qui"
+            elif luogo:
+                pt = _punto_da({"luogo": luogo})
+                if not pt:
+                    scarti.append({"punto": luogo[:60], "perche": "place not found: use osint_geocode, then lat,lng"})
+                    continue
+                lat, lng = pt
+                et = et or luogo[:200]
+            else:
+                scarti.append({"punto": str(x)[:60], "perche": "no lat,lng"})
+                continue
+        except (TypeError, ValueError):
+            scarti.append({"punto": str(x)[:60], "perche": "lat,lng must be numbers"})
+            continue
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            scarti.append({"punto": f"{lat},{lng}", "perche": "lat,lng out of range"})
+            continue
+        buoni.append((lat, lng, et or f"{lat:.3f},{lng:.3f}"))
+    return buoni, scarti
+
+
+def _metti(c, a: Dict[str, Any], gruppo_id: str = "") -> Dict[str, Any]:
+    buoni, scarti = _punti_da(c, a)
+    if len(buoni) > _MAX_PIN:
+        scarti.append({"punto": f"{len(buoni) - _MAX_PIN} more", "perche": f"at most {_MAX_PIN} pins per request: "
+                       "ask the user before placing more"})
+        buoni = buoni[:_MAX_PIN]
+    cat = str(a.get("categoria") or "custom").strip().lower()
+    cat = cat if cat in _CATEGORIE_PIN else "custom"
+    ttl = _numero(a.get("ore"), 0, 0, 720)
+    messi = []
+    for lat, lng, et in buoni:
+        args = {"lat": lat, "lng": lng, "label": et, "category": cat, "source": "openclaw"}
+        if gruppo_id:
+            args["layer_id"] = gruppo_id
+        if ttl:
+            args["ttl_hours"] = ttl
+        try:
+            p = c.comando("place_pin", args, timeout=10)
+        except ComandoNonConsentito:
+            raise
+        except Exception as e:
+            scarti.append({"punto": et[:60], "perche": str(e)[:120]})
+            continue
+        messi.append(_pin_riga(len(messi) + 1, p if isinstance(p, dict) else {}))
+    out: Dict[str, Any] = {"pin_messi": messi}
+    if scarti:
+        out["non_messi"] = scarti
+    return out
+
+
+_COME_PIN = ("These are PINS (markers) of the assistant on the map: not the analysis zones (notes) of osint_mappa, not "
+             "world data. Say 'pin' only for the rows listed here. ShadowBroker created them (ids from its reply); "
+             "whether an open map shows them without reloading is not confirmed.")
+
+
+def _segni_esegui(c, az: str, a: Dict[str, Any]) -> Dict[str, Any]:
+    nome = str(a.get("nome") or a.get("id") or "").strip()
+    if az == "segni":
+        pins = c.comando("get_ai_pins", {}, timeout=10)
+        pins = [p for p in (pins if isinstance(pins, list) else []) if isinstance(p, dict)]
+        if not pins:
+            return {"pin": [], "nota": "No pins on the map. Say there are none; analysis zones are osint_mappa 'note'."}
+        return {"quanti": len(pins), "pin": [_pin_riga(n, p) for n, p in enumerate(pins[:30], 1)],
+                "come_leggere": _COME_PIN + " To remove one: ask 'cancello il pin X?' and only after yes call "
+                                           "togli_segno with its id."}
+    if az == "livelli":
+        gr = _gruppi(c)
+        if not gr:
+            return {"gruppi": [], "nota": "No pin groups. These are not the map data layers (those: osint_vista)."}
+        return {"gruppi": [_gruppo_riga(n, g) for n, g in enumerate(gr[:30], 1)],
+                "come_leggere": "PIN GROUPS of the assistant, not the map data layers (those: osint_vista). Deleting a "
+                                "group removes all its pins: tell the user how many ('pin') and ask for a written yes "
+                                "first; the app then shows an approval card."}
+    if az == "segna":
+        out = _metti(c, a, "")
+        if not out["pin_messi"]:
+            return {**out, "nota": "No pin placed. Say so and why; never claim a pin."}
+        return {**out, "come_leggere": _COME_PIN}
+    if az == "togli_segno":
+        if not nome:
+            return {"errore": "Which pin? Call segni and ask the user; pass its id."}
+        try:
+            c.comando("delete_pin", {"id": nome}, timeout=10)
+        except ComandoNonConsentito:
+            raise
+        except Exception as e:
+            if "not found" in str(e):
+                return {"errore": f"No pin with id '{nome[:40]}'. Call segni for the ids; do not say it was removed."}
+            raise
+        return {"tolto": nome, "come_leggere": "Pin removed (it does not come back). Analysis zones are not touched."}
+    if az in ("livello", "togli_livello", "aggiorna_dati"):
+        if not nome:
+            return {"errore": "Which group? Ask the user for the group name (or call livelli)."}
+        gr = _gruppi(c)
+        g = _trova_gruppo(gr, nome)
+        if az == "livello":
+            return _livello(c, a, nome, g)
+        if g is None:
+            return {"errore": f"No pin group called '{nome[:60]}'.", "gruppi": [x.get("name") for x in gr][:20]}
+        if az == "togli_livello":
+            r = c.comando("delete_layer", {"layer_id": g["id"]}, timeout=10)
+            tolti = (r or {}).get("pins_removed", 0) if isinstance(r, dict) else 0
+            return {"gruppo_tolto": g.get("name"), "pin_tolti": tolti,
+                    "come_leggere": "The group and its pins are gone and do not come back."}
+        if not g.get("feed_url"):
+            return {"gruppo": g.get("name"), "nota": "This group has no feed address, so there is nothing to reload. "
+                                                     "Say so; never propose or invent a URL."}
+        r = c.comando("refresh_feed", {"layer_id": g["id"]}, timeout=30)
+        return {"gruppo": g.get("name"), "pin": (r or {}).get("pin_count") if isinstance(r, dict) else None,
+                "come_leggere": "Feed of the group read again by ShadowBroker."}
+    if az == "cancella_zone":
+        r = c.comando("clear_analysis_zones", {}, timeout=10)
+        n = (r or {}).get("removed_count", 0) if isinstance(r, dict) else 0
+        return {"zone_tolte": n, "come_leggere": "Removed the assistant's analysis zones (the notes of osint_mappa); the "
+                                                 "operator's zones stay. 0 = there were none. Pins are not touched."}
+    return {"errore": "azione must be one of segni, segna, togli_segno, livelli, livello, togli_livello, aggiorna_dati, "
+                      "cancella_zone"}
+
+
+def _livello(c, a: Dict[str, Any], nome: str, g: Optional[dict]) -> Dict[str, Any]:
+    """Crea il gruppo se non c'e', se no cambia solo i campi chiesti; poi i punti con place_pin layer_id."""
+    mostra = str(a.get("mostra", "")).strip().lower()
+    visibile = True if mostra in _VERO else False if mostra in _FALSO else None
+    out: Dict[str, Any] = {}
+    if g is None:
+        args = {"name": nome[:100], "source": "openclaw"}
+        if a.get("descrizione"):
+            args["description"] = str(a["descrizione"])[:500]
+        if a.get("colore"):
+            args["color"] = str(a["colore"])[:20]
+        g = c.comando("create_layer", args, timeout=10)
+        g = g if isinstance(g, dict) else {}
+        out["creato"] = True
+        if visibile is False and g.get("id"):
+            g = c.comando("update_layer", {"layer_id": g["id"], "visible": False}, timeout=10) or g
+    else:
+        cambi = {}
+        if visibile is not None and visibile != bool(g.get("visible", True)):
+            cambi["visible"] = visibile
+        if a.get("nuovo_nome"):
+            cambi["name"] = str(a["nuovo_nome"])[:100]
+        if a.get("colore"):
+            cambi["color"] = str(a["colore"])[:20]
+        if a.get("descrizione"):
+            cambi["description"] = str(a["descrizione"])[:500]
+        if cambi:
+            g = c.comando("update_layer", {"layer_id": g["id"], **cambi}, timeout=10) or g
+            out["cambiato"] = sorted(k for k in cambi)
+    if not isinstance(g, dict) or not g.get("id"):
+        return {"errore": "ShadowBroker did not return the group id: nothing done. Say so."}
+    if a.get("punti") or a.get("lat") is not None or a.get("luogo"):
+        out.update(_metti(c, a, str(g["id"])))
+    out["gruppo"] = _gruppo_riga(1, g)
+    out["come_leggere"] = ("A PIN GROUP of the assistant (not a map data layer). 'creato' = new, 'cambiato' = fields "
+                           "changed, neither = it already existed as asked. " + _COME_PIN)
+    return out
+
+
+class SegniTool(_Base):
+    """osint_segni: pin e gruppi di pin dell'agente sul cruscotto (get_ai_pins, place_pin, delete_pin, get_layers,
+    create/update/delete_layer, refresh_feed) e la pulizia delle zone di analisi (clear_analysis_zones)."""
+
+    def run(self, a, ctx):
+        from src.shadowbroker.client import get_client
+        az = str(a.get("azione") or "").strip().lower()  # stesso lettore di tool_capabilities._view_only_action
+        try:
+            out = _segni_esegui(get_client(), az, a)
+        except ComandoNonConsentito:
+            raise
+        except Exception as e:
+            return _errore_scrittura(f"osint_segni {az or '?'}", e)
+        if "errore" in out:
+            return _errore(f"osint_segni: {out.pop('errore')}" + (f" {json.dumps(out, ensure_ascii=False)}" if out else ""))
+        return _consegna({"azione": az, **out})
+
+
 SHADOWBROKER_TOOL_HANDLERS = {
     "osint_situazione": SituazioneTool().execute,
     "osint_notizie": NotizieTool().execute,
@@ -2960,6 +3209,7 @@ SHADOWBROKER_TOOL_HANDLERS = {
     "osint_percorso": PercorsoTool().execute,
     "osint_quadro": QuadroTool().execute,
     "osint_luogo": LuogoTool().execute,
+    "osint_segni": SegniTool().execute,
     "fin_mercati": MercatiTool().execute,
     "fin_appalti": AppaltiTool().execute,
     "fin_insider": InsiderTool().execute,
