@@ -427,21 +427,46 @@ class ReconTool(_Base):
         except Exception as e:
             return _errore(f"osint_recon {tipo}: {str(e)[:200]}")
         if tipo == "sanctions":
-            r = self._sanzioni_corte(r)
+            r = self._sanzioni_corte(r, valore)
+        elif tipo == "cve":
+            r = self._cve_chiara(r)
         return _consegna({"tipo": tipo, "valore": valore, "risultato": r})
+
+    @staticmethod
+    def _cve_chiara(r):
+        """Il backend chiama `timestamp` l'ora della consultazione: il 2B la scriveva come data della CVE (Q7, 8 dic)."""
+        if not isinstance(r, dict):
+            return r
+        r = dict(r)
+        if "timestamp" in r:
+            r["consultato_alle"] = r.pop("timestamp")
+        nota = "consultato_alle is when this was looked up, NOT when the CVE was published: never give it as the CVE's date."
+        if not any("cvss" in str(k).lower() or k == "metrics" for k in r):
+            nota += " This data has no CVSS score: say so, do not invent one."
+        r["leggi_cosi"] = nota
+        return r
 
     # chi, di che tipo, dove, quale programma e QUALE LISTA (datasets: OFAC SDN, BIS Entity List, 1260H, UFLPA...).
     # Alias e date di prima/ultima comparsa sono i campi piu' lunghi e non servono per rispondere.
     _CAMPI_SANZIONI = ("name", "schema", "countries", "programs", "datasets")
 
     @classmethod
-    def _sanzioni_corte(cls, r):
+    def _sanzioni_corte(cls, r, chiesto=None):
         if isinstance(r, dict) and isinstance(r.get("matches"), list):
             corti = [{k: m[k] for k in cls._CAMPI_SANZIONI if k in m} for m in r["matches"] if isinstance(m, dict)]
             for m in corti:  # "ch" letto da un 2B diventa Costa Rica (visto il 7 dic su Rosneft Trading S.A.): il nome lo da' il codice
                 if isinstance(m.get("countries"), list):
                     m["countries"] = [_nome_paese(c) for c in m["countries"]]
-            return dict(r, matches=corti)
+            esito = dict(r, matches=corti)
+            if corti:
+                # Q3 di VERIFICA (8 dic): per "Toyota" il match era CHIT LINN MYAING TOYOTA e il 2B rispondeva "Toyota e' sanzionata".
+                esito["leggi_cosi"] = (
+                    f"Name search only{f' for {str(chiesto)[:60]!r}' if chiesto else ''}: it finds every listed name that contains the "
+                    "words. Compare matches[].name with the company or person asked. If it is a different entity, say THAT "
+                    "entity is listed and that the one asked was not found: never say the asked one is sanctioned. A match is "
+                    "not proof of identity. Listed in datasets only if that dataset is named (no OFAC SDN dataset = not an SDN "
+                    "sanction).")
+            return esito
         return r
 
     def _espandi(self, client, valore: str, a: Dict[str, Any]) -> Dict[str, Any]:

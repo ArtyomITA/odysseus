@@ -123,6 +123,27 @@ def test_paese_dal_codice_iso():
     assert T._nome_paese("ch") == "Switzerland" and T._nome_paese("CR") == "Costa Rica" and T._nome_paese("zz") == "ZZ"
 
 
+def test_cve_data_di_consultazione_e_niente_cvss(recon):
+    """Q7 di VERIFICA (8 dic): `timestamp` e' l'ora della consultazione e il 2B la leggeva come data della CVE."""
+    c = ClienteFinto(risposte={"osint_lookup": {"id": "CVE-2024-3094", "description": "xz", "timestamp": "2026-12-08T01:00:11"}})
+    r = _dati(recon(c).run({"tipo": "cve", "valore": "CVE-2024-3094"}, {}))["risultato"]
+    assert "timestamp" not in r and r["consultato_alle"] == "2026-12-08T01:00:11"
+    assert "NOT when the CVE was published" in r["leggi_cosi"] and "no CVSS" in r["leggi_cosi"]
+    assert r["id"] == "CVE-2024-3094" and r["description"] == "xz"
+
+
+def test_cve_con_cvss_non_dice_che_manca(recon):
+    c = ClienteFinto(risposte={"osint_lookup": {"id": "CVE-1", "cvss": 9.8, "timestamp": "t"}})
+    r = _dati(recon(c).run({"tipo": "cve", "valore": "CVE-1"}, {}))["risultato"]
+    assert r["cvss"] == 9.8 and "no CVSS" not in r["leggi_cosi"]
+
+
+def test_altri_tipi_non_toccati_dalla_nota_cve(recon):
+    c = ClienteFinto(risposte={"osint_lookup": {"timestamp": "t"}})
+    r = _dati(recon(c).run({"tipo": "ip", "valore": "8.8.8.8"}, {}))["risultato"]
+    assert r == {"timestamp": "t"}
+
+
 def test_altri_tipi_senza_limite(recon):
     c = ClienteFinto()
     recon(c).run({"tipo": "ip", "valore": "8.8.8.8"}, {})

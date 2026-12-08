@@ -696,6 +696,15 @@ def test_sar_scene_con_un_luogo_dice_che_il_luogo_non_e_stato_usato(monkeypatch)
         assert "nota" not in d
 
 
+def test_sanzioni_dicono_che_e_una_ricerca_per_nome(monkeypatch):
+    tossico = {"matches": [{"name": "CHIT LINN MYAING TOYOTA", "schema": "Company", "countries": ["mm"],
+                            "programs": [], "datasets": ["us_ofac_sdn"], "aliases": ["x" * 50]}]}
+    r = T.ReconTool._sanzioni_corte(tossico, "Toyota")
+    assert "'Toyota'" in r["leggi_cosi"] and "never say the asked one is sanctioned" in r["leggi_cosi"]
+    assert "aliases" not in r["matches"][0]
+    assert "leggi_cosi" not in T.ReconTool._sanzioni_corte({"matches": []}, "Toyota")
+
+
 
 _NAVI = [
     {"_id": "ships:1", "name": "CARGO ONE", "type": "cargo", "lat": 43.0, "lng": 34.0},
