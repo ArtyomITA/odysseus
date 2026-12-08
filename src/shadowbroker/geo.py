@@ -579,7 +579,7 @@ def _nota_ambiguo(risultati: List[Dict[str, Any]], scelto: Dict[str, Any],
             altri.append(_nome_breve(x.get("label")))
     if not altri:
         return None
-    return (f"the name is ambiguous: I used {_nome_breve(scelto.get('label'))} (the best-known match), but "
+    return (f"the name is ambiguous: I used {_nome_breve(scelto.get('label'))} (the first match found, not necessarily the one meant), but "
             f"{' / '.join(altri[:2])} exist{'s' if len(altri) == 1 else ''} too. If the user meant another one, "
             "say which and call again with its lat,lng.")
 
