@@ -62,3 +62,6 @@ def test_sotto_5_ms():
     for d in CONGELATE:
         v7.famiglie_instrada2(d)
     assert (time.perf_counter() - t0) / len(CONGELATE) < 0.005
+    t0 = time.perf_counter()
+    v7.famiglie_instrada2("x" * 1_000_000)  # testo enorme: tagliato prima degli n-grammi
+    assert time.perf_counter() - t0 < 0.05

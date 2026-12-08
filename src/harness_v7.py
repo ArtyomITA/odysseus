@@ -644,7 +644,7 @@ def _prob_instrada2(t: str):
 
 def famiglie_instrada2(domanda: str) -> list:
     """Stadi 1-3 senza le regex che forzano: famiglie (nomi corti) proposte per la domanda, al massimo 2."""
-    t = h.pulisci(domanda)
+    t = h.pulisci(domanda[:2000])  # VERIFICA #752: 1 MB di testo costava 3 s a ogni turno
     for rx, fam in _ORDINI:
         if rx.search(t):
             return [fam] if fam else []
