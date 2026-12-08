@@ -18,11 +18,12 @@ def _nomi(monkeypatch, fl, domanda):
 
 
 SI = ["che succede qui", "Che sta succedendo a Kherson?", "e' sicuro andare a Kherson?", "è sicuro andare a Kherson",
-      "c'e' pericolo vicino a me?", "c'è qualche pericolo qui?", "sono in pericolo?", "com'e' la situazione a Odessa?",
+      "c'e' pericolo vicino a me?", "e' sicuro restare qui?", "e' sicuro uscire di casa?", "c'è qualche pericolo qui?", "sono in pericolo?", "com'e' la situazione a Odessa?",
       "ci sono scontri vicino?", "cosa succede intorno a me", "is it safe to go to Kyiv?", "what is happening around me"]
 NO = ["e' sicuro investire in bitcoin?", "che succede al mio pc?", "che succede nella serie?", "che succede se premo invio?",
       "cosa sta succedendo in Medio Oriente adesso?", "che succede in Ucraina?", "ciao", "meteo a Roma",
-      "e' sicuro questo link?"]
+      "e' sicuro questo link?", "e' sicuro uscire con la febbre?", "e' pericoloso guidare con la neve?",
+      "is it safe to go swimming after eating?", "cosa succede a Natale?"]  # REVISORE #1019
 
 
 @pytest.mark.parametrize("domanda", SI)

@@ -717,14 +717,17 @@ _INTORNO = re.compile(
     r"|nella\s+(?:mia\s+)?zona|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
     r"|\b(?:c['’]\s*(?:e['’]|[eè])|ci\s+sono?)\s+(?:\w+\s+){0,2}(?:pericol\w*|minacc\w*|allarm\w*|attacch\w*|bombardament\w*|scontr\w*)"
     r"\s+(?:qui|qua|intorno|attorno|vicino|nella\s+(?:mia\s+)?zona|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
-    r"|\b(?:[eè]|e['’])\s+(?:sicuro|pericoloso|rischioso)\s+(?:andare|restare|stare|uscire|viaggiare|tornare|passare|guidare)\b"
+    # "e' sicuro + verbo" solo con un luogo dopo: "e' sicuro uscire con la febbre?" non e' una domanda di pericolo (REVISORE #1019)
+    r"|\b(?:[eè]|e['’])\s+(?:sicuro|pericoloso|rischioso)\s+(?:andare|restare|rimanere|stare|uscire|viaggiare|tornare|passare"
+    r"|guidare)(?:\s+\S+){0,2}?\s+(?:(?:a|ad|in|verso|per)\s+(?-i:[A-ZÀ-Ý])|(?:qui|qua|lì|là|di\s+casa)\b)"  # li/la senza accento sono articoli ("con la neve")
     r"|\bsono\s+in\s+pericolo\b|\bcom['’]\s*(?:e['’]|[eè])\s+la\s+situazione\s+(?:qui|qua|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
-    r"|\bis\s+it\s+(?:safe|dangerous)\s+to\s+(?:go|travel|stay|drive)\b"
+    r"|\bis\s+it\s+(?:safe|dangerous)\s+to\s+(?:go|travel|stay|drive)(?:\s+\S+){0,2}?\s+(?:(?:to|in|near)\s+(?-i:[A-Z])"
+    r"|(?:here|there)\b)"
     r"|\bwhat['’]?s?\s+(?:is\s+)?(?:happening|going\s+on)\s+(?:here|around\s+(?:me|here)|near\s+me)\b"
     r"|\bany\s+danger\s+(?:here|near\s+me|around\s+(?:me|here))\b")
 _INTORNO_NO = re.compile(r"(?i)\b(?:pc|computer|codice|file|server|sito|link|email|mail|password|app|programma|software"
                          r"|investi\w*|borsa|azion[ei]|cripto\w*|bitcoin|serie|film|episodio|libro|partita|gioco|game"
-                         r"|vaccin\w*|farmac\w*|medicin\w*|gravidanza)\b")
+                         r"|vaccin\w*|farmac\w*|medicin\w*|gravidanza|febbre|influenza|natale|pasqua|capodanno)\b")
 RICETTA_INTORNO = ("- Vague question about a place or 'here' (che succede qui, e' sicuro andare a X, c'e' pericolo vicino a me): "
                    "ONE call to osint_intorno(luogo), no luogo for the map view. Show its numbered list as it is (label, source, "
                    "time), say what is missing, ask which number to look at, then osint_mappa(azione='evidenzia', id) for that "
