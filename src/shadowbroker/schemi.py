@@ -684,6 +684,28 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "osint_intorno",
+            "description": (
+                "What is around a place NOW, from several sources in one go "
+                "(alerts, earthquakes, conflict reports, fires, blackouts, "
+                "news, risk model, cameras), as ONE short numbered list with "
+                "source and time. Use for vague questions: 'che succede qui?', "
+                "'c'e' pericolo vicino a me?', 'e' sicuro andare a Kherson?'. "
+                "Show the list, ask which number to look at, then highlight "
+                "it with osint_mappa evidenzia. Never say a place is safe."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "luogo": {"type": "string", "description": "Place name or 'lat,lng'; 'qui' or empty = the map the user is looking at"},
+                    "raggio_km": {"type": "number", "description": "Radius in km (default 50, at most 300)"},
+                },
+            },
+        },
+    },
 ]
 
 

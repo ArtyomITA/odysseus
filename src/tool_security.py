@@ -179,6 +179,7 @@ PLAN_MODE_READONLY_TOOLS = {
     "osint_quadro",
     "osint_luogo",
     "osint_mesh",
+    "osint_intorno",
     "fin_mercati",
     "fin_appalti",
     "fin_insider",

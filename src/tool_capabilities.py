@@ -319,6 +319,7 @@ _register(
         "osint_percorso", "osint_vista", "fin_mercati", "fin_appalti", "fin_insider", "fin_archivio",
         # T29 / S3 (8 dic): strumenti nuovi del lotto 1 che leggono e basta in ogni azione (quadro, scheda del luogo, mesh)
         "osint_quadro", "osint_luogo", "osint_mesh",
+        "osint_intorno",  # D1 MACRO: solo letture in batch, evidenzia resta al modello
     },
     ToolEffect.BROKERED_NETWORK_READ,
     # ShadowBroker OSINT/financial feeds: brokered reads of external sources

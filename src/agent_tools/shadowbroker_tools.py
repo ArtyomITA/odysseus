@@ -3218,6 +3218,218 @@ class LuogoTool(_Base):
         return _consegna(out)
 
 
+# ── intorno (D1 MACRO, T38): "che succede qui", "e' sicuro andare a Kherson" ──────────────────────────────────────────────
+# Il codice fa la catena (un giro di batch: livelli locali + brief_area + near_summary + gt_top_alerts), il modello riceve
+# UNA lista numerata corta e sceglie. Classe L: niente highlight qui, evidenzia resta al modello (LEAD #957).
+_INTORNO_RAGGIO, _INTORNO_TETTO, _INTORNO_VOCI, _INTORNO_CARATTERI = 50.0, 300.0, 10, 1500
+_INTORNO_PER_TIPO = 3  # un livello pieno (dieci scosse) non deve coprire gli altri
+_INTORNO_RISCHIO_KM = 300.0  # il modello GT ragiona per regioni: la piu' vicina entro 300 km, col km detto
+# "qui" anche dentro una frase (testo libero del modello: "che succede qui", "pericolo vicino a me"): parole intere
+_INTORNO_ME = re.compile(r"(?i)\b(?:qui|qua|here|me|dove sono|(?:mia|my) posizione|my location|vista|mappa|map|view)\b")
+# livello -> (ordine, nome della categoria in italiano): allerte > terremoti > conflitto > incendi/blackout
+_INTORNO_LIVELLI = {
+    "weather_alerts": (0, "allerte meteo"), "ukraine_alerts": (0, "allarmi aerei"), "earthquakes": (1, "terremoti"),
+    "liveuamap": (2, "conflitto (liveuamap)"), "crowdthreat": (2, "segnalazioni"), "gps_jamming": (2, "disturbi GPS"),
+    "firms_fires": (3, "incendi"), "internet_outages": (3, "blackout internet"),
+}
+_INTORNO_ORE = ("onset", "effective", "sent", "time", "timestamp", "published", "pub_date", "date", "seendate",
+                "updated", "last_seen", "first_seen")
+
+
+def _quando(e: Dict[str, Any]) -> str:
+    """L'ora di un elemento come la legge una persona (UTC), per vedere se e' vecchio; '' se il dato non c'e'."""
+    from datetime import datetime, timezone
+    if e.get("acq_date"):  # FIRMS: data e ora (HHMM) in due campi
+        hhmm = str(e.get("acq_time") or "").zfill(4)
+        return f"{str(e['acq_date'])[:10]} {hhmm[:2]}:{hhmm[2:4]} UTC" if e.get("acq_time") is not None \
+            else str(e["acq_date"])[:20]
+    for k in _INTORNO_ORE:
+        v = e.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 1e9:
+            try:
+                return datetime.fromtimestamp(v / 1000 if v > 1e12 else v, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            except (OverflowError, OSError, ValueError):
+                continue
+        if isinstance(v, str) and v.strip():
+            return v.strip()[:25]
+    return ""
+
+
+def _cosa_locale(layer: str, e: Dict[str, Any]) -> Optional[str]:
+    """L'etichetta italiana di un elemento di un livello locale; None = non va in elenco (incendio piccolo, allarme finito)."""
+    testo = lambda *k: next((str(e[x]).strip() for x in k if isinstance(e.get(x), str) and e[x].strip()), "")
+    if layer == "weather_alerts":
+        gravita = testo("severity") or "gravita' non detta"
+        return f"allerta meteo: {testo('event', 'headline') or '?'} ({gravita})"
+    if layer == "ukraine_alerts":
+        if e.get("active") is False:
+            return None
+        return f"allarme aereo: {testo('region', 'oblast', 'location_title') or '?'}"
+    if layer == "earthquakes":
+        return f"terremoto M{e.get('mag', '?')}: {testo('place') or '?'}"
+    if layer == "liveuamap":
+        return f"conflitto: {testo('title', 'description', 'name') or '?'}"
+    if layer == "crowdthreat":
+        return f"segnalazione ({testo('category', 'type') or '?'}): {testo('title', 'description', 'summary') or '?'}"
+    if layer == "gps_jamming":
+        return f"disturbo GPS: {testo('region', 'region_name') or 'zona'} {testo('severity', 'level')}".strip()
+    if layer == "firms_fires":
+        return f"incendio, potenza {round(e.get('frp') or 0)} MW" if (e.get("frp") or 0) >= 50 else None
+    if layer == "internet_outages":
+        return f"blackout internet: {testo('region_name', 'country_name') or '?'} {testo('level', 'severity')}".strip()
+    return None
+
+
+def _peso_locale(layer: str, e: Dict[str, Any]) -> float:
+    """Dentro lo stesso livello: prima il piu' grave, a parita' il piu' vicino (geo.entro ha gia' ordinato per km)."""
+    from src.shadowbroker.briefing import _PESO_GRAVITA
+    if layer == "earthquakes":
+        return float(e.get("mag") or 0)
+    if layer == "firms_fires":
+        return float(e.get("frp") or 0)
+    return float(_PESO_GRAVITA.get(str(e.get("severity") or "").lower(), 0))
+
+
+class IntornoTool(_Base):
+    """osint_intorno: cosa c'e' attorno a un posto, da piu' fonti in un giro, in UNA lista numerata (<= 10 voci, <= 1500
+    caratteri). Ogni voce ha fonte e ora. Non e' un giudizio di sicurezza: la coda lo dice al modello. Lettura (classe L)."""
+
+    def run(self, a, ctx):
+        from src.shadowbroker import geo
+        from src.shadowbroker.client import get_client
+        from src.shadowbroker.store import get_store
+        c = get_client()
+        raggio = _raggio_chiesto(a.get("raggio_km"), 1, _INTORNO_TETTO) or _INTORNO_RAGGIO
+        nome = str(a.get("luogo") or a.get("_testo") or "").strip()
+        da_vista = not nome or bool(_INTORNO_ME.search(nome))
+        if da_vista:
+            punto = self._dalla_vista(c)
+            if isinstance(punto, dict):
+                return punto
+            nome = ""
+        else:
+            punto = _punto_da({"luogo": nome, "lat": a.get("lat"), "lng": a.get("lng")})
+            if punto is None:
+                return _errore(f"osint_intorno: place '{nome[:80]}' not found. Ask the user which place; never guess "
+                               "coordinates.")
+        lat, lng = punto
+        brief = {"lat": lat, "lng": lng, "radius_km": raggio, "limit": 5, "compact": True, "context": False}
+        if nome and "," not in nome:
+            brief["query"] = nome[:80]
+        store = get_store()
+        giro = store.istantanea(list(_INTORNO_LIVELLI), con_riepilogo=False, extra=[
+            {"cmd": "brief_area", "args": brief},
+            {"cmd": "near_summary", "args": {"lat": lat, "lng": lng, "radius_km": raggio,
+                                             "kinds": ["cameras", "bases", "blackout"], "limit": 1}},
+            {"cmd": "gt_top_alerts", "args": {"limit": 30}}])
+        (brief_d, brief_e), (vicini_d, vicini_e), (gt_d, gt_e) = giro["extra"]
+        voci, niente, mancano, altri = [], [], [], {}
+
+        for layer, (ordine, categoria) in _INTORNO_LIVELLI.items():
+            tutti = giro["layer"].get(layer) or []
+            if not tutti:
+                mancano.append(categoria)
+                continue
+            dentro = [(e, _cosa_locale(layer, e)) for e in geo.entro(tutti, lat, lng, raggio)]
+            dentro = sorted([x for x in dentro if x[1]], key=lambda x: -_peso_locale(layer, x[0]))
+            if not dentro:
+                niente.append(categoria)
+            elif len(dentro) > _INTORNO_PER_TIPO:
+                altri[categoria] = len(dentro) - _INTORNO_PER_TIPO
+            for e, cosa in dentro[:_INTORNO_PER_TIPO]:
+                voci.append((ordine, {"cosa": cosa, "fonte": str(e.get("source") or layer)[:40], "quando": _quando(e),
+                                      "km": e.get("_km"), "id": e.get("_id")}))
+
+        da_registrare = []  # notizie e rischio non sono nel magazzino: li si registra perche' evidenzia li ritrovi
+        notizie = ((brief_d or {}).get("topic_news") or {}).get("results") if isinstance(brief_d, dict) else None
+        notizie = [n for n in notizie or [] if isinstance(n, dict) and n.get("kind") != "place"]
+        if brief_e:
+            mancano.append("notizie")
+        elif not notizie:
+            niente.append("notizie")
+        for n in notizie[:2]:
+            da_registrare.append(n)
+            voci.append((4, {"cosa": f"notizia: {str(n.get('title') or n.get('label') or '?')[:90]}",
+                             "fonte": str(n.get("source") or n.get("domain") or n.get("source_layer") or "notizie")[:40],
+                             "quando": _quando(n), "_r": n}))
+
+        regioni = (gt_d or {}).get("alerts") if isinstance(gt_d, dict) else None
+        vicine = geo.entro([r for r in regioni or [] if isinstance(r, dict)], lat, lng, _INTORNO_RISCHIO_KM)
+        if gt_e or not regioni:
+            mancano.append("rischio (modello)")
+        elif not vicine:
+            niente.append(f"rischio (nessuna regione del modello entro {_INTORNO_RISCHIO_KM:g} km)")
+        else:
+            r = vicine[0]
+            da_registrare.append(r)
+            voci.append((5, {"cosa": f"rischio (modello, regione a {r['_km']} km): {round(r.get('risk') or 0, 2)} "
+                                     f"su 1, conflitto {round(r.get('conflict') or 0, 2)}",
+                             "fonte": "modello GT", "quando": _quando(r) or "calcolato ora", "_r": r}))
+
+        tipi = (vicini_d or {}).get("kinds") if isinstance(vicini_d, dict) else None
+        for kind, ordine, categoria in (("blackout", 3, "blackout elettrico"), ("cameras", 6, "telecamere"),
+                                        ("bases", 6, "basi militari")):
+            k = (tipi or {}).get(kind)
+            if vicini_e or kind in ((vicini_d or {}).get("no_data") or []) or not isinstance(k, dict):
+                mancano.append(categoria)
+            elif not k.get("n"):
+                niente.append(categoria)
+            else:
+                primo = (k.get("near") or [{}])[0]
+                cosa = f"{categoria}: {k['n']} entro {raggio:g} km"
+                if primo.get("name"):
+                    cosa += f", la piu' vicina \"{str(primo['name'])[:30]}\" a {primo.get('distance_km', '?')} km"
+                voci.append((ordine, {"cosa": cosa, "fonte": "ShadowBroker", "quando": "adesso"}))
+
+        if da_registrare:
+            for r, i in zip(da_registrare, store.registra("intorno", da_registrare)):
+                if geo.coordinate_di(r):  # senza posizione evidenzia non saprebbe dove: niente id
+                    next(v for _o, v in voci if v.get("_r") is r)["id"] = i
+        elenco = []
+        for n, (_o, v) in enumerate(sorted(voci, key=lambda x: x[0])[:_INTORNO_VOCI], 1):
+            elenco.append({"n": n, **{k: x for k, x in v.items() if k != "_r" and x not in (None, "")}})
+        while len(json.dumps(elenco, ensure_ascii=False)) > _INTORNO_CARATTERI and len(elenco) > 1:
+            elenco.pop()
+        fuori: Dict[str, Any] = {"luogo": nome or f"{lat:.3f},{lng:.3f}", "centro": f"{lat:.3f},{lng:.3f}",
+                                 "raggio_km": raggio, "elenco": elenco}
+        if len(voci) > len(elenco) or altri:
+            fuori["fuori_elenco"] = {**altri, "voci_tagliate": max(0, len(voci) - len(elenco))}
+        if niente:
+            fuori["niente_entro"] = niente
+        if mancano:
+            fuori["mancano"] = mancano
+        if da_vista:
+            fuori["da_vista"] = "center of the map the user is looking at, not a GPS position: say so"
+        fuori["leggi_cosi"] = (
+            f"What the code found within {raggio:g} km, from several sources at once, numbered in this order: alerts, "
+            "earthquakes, conflict, fires/blackouts, news, risk model, cameras/bases. Copy the Italian labels with their "
+            "source and time ('quando'): if a time is old, say it is old. Then ASK which number the user wants to look "
+            "at; when they answer ('la 2', 'la prima'), call osint_mappa azione='evidenzia' with the id of that entry "
+            "(entries without id are counts: use osint_telecamere or osint_zona for them). 'niente_entro' = checked, "
+            "nothing within the radius now; 'mancano' = sources with no data now: SAY them, so the gaps are visible. "
+            "This is NOT a safety check: never say a place is safe, not dangerous or calm, and never estimate a risk "
+            "yourself. If asked whether it is safe to go: list what there is, say what is missing, and leave the "
+            "decision to the person.")
+        return _consegna(fuori)
+
+    @staticmethod
+    def _dalla_vista(c):
+        """Il centro della mappa aperta, o l'errore che fa chiedere la citta' (mai il centro predefinito, LEAD #957)."""
+        chiedi = ("osint_intorno: I do not have the user's position (no map open or not current). Ask exactly: \"Non ho "
+                  "la tua posizione: in che citta' sei?\". Never pick a place yourself, never use a default map center.")
+        try:
+            v = vista_leggibile(c.comando("get_view_state", {}, timeout=8))
+        except Exception as e:
+            if "no dashboard" in str(e):
+                return _errore(chiedi)
+            return _errore(f"osint_intorno: {str(e)[:180]}")
+        centro = (v.get("vista") or {}).get("center") or {}
+        if v.get("vecchia") or not isinstance(centro.get("lat"), (int, float)) or \
+                not isinstance(centro.get("lng"), (int, float)):
+            return _errore(chiedi)
+        return float(centro["lat"]), float(centro["lng"])
+
+
 # ── segni (LOTTO 1b): pin e gruppi di pin dell'agente, NON le note di osint_mappa (zone di analisi, ODY #668) ──────────
 # Classi per azione in tool_capabilities._SB_AZIONI: livelli/segni L, segna/togli_segno/livello/aggiorna_dati R,
 # togli_livello/cancella_zone RD (la scheda di approvazione esatta e' la bozza; senza, il client rifiuta: S3).
@@ -3493,6 +3705,7 @@ SHADOWBROKER_TOOL_HANDLERS = {
     "osint_quadro": QuadroTool().execute,
     "osint_luogo": LuogoTool().execute,
     "osint_segni": SegniTool().execute,
+    "osint_intorno": IntornoTool().execute,
     "fin_mercati": MercatiTool().execute,
     "fin_appalti": AppaltiTool().execute,
     "fin_insider": InsiderTool().execute,

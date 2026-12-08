@@ -240,6 +240,7 @@ BUILTIN_TOOL_DESCRIPTIONS: Dict[str, str] = {
     "osint_quadro": "The overall picture of the world right now: top items per layer, anomalies, how fresh each feed is, what changed since last time. Italian: quadro generale, cosa succede nel mondo, cosa e' cambiato, situazione adesso.",
     "osint_segni": "Pins (markers) and pin groups of the assistant on the map: place, list, remove; create, show, hide, delete groups; clear the analysis zones. Italian: segna qui, segnaposto, metti un pin, cosa ho segnato, gruppo di segnaposto, togli il pin, pulisci i quadrati.",
     "osint_luogo": "Profile of a place: country, capital, languages, region, a short description from the encyclopedia. Italian: parlami di questo posto, scheda del luogo, in quale paese, lingua parlata, capitale.",
+    "osint_intorno": "What is around a place or the map now, from several sources at once (alerts, earthquakes, conflict, fires, news, risk, cameras) in one numbered list. Italian: che succede qui, c'e' pericolo vicino a me, e' sicuro andare a, cosa succede intorno a me.",
     "fin_mercati": "Live markets: price of a named stock or crypto, defense, tech and crypto quotes, price spikes paired with headlines, financial news. Italian: quotazione, prezzo delle azioni, come sta in borsa, mercati, borse.",
     "fin_appalti": "US federal defense contracts: who won, how much, where. Italian: appalti, commesse militari, contratti della difesa.",
     "fin_insider": "Insider trades and the MSPR index of defense companies. Italian: insider, chi vende azioni, MSPR.",
