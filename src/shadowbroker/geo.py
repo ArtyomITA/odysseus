@@ -79,6 +79,26 @@ def coordinate_di(elemento: Dict[str, Any]) -> Optional[Tuple[float, float]]:
     return None
 
 
+def _distanza_da(elemento: Dict[str, Any], lat: float, lng: float, c: Tuple[float, float]) -> float:
+    """Distanza dal punto a un elemento: al suo riquadro `bounds` se ce l'ha, altrimenti al suo punto.
+
+    Un'allerta di zona (MeteoAlarm Italia: una regione) vale per ogni posto
+    dentro la regione, non solo vicino al suo centro. Dentro il riquadro la
+    distanza e' 0, fuori e' quella dal bordo piu' vicino. Riquadro assente o
+    rovinato: vale il punto, come prima.
+    shortcut: il punto piu' vicino del riquadro si trova limitando lat e lng, a 100 km sbaglia di pochi km.
+    """
+    b = elemento.get("bounds")
+    if isinstance(b, dict):
+        try:
+            sud, ovest, nord, est = (float(b[k]) for k in ("south", "west", "north", "east"))
+        except (KeyError, TypeError, ValueError):
+            sud = None
+        if sud is not None and sud <= nord and ovest <= est:
+            return distanza_km(lat, lng, min(max(lat, sud), nord), min(max(lng, ovest), est))
+    return distanza_km(lat, lng, c[0], c[1])
+
+
 def entro(elementi: Iterable[Dict[str, Any]], lat: float, lng: float,
           raggio_km: float, senza_coordinate: str = "escludi") -> List[Dict[str, Any]]:
     """Filtra per distanza vera e annota `_km` su ogni superstite.
@@ -97,7 +117,7 @@ def entro(elementi: Iterable[Dict[str, Any]], lat: float, lng: float,
             if senza_coordinate == "includi":
                 fuori.append({**e, "_km": None})
             continue
-        d = distanza_km(lat, lng, c[0], c[1])
+        d = _distanza_da(e, lat, lng, c)
         if d <= raggio_km:
             fuori.append({**e, "_km": round(d)})
     fuori.sort(key=lambda x: (x.get("_km") is None, x.get("_km") or 0))
