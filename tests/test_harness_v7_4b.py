@@ -28,7 +28,9 @@ SI = {
                       "com'era la mappa della partita fra Israele e Iran 3 giorni fa?",
                       "com'era la situazione intorno alla scuola bombardata a Gaza 3 ore fa?",
                       "how was the situation near the school in Kharkiv 6 hours ago?",
-                      "com'era la mappa di Pokrovsk 2 giorni fa, la sto studiando"],
+                      "com'era la mappa di Pokrovsk 2 giorni fa, la sto studiando",
+                      # LEAD #915: il quadro con un luogo e' osint_storico (osint_quadro non ha luogo)
+                      "Cos'è cambiato a Kherson?", "Cosa è cambiato nel Mar Nero dalla mattina?", "what has changed in Gaza?"],
     "osint_rischio": ["dove sta salendo il rischio geopolitico in questo momento?", "give me the risk dossier for the Sahel", "rischio geopolitico nelle regioni del Sahel per chi viaggia",
                       "quali regioni sono più a rischio nelle prossime settimane?", "dammi la classifica del rischio",
                       "dossier di rischio del Sahel", "where is the risk rising right now?", "dove scoppierà la prossima crisi",
@@ -66,6 +68,7 @@ NO = [
     "com'era il prezzo di Leonardo ieri?", "salva questo testo negli appunti: riunione alle 10", "fai uno snapshot dello schermo",
     "com'era la situazione in Ucraina nel 2014?", "crea uno snapshot del database", "salva il file sul desktop",
     "com'era la situazione del progetto 3 giorni fa nel repository?", "salva lo stato della partita",
+    "Cosa è cambiato in Python 3.13?", "Cosa e' cambiato in Windows 11?", "Che cosa è cambiato a Roma con la nuova legge?",
     # rischio
     "che rischio ho se vendo le azioni Leonardo adesso?", "qual è il rischio di allergia alle noci per un bambino?",
     "quanto è a rischio informatico l'Italia?", "regioni a rischio sismico in Italia", "ho un hotspot wifi sul telefono",
