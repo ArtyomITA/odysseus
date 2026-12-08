@@ -281,7 +281,7 @@ _BILINGUAL_ALIASES: Dict[str, str] = {
     "osint_zona": "vola volano sorvola sorvolano voli aerei aereo velivoli navi nave naviga navigano stretto flights aircraft planes ships vessels flying sailing",
     "osint_militare": "militari militare vola voli aerei navi flotta portaerei caccia ricognizione pattuglia military flights aircraft warships navy",
     "osint_geocode": "coordinate stretto latitudine longitudine coordinates geocode",
-    "osint_notizie": "news giornali articolo leggimi",
+    "osint_notizie": "news giornali articolo leggimi telegram propaganda disinformazione narrazioni",
     "osint_allerte": "allarmi allerte sirene emergenza alerts",
     "osint_cerca": "aereo nave yacht volo callsign",
     "fin_mercati": "borsa borse quotazione azioni mercati ticker",

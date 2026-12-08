@@ -93,6 +93,9 @@ def _appiattisci(grezzo: Any) -> List[Dict[str, Any]]:
     if isinstance(grezzo, dict):
         if grezzo.get("type") == "FeatureCollection":
             return _appiattisci(grezzo.get("features") or [])
+        # telegram_osint e' {posts:[...], total, channels}: senza questo diventava UN elemento senza titolo (T35, 8 dic).
+        if isinstance(grezzo.get("posts"), list):
+            return _appiattisci(grezzo["posts"])
         # Alcuni layer sono un oggetto solo (space_weather, threat_level).
         return [grezzo]
     if not isinstance(grezzo, list):

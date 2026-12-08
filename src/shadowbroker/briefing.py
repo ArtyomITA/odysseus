@@ -52,6 +52,13 @@ def _ora() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _num(v: Any) -> float:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _limite_data(giorni: float) -> str:
     """GDELT usa AAAAMMGG."""
     return (_ora() - timedelta(days=giorni)).strftime("%Y%m%d")
@@ -681,13 +688,20 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
     if nomina is not None and tg:
         tg = [t for t in tg if nomina(t.get("title"), t.get("description"),
                                        t.get("summary"))]
+    if tema and tg:
+        # come per l'RSS: senza, con un tema uscivano i 4 post piu' "a rischio" del mondo, su tutt'altro
+        parole_tg = _espandi_tema(tema)
+        tg = [t for t in tg if any(p in " ".join(str(t.get(k) or "") for k in ("title", "description", "summary")).lower()
+                                   for p in parole_tg)]
     if tg:
         tg = list(tg)
-        tg.sort(key=lambda t: -(t.get("risk_score") or 0))
+        tg.sort(key=lambda t: -_num(t.get("risk_score")))  # arriva come stringa ('1')
         fuori["telegram"] = [{
             "id": t.get("_id"),
             "titolo": t.get("title"),
-            "testo": (t.get("description") or t.get("summary") or "")[:300] or None,
+            # nei post il testo ripete il titolo: lo si da' solo se aggiunge qualcosa
+            "testo": None if t.get("title") and str(t.get("description") or t.get("summary") or "").startswith(
+                str(t["title"])[:80]) else (t.get("description") or t.get("summary") or "")[:300] or None,
             "canale": t.get("channel") or t.get("source"),
             "rischio": t.get("risk_score"),
             "url": t.get("link"),
@@ -703,6 +717,36 @@ def notizie(luogo: Optional[str] = None, tema: Optional[str] = None,
             f"No event in the last {giorni:g} days names '{soggetto}' (every word, "
             f"as a whole word). Say so; do not present other events as related."
         )
+    return fuori
+
+
+def fimi(tema: Optional[str] = None, quante: int = 5) -> Dict[str, Any]:
+    """Narrazioni di disinformazione catalogate da EUvsDisinfo (livello `fimi`, un oggetto solo con `narratives`).
+    LOTTO 1a notizie2. Con un tema tiene quelle che lo nominano; senza, le piu' recenti."""
+    grezzo = get_store().carica("fimi")
+    d = grezzo[0] if grezzo and isinstance(grezzo[0], dict) else {}
+    narr = [n for n in (d.get("narratives") or []) if isinstance(n, dict)]
+    fuori: Dict[str, Any] = {"fonte": "EUvsDisinfo (EU East StratCom)"}
+    if not narr:
+        fuori["nota"] = ("The EUvsDisinfo feed is empty right now (not fetched yet or the fetch failed): say there is "
+                         "no catalogued disinformation data at the moment, do not invent narratives.")
+        return fuori
+    if tema:
+        parole = [p for p in _espandi_tema(tema) if len(p) > 2] or [str(tema).lower()]
+        prese = [n for n in narr if any(p in " ".join(
+            [str(n.get("title") or ""), str(n.get("snippet") or "")]
+            + [str(x) for x in (n.get("targets") or []) + (n.get("disinfo_keywords") or [])]).lower() for p in parole)]
+        if not prese:
+            fuori["nota_tema"] = f"no catalogued narrative names {parole}: below the most recent ones, say so"
+        narr = prese or narr
+    narr.sort(key=lambda n: str(n.get("published") or ""), reverse=True)
+    fuori["narrazioni"] = [{"titolo": n.get("title"), "data": str(n.get("published") or "")[:25] or None,
+                            "estratto": (n.get("snippet") or "")[:200] or None, "bersagli": (n.get("targets") or [])[:4],
+                            "attori": (n.get("actors") or [])[:4], "url": n.get("link")} for n in narr[:quante]]
+    if d.get("major_wave"):
+        fuori["ondata"] = f"major wave in progress, main target: {d.get('major_wave_target')}"
+    fuori["come_leggere"] = ("These are claims that EUvsDisinfo catalogued as disinformation, NOT facts: report them as "
+                             "'narrativa segnalata come disinformazione', with date and link.")
     return fuori
 
 

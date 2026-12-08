@@ -261,6 +261,9 @@ class NotizieTool(_Base):
         testo_grezzo = a.get("_testo")
         if urls or ident or (testo_grezzo and str(testo_grezzo).startswith("http")):
             return self._leggi(urls, ident, a)
+        from src import harness_v7
+        if "notizie2" in harness_v7.flag():
+            return _notizie2(a)
         # Caso normale: briefing di notizie.
         return _consegna(briefing.notizie(
             luogo=a.get("luogo") or a.get("_testo"),
@@ -2496,6 +2499,54 @@ def _righe_notizie(risultati: Any, quante: int = 8) -> list:
             voce["nota"] = "GDELT place name, not a headline"
         out.append(voce)
     return out
+
+
+_DISINFO = re.compile(r"\w*(?:disinfo|disinformaz|propagand|narrazion|narrativ|fake\s*news|bufal|fimi)\w*", re.I)
+
+
+def _notizie2(a: Dict[str, Any]) -> Dict[str, Any]:
+    """LOTTO 1a notizie2: il briefing di sempre (gdelt, RSS, Telegram filtrato per tema, wire, web) piu' la ricerca nella
+    cache di ShadowBroker (search_news: anche liveuamap, crowdthreat, frontlines) quando c'e' tema o soggetto senza luogo,
+    e le narrazioni EUvsDisinfo (fimi) se si parla di disinformazione."""
+    from src.shadowbroker import briefing
+    from src.shadowbroker.client import get_client
+    from src.shadowbroker.store import get_store
+    tema, soggetto = a.get("tema"), a.get("soggetto")
+    luogo = a.get("luogo") or a.get("_testo")
+    out = briefing.notizie(
+        luogo=luogo, soggetto=soggetto, tema=tema,
+        giorni=_numero(a.get("giorni"), 2, 0.25, 30),
+        raggio_km=_raggio_chiesto(a.get("raggio_km"), 10, 5000),
+        quante=int(_numero(a.get("quante"), 8, 3, 25)),
+        con_testo=bool(a.get("leggi_testo", a.get("con_testo", True))),
+    )
+    query = str(soggetto or tema or "").strip()
+    if query and not luogo:
+        try:
+            d = get_client().comando("search_news", {"query": query, "limit": 10, "compact": True}, timeout=20) or {}
+        except Exception as e:
+            d = {}
+            out["nota_cerca"] = f"ShadowBroker news search unavailable ({str(e)[:80]}): only the sources above"
+        visti = {str(v.get("url")) for k in ("notizie_rss", "telegram") for v in (out.get(k) or []) if isinstance(v, dict)}
+        # gdelt e' gia' sopra con le date; qui solo le fonti che il briefing non legge o non ha gia' dato
+        righe = [r for r in (d.get("results") or []) if isinstance(r, dict) and r.get("source_layer") != "gdelt"
+                 and str(r.get("link") or "") not in visti][:6]
+        if righe:
+            ids = get_store().registra("cerca_notizie", righe)
+            out["altre_fonti"] = []
+            for n, (r, i) in enumerate(zip(righe, ids), 1):
+                v = {"n": n, "id": i, "etichetta": str(r.get("title") or "(no title)")[:120],
+                     "fonte": str(r.get("source_layer") or r.get("source") or "")[:30]}
+                data = next((str(r[k])[:25] for k in _CHIAVI_DATA if r.get(k)), "")
+                if data:
+                    v["data"] = data
+                out["altre_fonti"].append(v)
+            out["come_leggere_altre_fonti"] = ("'altre_fonti' = text matches in ShadowBroker's cache (liveuamap, crowdthreat, "
+                                               "frontlines, news, telegram); to read one pass its id to osint_notizie.")
+    if a.get("disinformazione") or _DISINFO.search(f"{tema or ''} {soggetto or ''}"):
+        t = _DISINFO.sub(" ", f"{tema or soggetto or ''}").strip() or None  # "disinformazione su Taiwan" -> "su Taiwan"
+        out["disinformazione"] = briefing.fimi(t)
+    return _consegna(out)
 
 
 def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:

@@ -707,6 +707,12 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                   "default radius 10 km"},
     }, ("luogo='qui' reads the area the user is looking at on the map ('cosa c'e' qui intorno?'); vicini=true lists "
         "who is near the point, nearest first.")),
+    "notizie2": ("osint_notizie", (), {
+        "disinformazione": {"type": "boolean",
+                            "description": "true = also the disinformation narratives catalogued by EUvsDisinfo "
+                                           "('ci sono narrazioni false su Taiwan?')"},
+    }, ("With tema or soggetto it also searches ShadowBroker's news cache (liveuamap, crowdthreat, Telegram) and "
+        "Telegram posts by keyword ('cosa dicono su Telegram dell'attacco a Odessa?').")),
 }
 
 
