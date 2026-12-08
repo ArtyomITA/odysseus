@@ -30,6 +30,9 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
   scrivi     (6 dic sera, con ricette) app aperta in un turno prima + "scrivici/write" -> riga che chiede Type
   meteo / meteo2 / mappa2  (6 dic sera, in prova; commento accanto a schema_meteo) get_weather sempre / solo sul meteo;
              "mostra solo X" con livelli se X e' un livello della mappa
+  chiedi     (8 dic, LOTTO 0 S5, spento di default, con ricette) un deittico senza appoggio ("qui", "vicino a me", "questi tre
+             posti") = ask_user, mai un dato inventato: ricetta nei suggerimenti, niente obbligo di agire, e sugli esiti lunghi
+             di zona/radio/telecamere la riga "Next:" di focus scritta dal gestore
   storia     (8 dic, LOTTO 0 S2, spento di default, con ricette) stato dalla storia dei messaggi: gli strumenti 4b dei due
              turni prima restano offerti (tetto 2), "la seconda"/"il terzo" risolti dall'ultima lista numerata (id), "si'/no"
              con la domanda dell'assistente nei suggerimenti
@@ -1124,6 +1127,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
         righe += ricette_4b({_nome(t) for t in p.get("tools") or []}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        if "chiedi" in fl and any(_nome(t) == "ask_user" for t in p.get("tools") or []) and deittico_senza_appoggio(dom, m, fl):
+            righe.append(RICETTA_CHIEDI)  # LOTTO 0 S5: un posto o un elenco che non si hanno = ask_user, non un dato inventato
         if "storia" in fl and k is not None:  # LOTTO 0 S2: ordinali e risposte brevi dalla storia, prima del turno in corso
             righe += righe_storia(m, dom)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
@@ -1167,10 +1172,73 @@ _RIFIUTO = re.compile(r"(?i)\b(non (ho|posso|riesco)|non c'[eè] (una|uno|un)|i 
                       r"keep (?:it |that |this )?in mind|terr[oò] a mente|terr[oò] presente|understood|capito)")
 
 
-def serve_obbligo(domanda: str, testo: str, esteso: bool = False) -> bool:
+# "chiedi" (LOTTO 0 S5 della verifica di Fable): un deittico senza appoggio ("qui", "vicino a me", "questi tre posti") non si
+# risolve a caso. Il modello chiede (ask_user, 2-4 scelte) e l'obbligo di agire non scatta: costringerlo a chiamare uno
+# strumento gli fa inventare i posti (U20 "Segnami questi tre posti sulla mappa", U27 "Mostrami le telecamere vicino a me").
+# Appoggio = un posto nominato nella domanda (dopo una preposizione, o coordinate), la vista della mappa che il modello puo'
+# leggere (osint_vista offerto) e, per "questi/quello", un elenco gia' mostrato nei turni prima. Lessico stretto: serve a non
+# chiedere dove non serve; sbagliare per difetto costa una domanda in piu', mai un dato inventato.
+_QUI = (r"qu[iì]\b(?!\s+pro\s+quo)|qu[aà]\b|(?:vicino|accanto|intorno|attorno|presso)\s+a\s+(?:me|noi)\b"
+        r"|(?:da|dalle)\s+(?:me|mie\s+parti|nostre\s+parti)\b|nei\s+paraggi|casa\s+(?:mia|nostra)\b"
+        r"|dove\s+(?:mi\s+trovo|siamo|sono\s+io)\b|la\s+mia\s+posizione"
+        r"|near\s+(?:me|us)\b|(?:around|close\s+to|next\s+to)\s+(?:me|us)\b|(?:near|around|close\s+to)\s+here\b"
+        r"|what(?:['’]s|\s+is)\s+here\b|(?:my|our)\s+(?:home|house|location|place)\b|where\s+(?:i\s+am|we\s+are)\b|nearby\b")
+_QUESTI = (r"quest[ie]\s+(?:\w+\s+){0,2}(?:post[oi]|luog\w+|punt[oi]|posizion[ei]|indirizz[oi]|local\w+|zon[ae]|citt\w+"
+           r"|element\w+|risultat\w+|telecamer\w+|ricevitor\w+|nod[oi]|opzion\w+|coordinat\w+|aere\w+|nav[ei]|voli)\b"
+           r"|quest[oa]\s+(?:\w+\s+){0,1}(?:post[oi]|luogo|posizione|indirizzo|localit\w+|zona|citt\w+|risultato)\b"
+           r"|(?:segn\w+|mostr\w+|apri\w*|evidenzi\w+|mett\w+|zoom\w*|centr\w+|selezion\w+)\s+(?:su\s+)?quell[oiae]\b"
+           r"(?!\s+(?:che|di|in\s+cui|chiamat\w+))"
+           r"|(?:segn\w+|mostr\w+|apri\w*|evidenzi\w+|mett\w+|selezion\w+)\s+quest[ie]\b"
+           r"|(?:these|those)\s+(?:\w+\s+){0,2}(?:places?|spots?|locations?|points?|positions?|addresses|cameras?|receivers?"
+           r"|nodes?|results?|items?|ones|sites?)\b|(?:this|that)\s+(?:place|spot|location|point|position|address)\b"
+           r"|(?:mark|show|open|highlight|put|zoom\s+(?:on|to)|select)\s+(?:me\s+)?(?:these|those|that\s+one|this\s+one)\b")
+_DEITTICO_QUI = re.compile(r"(?i)\b(?:" + _QUI + r")")
+_DEITTICO_QUESTI = re.compile(r"(?i)\b(?:" + _QUESTI + r")")
+# un posto nominato: maiuscola dopo una preposizione di luogo ("a Roma", "vicino al Colosseo", "near Rome"), coordinate, o
+# "qui a roma" scritto in minuscolo
+_LUOGO_NOMINATO = re.compile(
+    r"(?i:\b(?:a|ad|in|su|sopra|sotto|presso|di|da|per|vicino\s+(?:a|al|allo|alla|ai|agli|alle|all['’])|intorno\s+(?:a|al|alla)"
+    r"|near|at|around|over|from|to|for|of)\s+(?:(?:l|la|il|lo|i|gli|le|the)\s+|(?:l|dell|all|sull|nell|dall)['’]\s*)?)"
+    r"[A-ZÀ-Ý][\wÀ-ÿ'’.-]*|-?\d{1,3}[.,]\d{2,}\s*[,;/ ]\s*-?\d{1,3}[.,]\d{2,}"
+    r"|(?i:\bqu[iìa]\s+(?:a|ad|in)\s+[a-zà-ÿ]{3,})")
+
+
+def _elenco_mostrato(messaggi) -> bool:
+    """Nei turni prima: un risultato di strumento con voci (lista numerata o JSON) o una lista numerata scritta dall'assistente."""
+    for x in storia_prima(messaggi or []):
+        c = x.get("content")
+        if x.get("role") == "tool" and (voci_numerate(c) or liste_json(c)):
+            return True
+        if x.get("role") == "assistant" and _serie_numerata(c):
+            return True
+    return False
+
+
+def deittico_senza_appoggio(domanda: str, messaggi=None, fl=None) -> bool:
+    """True se la domanda ha un deittico ("qui", "vicino a me", "questi tre posti") e niente su cui appoggiarlo. Mai un'eccezione."""
+    try:
+        fl = flag() if fl is None else fl
+        t = h.pulisci(domanda)
+        qui, questi = bool(_DEITTICO_QUI.search(t)), bool(_DEITTICO_QUESTI.search(t))
+        if not (qui or questi) or _LUOGO_NOMINATO.search(t) or "osint_vista" in nomi_4b(domanda, fl):
+            return False
+        return qui or not _elenco_mostrato(messaggi)
+    except Exception:  # un aiuto: mai rompere il giro per un messaggio strano
+        return False
+
+
+RICETTA_CHIEDI = ("- The message points at a place or items you do not have ('here', 'near me', 'these places'): do not guess "
+                  "one and do not call a data tool yet. Call ask_user(question, options) with 2-4 short choices (the ones the "
+                  "conversation suggests, plus 'Type the place'), then wait for the answer.")
+
+
+def serve_obbligo(domanda: str, testo: str, esteso: bool = False, chiedi: bool = False, messaggi=None, fl=None) -> bool:
     """S4: richiesta d'azione e risposta che chiede, spiega i passaggi o dice 'fatto' senza aver chiamato
-    (con esteso=True, H7: anche rifiuti e 'terro' a mente')."""
+    (con esteso=True, H7: anche rifiuti e 'terro' a mente'). Con chiedi=True (S5) mai se la domanda ha un deittico senza
+    appoggio: li' chiedere e' la risposta giusta."""
     t = str(testo or "")
+    if chiedi and deittico_senza_appoggio(domanda, messaggi, fl):
+        return False
     return bool(_AZIONE.search(str(domanda or "")) and ("?" in t or _FATTO.search(t) or _PASSI.search(t)
                                                         or (esteso and _RIFIUTO.search(t))))
 
@@ -1197,5 +1265,46 @@ def riga_prossimo(risultato) -> str:
     out = str((risultato or {}).get("output") or "") if isinstance(risultato, dict) else str(risultato or "")
     ids = list(dict.fromkeys(_ID.findall(out)))[:10]
     return ("\nNext: osint_mappa(azione='evidenzia', ids=" + json.dumps(ids) + ")") if ids else ""
+
+
+# S5: l'esito di zona/radio/telecamere ha piu' di MAX_FOCUS voci, o piu' tipi: la domanda di focus la scrive il gestore (testo
+# fisso, mai un nome preso dall'esito: puo' essere ostile). Una volta per turno; non se l'utente ha chiesto la mappa, un
+# conteggio o una voce precisa ("la seconda").
+MAX_FOCUS = 3
+_FOCUS_TOOL = ("osint_zona", "osint_radio", "osint_telecamere")
+_CONTA = re.compile(r"(?i)\bquant[ie]\b|\bhow\s+many\b|\bconta\w*|\bcount\b|\bnumero\s+di\b|\bnumber\s+of\b|\btotal[ei]?\b")
+RIGA_FOCUS = ("\nNext: more than %d results, or more than one kind. Show them numbered (or by kind) and ask the user which one "
+              "to look at; do not open or highlight any of them before the answer." % MAX_FOCUS)
+
+
+def _da_scegliere(nome: str, out: str) -> bool:
+    """Piu' di MAX_FOCUS voci nelle liste dell'esito, o (zona) piu' di un tipo con qualcosa dentro. Mai un'eccezione."""
+    try:
+        if sum(len(x) for x in liste_json(out)) > MAX_FOCUS:
+            return True
+        if nome == "osint_zona":
+            for a in [m.start() for m in re.finditer(r"(?m)^[{\[]", out)][:3]:
+                try:
+                    doc, _fine = json.JSONDecoder().raw_decode(out[a:])
+                except (ValueError, RecursionError):
+                    continue
+                vicino = doc.get("vicino") if isinstance(doc, dict) else None
+                if isinstance(vicino, dict):
+                    pieni = [k for k, x in vicino.items() if isinstance(x, dict) and (x.get("quanti") or 0) > 0]
+                    return len(pieni) > 1
+    except Exception:
+        pass
+    return False
+
+
+def riga_focus(risultato, domanda: str, nome: str) -> str:
+    """S5: la riga "Next:" che chiede il focus, '' se non serve (strumento fuori elenco, mappa, conteggio, ordinale)."""
+    if nome not in _FOCUS_TOOL:
+        return ""
+    out = str((risultato or {}).get("output") or "") if isinstance(risultato, dict) else str(risultato or "")
+    t = h.pulisci(domanda)
+    if vuole_mappa(t) or _CONTA.search(t) or ordinali_domanda(t):
+        return ""
+    return RIGA_FOCUS if _da_scegliere(nome, out) else ""
 
 

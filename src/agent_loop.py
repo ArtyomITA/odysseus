@@ -26426,6 +26426,7 @@ async def stream_agent_loop(
     _v7_fl = (_harness_v7.flag() if (_harness_v7.attivo() and _web_served_by_intel_tools(disabled_tools, forced_tools))
               else set())
     _v7_obbligo_fatto = False   # S4: un solo rilancio per turno
+    _v7_focus_chiesto = False   # S5: la riga di focus dal gestore, una volta per turno
     _v7_mappa_chiamata = False  # N4: la riga "Next" solo finche' la mappa non e' stata chiamata
     _v7_fin_chiamati = set()  # "panoramica": fin_ chiamati in questo turno
     # +f +g +c di P5: anche con v7 e l'interruttore "ciclo" (H7), senza il filtro a lessico di P5
@@ -32417,7 +32418,8 @@ async def stream_agent_loop(
         # e la risposta chiede, spiega i passaggi o dice "fatto" -> un solo rilancio con tool_choice=required.
         if (not tool_blocks and "obbligo" in _v7_fl and not _v7_obbligo_fatto and round_num == 1 and all_tool_schemas
                 and _harness_v7.serve_obbligo(_harness_p5.pulisci(_last_user), cleaned_round,
-                                              esteso="obbligo2" in _v7_fl)):
+                                              esteso="obbligo2" in _v7_fl, chiedi="chiedi" in _v7_fl,
+                                              messaggi=messages, fl=_v7_fl)):
             _v7_obbligo_fatto = True
             messages.append({"role": "assistant", "content": cleaned_round or ""})
             messages.append({"role": "user", "content": _harness_v7.OBBLIGO})
@@ -38159,6 +38161,11 @@ async def stream_agent_loop(
             elif ("prossimo" in _v7_fl and not _v7_mappa_chiamata
                   and _harness_v7.vuole_mappa(_harness_p5.pulisci(_last_user))):
                 model_formatted += _harness_v7.riga_prossimo(result)
+            if "chiedi" in _v7_fl and not _v7_focus_chiesto:  # S5: molte voci o piu' tipi -> il gestore chiede il focus
+                _riga_focus = _harness_v7.riga_focus(result, _harness_p5.pulisci(_last_user), block.tool_type)
+                if _riga_focus:
+                    model_formatted += _riga_focus
+                    _v7_focus_chiesto = True
             if block.tool_type.startswith("fin_"):
                 _v7_fin_chiamati.add(block.tool_type)
                 if "panoramica" in _v7_fl:  # panoramica finanziaria: i fin_ della ricetta che mancano
