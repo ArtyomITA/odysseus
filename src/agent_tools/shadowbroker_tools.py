@@ -319,6 +319,9 @@ class ZonaTool(_Base):
     def run(self, a, ctx):
         from src.shadowbroker import briefing
         luogo = a.get("luogo") or a.get("_testo")
+        from src import harness_v7
+        if "zona2" in harness_v7.flag():
+            return _zona2(a, luogo)
         if not luogo:
             return _errore("osint_zona: serve un luogo (nome, oppure 'lat,lng')")
         return _consegna(briefing.zona(
@@ -2456,6 +2459,118 @@ class QuadroTool(_Base):
                 "leggi_cosi": (
                     "Counts are since the backend started (not persistent). A feed in trouble can still have data in "
                     "its layer (older items stay). Only the feeds not healthy are listed.")}
+
+
+_QUI = {"qui", "qua", "here", "vista", "mappa", "map", "view", "dove sto guardando"}
+_CHIAVI_DATA = ("pub_date", "published", "date", "seendate", "timestamp", "time")
+_TIPI_VICINI = {"private_jet": "jet privato", "military_flight": "volo militare", "tracked_flight": "volo",
+                "ship": "nave", "uav": "drone", "satellite": "satellite"}
+
+
+def _righe_vicini(risultati: Any, quanti: int = 15) -> list:
+    """entities_near / nearby di brief_area in righe numerate; gli id vanno nel magazzino (livello 'vicini') cosi'
+    osint_dettaglio e osint_mappa evidenzia li ritrovano."""
+    from src.shadowbroker.store import get_store
+    righe = [r for r in risultati if isinstance(r, dict)] if isinstance(risultati, list) else []
+    righe = righe[:quanti]
+    ids = get_store().registra("vicini", righe) if righe else []
+    out = []
+    for n, (r, i) in enumerate(zip(righe, ids), 1):
+        tipo = _TIPI_VICINI.get(str(r.get("type") or ""), str(r.get("type") or r.get("source_layer") or ""))
+        testo = f"{str(r.get('label') or '(no name)')[:40]} {tipo}".strip()
+        if isinstance(r.get("distance_km"), (int, float)):
+            testo += f", {r['distance_km']:.1f} km"
+        out.append({"n": n, "id": i, "etichetta": testo[:120]})
+    return out
+
+
+def _righe_notizie(risultati: Any, quante: int = 8) -> list:
+    righe = [r for r in risultati if isinstance(r, dict)] if isinstance(risultati, list) else []
+    out = []
+    for n, r in enumerate(righe[:quante], 1):
+        voce = _voce(str(r.get("source_layer") or "gdelt"), r, n)
+        data = next((str(r[k])[:25] for k in _CHIAVI_DATA if r.get(k)), "")
+        if data:
+            voce["data"] = data
+        if r.get("kind") == "place":
+            voce["nota"] = "GDELT place name, not a headline"
+        out.append(voce)
+    return out
+
+
+def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:
+    """LOTTO 1a zona2: 'cosa c'e' qui' da brief_area (vicini + notizie sul posto), 'chi c'e' qui' da entities_near.
+    Senza luogo (o 'qui') legge la vista; mappa chiusa = lo dice, mai un posto inventato. I livelli locali (terremoti,
+    allerte, incendi) restano dal filtro per distanza di briefing.zona: il contesto di brief_area e' del MONDO (CONTRATTI 3.1)."""
+    from src.shadowbroker import briefing
+    from src.shadowbroker.client import get_client
+    c = get_client()
+    chi = str(a.get("vicini", "")).strip().lower() in ("true", "1", "si", "yes")
+    raggio = _raggio_chiesto(a.get("raggio_km"), 1, 3000)
+    nome = str(luogo or "").strip()
+    if not nome or nome.lower() in _QUI:
+        try:
+            v = vista_leggibile(c.comando("get_view_state", {}, timeout=8))
+        except Exception as e:
+            if "no dashboard" in str(e):
+                return _errore("osint_zona: no place given and no dashboard is open, so there is no view to read. Ask "
+                               "the user which place; never pick one yourself.")
+            return _errore(f"osint_zona: {str(e)[:180]}")
+        centro = (v.get("vista") or {}).get("center") or {}
+        if v.get("vecchia"):
+            return _errore("osint_zona: the dashboard has not reported for a while, the map may be closed. Ask the "
+                           "user which place; do not use the old view.")
+        if not isinstance(centro.get("lat"), (int, float)) or not isinstance(centro.get("lng"), (int, float)):
+            return _errore("osint_zona: the map view has no center yet. Ask the user which place.")
+        punto, nome = (float(centro["lat"]), float(centro["lng"])), ""
+        raggio = raggio or min(500.0, float(v.get("raggio_zona_km") or 50))
+        da_vista = True
+    else:
+        punto, da_vista = _punto_da({"luogo": nome, "lat": a.get("lat"), "lng": a.get("lng")}), False
+        if punto is None:
+            return _errore(f"osint_zona: place '{nome[:80]}' not found. Ask the user or call osint_geocode; never "
+                           f"guess coordinates.")
+    lat, lng = punto
+    if chi:
+        raggio = raggio or 10.0
+        try:
+            d = c.comando("entities_near", {"lat": lat, "lng": lng, "radius_km": raggio, "limit": 15,
+                                            "compact": True}, timeout=20) or {}
+        except Exception as e:
+            return _errore(f"osint_zona vicini: {str(e)[:180]}")
+        voci = _righe_vicini(d.get("results"))
+        fuori: Dict[str, Any] = {"centro": f"{lat:.3f},{lng:.3f}", "da_vista": da_vista, "raggio_km": raggio,
+                                 "vicini": voci}
+        oltre = int(d.get("total_in_radius") or len(voci)) - len(voci)
+        if oltre > 0:
+            fuori["altri"] = oltre
+        fuori["leggi_cosi"] = (
+            f"Aircraft, ships, drones and satellites within {raggio:g} km of the center, nearest first; SAY the radius. "
+            "Empty = nothing in the loaded layers right now, not 'nothing exists' and not 'quiet area'. Cite by number; "
+            "ids work with osint_dettaglio and osint_mappa evidenzia.")
+        return _consegna(fuori)
+    raggio = raggio or 50.0
+    args = {"lat": lat, "lng": lng, "radius_km": raggio, "limit": 15, "compact": True, "context": False}
+    if nome and "," not in nome:
+        args["query"] = nome[:80]
+    try:
+        d = c.comando("brief_area", args, timeout=30) or {}
+    except Exception as e:
+        return _errore(f"osint_zona: {str(e)[:180]}")
+    vicini = d.get("nearby") if isinstance(d.get("nearby"), dict) else {}
+    notizie = d.get("topic_news") if isinstance(d.get("topic_news"), dict) else {}
+    fuori = {"centro": nome or f"{lat:.3f},{lng:.3f}", "da_vista": da_vista, "raggio_km": raggio,
+             "vicini": _righe_vicini(vicini.get("results")), "notizie_sul_posto": _righe_notizie(notizie.get("results"))}
+    locale = briefing.zona(luogo=f"{lat},{lng}", raggio_km=raggio, per_layer=3)
+    for layer, blocco in (locale.get("vicino") or {}).items():
+        if layer not in ("military_flights", "tracked_flights", "ships", "gdelt", "news"):  # gia' in vicini/notizie
+            fuori.setdefault("livelli_locali", {})[layer] = blocco
+    fuori["leggi_cosi"] = (
+        f"Only what is within {raggio:g} km of the center; SAY the radius. 'vicini' = aircraft/ships/drones visible now "
+        "(empty = none visible, NOT 'quiet area': airspace may be closed). 'notizie_sul_posto' = news matching the place "
+        "name, with date and source when given. 'livelli_locali' = earthquakes, alerts, fires, outages, bases filtered "
+        "by distance. Cite by number; never add events that are not listed.")
+    return _consegna(fuori)
 
 
 def _senza_vuoti(x: Any) -> Any:

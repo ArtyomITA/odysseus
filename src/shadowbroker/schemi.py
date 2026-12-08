@@ -701,6 +701,12 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
     }, ("azione='immagini' lists recent optical scenes with their date ('ci sono foto satellitari recenti di "
         "Mariupol?'); azione='mostra' puts the latest image on the dashboard ('fammi vedere il porto di Tartus dal "
         "satellite').")),
+    "zona2": ("osint_zona", (), {
+        "vicini": {"type": "boolean",
+                   "description": "true = only aircraft, ships and drones near the point ('chi c'e' qui intorno'), "
+                                  "default radius 10 km"},
+    }, ("luogo='qui' reads the area the user is looking at on the map ('cosa c'e' qui intorno?'); vicini=true lists "
+        "who is near the point, nearest first.")),
 }
 
 
