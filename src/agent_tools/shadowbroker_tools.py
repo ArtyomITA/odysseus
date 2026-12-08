@@ -1491,14 +1491,90 @@ class CyberTool(_Base):
             return _errore(f"osint_cyber {azione}: {str(e)[:180]}")
 
 
+# ── osint_radio azione "totali" (LOTTO 1c, radio2) ───────────────────────────────────────────────────────────────────────
+# "Antenna" non e' un tipo di dato: sono ricevitori KiwiSDR, scanner pubblici, nodi Meshtastic, stazioni SatNOGS/TinyGS e
+# segnalazioni di radioamatori. Il conteggio e' per tipo e numerato. Il nome di un nodo o di una stazione e' testo di terzi e
+# qui non entra mai: near_summary con limit 0 manda solo i numeri.
+_TIPI_RADIO = (  # (chiave del canale, etichetta, sinonimi accettati in `tipo`)
+    ("kiwisdr", "Ricevitori KiwiSDR", ("kiwi", "sdr", "ricevitori", "ricevitore", "receivers")),
+    ("scanners", "Scanner radio pubblici", ("scanner",)),
+    ("meshtastic", "Nodi Meshtastic", ("mesh", "nodi", "lora")),
+    ("satnogs", "Stazioni SatNOGS", ()),
+    ("tinygs", "Stazioni TinyGS", ()),
+    ("aprs", "Segnalazioni APRS", ()),
+    ("js8call", "Stazioni JS8Call", ("js8",)),
+    ("psk_reporter", "Segnalazioni PSK Reporter", ("psk", "pskreporter")),
+)
+_NORM_RADIO = re.compile(r"[\s_\-]+")
+_TIPO_RADIO = {_NORM_RADIO.sub("", s.lower()): k for k, _e, sin in _TIPI_RADIO for s in (k,) + sin}
+_DEL_MONDO = ("meshtastic", "aprs", "js8call")  # i soli tipi di get_sigint_totals (mondo, senza luogo)
+_LEGGI_RADIO = ("It counts what the loaded feeds hold, not every real antenna: say 'according to the data there are N <type> in "
+                "the area', never 'I see N points'. The types are different things (KiwiSDR receivers, scanners, Meshtastic "
+                "nodes, SatNOGS/TinyGS stations, amateur reports): do not add them up, and ask which one the user means by "
+                "'antenna' before going deeper. 'senza_dati' = feed empty or not loaded yet: that is not zero. Counts only: "
+                "this never transmits, listens or reads messages. The list of one type near a place is azione='scanner' or 'kiwisdr'.")
+
+
+def _radio_tipo(valore: Any) -> Optional[str]:
+    s = _NORM_RADIO.sub("", str(valore or "").lower())
+    if not s:
+        return None
+    if s not in _TIPO_RADIO:
+        raise ValueError(f"tipo '{_pulito(valore, 30)}' sconosciuto. Tipi: " + ", ".join(k for k, _e, _s in _TIPI_RADIO))
+    return _TIPO_RADIO[s]
+
+
+def _radio_totali(c, a: Dict[str, Any]) -> Dict[str, Any]:
+    tipo = _radio_tipo(a.get("tipo"))
+    etichetta = {k: e for k, e, _s in _TIPI_RADIO}
+    pt = _punto_da(a)
+    if pt is None and (str(a.get("luogo") or "").strip() or a.get("lat") is not None or a.get("lng") is not None):
+        # il luogo c'e' ma non si risolve: i totali del mondo sarebbero un'altra risposta
+        raise ValueError("luogo non trovato: serve un nome piu' preciso o 'lat,lng'")
+    if pt is None:  # senza luogo: i totali del mondo, per i soli tipi che il canale conta
+        if tipo and tipo not in _DEL_MONDO:
+            raise ValueError(f"{etichetta[tipo]}: senza un luogo non c'e' un totale, serve un luogo")
+        d = c.comando("get_sigint_totals", {}, timeout=20)
+        d = d if isinstance(d, dict) else {}
+        voci = {"meshtastic": f"{d.get('meshtastic', 0)} nel mondo ({d.get('meshtastic_map', 0)} sulla mappa, "
+                              f"{d.get('meshtastic_live', 0)} in diretta)",
+                "aprs": f"{d.get('aprs', 0)} nel mondo", "js8call": f"{d.get('js8call', 0)} nel mondo"}
+        scelti = [tipo] if tipo else list(_DEL_MONDO)
+        return {"azione": "totali", "ambito": "mondo", "totale": d.get("total"),
+                "conteggi": [f"{i}. {etichetta[k]}: {voci[k]}" for i, k in enumerate(scelti, 1)],
+                "non_contati": "KiwiSDR, scanner, SatNOGS, TinyGS e PSK Reporter hanno un conteggio solo con un luogo",
+                "leggi_cosi": _LEGGI_RADIO}
+    lat, lng = pt
+    raggio = _numero(a.get("raggio_km"), 50, 1, 500)
+    chiavi = [tipo] if tipo else [k for k, _e, _s in _TIPI_RADIO]
+    d = c.comando("near_summary", {"lat": lat, "lng": lng, "radius_km": raggio, "kinds": chiavi, "limit": 0}, timeout=40)
+    d = d if isinstance(d, dict) else {}
+    tipi = d.get("kinds") if isinstance(d.get("kinds"), dict) else {}
+    righe, n_riga = [], 0
+    for k in chiavi:
+        x = tipi.get(k)
+        if not isinstance(x, dict):
+            continue
+        n_riga += 1
+        righe.append(f"{n_riga}. {etichetta[k]}: {x.get('n', 0)} entro {raggio:g} km (su {x.get('of', 0)} in tutto)")
+    senza = [etichetta.get(k, _pulito(k, 30)) for k in (d.get("no_data") or []) if isinstance(k, str)]
+    return {"azione": "totali", "ambito": "luogo", "lat": lat, "lng": lng, "raggio_km": raggio, "conteggi": righe,
+            "senza_dati": senza, "leggi_cosi": _LEGGI_RADIO}
+
+
 class RadioTool(_Base):
-    """SIGINT/radio: scanner pubblici vicini, ricevitori KiwiSDR vicini, ACARS/HFDL."""
+    """SIGINT/radio: scanner pubblici vicini, ricevitori KiwiSDR vicini, ACARS/HFDL, conteggi per tipo (totali)."""
 
     def run(self, a, ctx):
         from src.shadowbroker.client import get_client
         c = get_client()
         azione = str(a.get("azione") or "scanner").strip().lower()
         try:
+            if azione in ("totali", "conteggio", "conteggi"):
+                try:
+                    return _consegna(_radio_totali(c, a))
+                except ValueError as e:
+                    return _errore(f"osint_radio totali: {e}")
             if azione in ("acars", "datalink", "hfdl"):
                 aereo = a.get("aereo") or a.get("_testo") or ""
                 s = str(aereo).strip()

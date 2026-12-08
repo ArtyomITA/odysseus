@@ -456,6 +456,31 @@ RICETTA_RISCHIO2 = (" 'The risk map / heatmap' = azione='mappa' (quante = how ma
 RICETTA_RADIO = ("- Radio near a place or an aircraft: osint_radio(azione='scanner' | 'kiwisdr', luogo) or azione='acars' with aereo "
                  "(icao24, registration or callsign). Report what the feed lists; no result = nothing in the feeds there, "
                  "not silence on the air.")
+# "radio2" (LOTTO 1c, 8 dic): quante antenne/ricevitori/nodi di che tipo ci sono intorno a un luogo (osint_radio totali). "Antenna" e'
+# una parola carica: si prende solo vicino a termini radio/SDR/mesh o con "quante", e _RADIO2_NO scarta TV, telefonia, wifi, impianti.
+_RADIO2_TERMINI = (r"(?:radio|sdr|mesh\w*|lora(?:wan)?|satnogs|tinygs|kiwi\s*sdr|ricevent\w*|trasmitt\w*|aprs|js8\w*"
+                   r"|radio\s*amator\w*|amateur|ham)")
+_RADIO2 = re.compile(
+    r"(?i)\bquant[ei]\s+(?:antenn\w+|ricevitor\w+|nodi\s+(?:mesh\w*|lora\w*|meshtastic)|stazion\w+\s+(?:radio|satnogs|tinygs)"
+    r"|radio\s*amator\w+|ricetrasmitt\w+)\b"
+    r"|\bantenn\w+\b[^.?!]{0,40}\b" + _RADIO2_TERMINI + r"\b|\b" + _RADIO2_TERMINI + r"\b[^.?!]{0,40}\bantenn\w+\b"
+    r"|\bchi\s+(?:sta\s+)?trasmett\w+\b[^.?!]{0,40}\b(?:qui|intorno|vicin\w+|dintorni|attorno|nearby|around|here)\b"
+    r"|\bwho\s+(?:is\s+)?transmitting\b[^.?!]{0,40}\b(?:near|nearby|around|here)\b"
+    r"|\b(?:aprs|js8(?:call)?|psk\s*reporter|satnogs|tinygs)\b|\bham\s+radio\b|\bradio\s*amator\w+\b"
+    r"|\b(?:meshtastic|lora(?:wan)?)\b[^.?!]{0,40}\b(?:quant\w+|numero|how\s+many|count)\b"
+    r"|\b(?:quant\w+|numero|how\s+many)\b[^.?!]{0,30}\b(?:meshtastic|lora(?:wan)?)\b"
+    r"|\bhow\s+many\s+(?:antennas?|receivers?|scanners?|sdr\w*|mesh\s+nodes?|ham\w*|radio\s+(?:stations?|operators?|amateurs?))\b"
+    r"|\b(?:attivit[aàá]['’]?|segnal\w+|traffico)\s+radio\b[^.?!]{0,40}\b(?:intorno|vicin\w+|dintorni|attorno|zona|area|qui|nearby|around|here)\b")
+_RADIO2_NO = re.compile(
+    r"(?i)\b(?:televisi\w*|tv|digitale\s+terrestre|dtt|parabol\w*|[345]g|lte|wi-?fi|router|cellulare|cellulari|cellular\w*"
+    r"|telefon\w*|condomin\w*|balcon\w*|tetto|install\w*|montar\w+|montagg\w+|orientar\w+|puntar\w+|elettrosmog|radiazion\w*"
+    r"|salute|tumor\w*|patent\w*|diventare|esame|corso|antenna\s+(?:interna|esterna|amplificata))\b")
+RICETTA_RADIO2 = (" 'How many antennas / receivers / radio nodes are there near a place' = osint_radio(azione='totali', luogo[, raggio_km, "
+                  "tipo]): ONE call counts every type there (KiwiSDR, scanners, Meshtastic, SatNOGS, TinyGS, APRS, JS8Call, PSK "
+                  "Reporter). 'Antenna' is not one type: give the count per type as 'according to the data there are N <type> in "
+                  "the area', never 'I see N points', never add the types up, and ask which kind the user means (receivers, mesh "
+                  "nodes, ham stations, satellite ground stations). 'senza_dati' = feed empty or not loaded: not zero. Without a "
+                  "luogo it gives the world totals only. It never transmits, listens or reads messages.")
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
                "pass is not proof that nothing happened.")
@@ -529,13 +554,16 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
 # Spento il flag, nomi_4b e ricette_4b danno quello di prima. Il _NO della famiglia vale anche per il lessico in piu'.
 _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),
-                   ("sar2", "sar", _SAR2, RICETTA_SAR2))
+                   ("sar2", "sar", _SAR2, RICETTA_SAR2),
+                   ("radio2", "radio", _RADIO2, RICETTA_RADIO2))
+_ESTENSIONI_NO = {"radio2": _RADIO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
 MAX_VIVI = 2
 
 
 def _si_esteso(fam: str, fl, t: str) -> bool:
-    return any(f in fl and fam == fam_e and rx.search(t) for f, fam_e, rx, _c in _ESTENSIONI_4B)
+    return any(f in fl and fam == fam_e and rx.search(t) and not (f in _ESTENSIONI_NO and _ESTENSIONI_NO[f].search(t))
+               for f, fam_e, rx, _c in _ESTENSIONI_4B)
 
 
 def _coda_ricetta(fam: str, fl) -> str:

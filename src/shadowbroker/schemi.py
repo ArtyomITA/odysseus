@@ -407,20 +407,25 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "Radio/SIGINT feeds tied to a place or an aircraft: public "
                 "safety scanners (police/fire, Broadcastify/OpenMHz) near a "
                 "point, the KiwiSDR receivers near a point, and ACARS/HFDL "
-                "cockpit datalink messages of an aircraft. Use for 'scanner "
-                "vicino a X', 'quale radio ascolto da qui', 'messaggi datalink "
-                "del volo Y'."
+                "cockpit datalink messages of an aircraft; azione 'totali' "
+                "counts by type how many receivers, scanners, mesh nodes and "
+                "amateur-radio stations there are around a place (or in the "
+                "world). Use for 'scanner vicino a X', 'quale radio ascolto da "
+                "qui', 'messaggi datalink del volo Y', 'quante antenne ci sono "
+                "a Roma'."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "azione": {"type": "string",
-                               "enum": ["scanner", "kiwisdr", "acars"],
-                               "description": "scanner=nearest public-safety radio; kiwisdr=nearest SDR receivers; acars=datalink messages of an aircraft"},
-                    "luogo": {"type": "string", "description": "Place name or 'lat,lng' (for scanner/kiwisdr)"},
+                               "enum": ["scanner", "kiwisdr", "acars", "totali"],
+                               "description": "scanner=nearest public-safety radio; kiwisdr=nearest SDR receivers; acars=datalink messages of an aircraft; totali=counts by type around a place (no place = world totals)"},
+                    "luogo": {"type": "string", "description": "Place name or 'lat,lng' (for scanner/kiwisdr/totali)"},
                     "lat": {"type": "number"},
                     "lng": {"type": "number"},
                     "aereo": {"type": "string", "description": "For 'acars': icao24, registration, or callsign"},
+                    "raggio_km": {"type": "number", "description": "For 'totali': radius around the place, 50 by default"},
+                    "tipo": {"type": "string", "description": "For 'totali': one type only (kiwisdr, scanner, meshtastic, satnogs, tinygs, aprs, js8call, psk_reporter); default all"},
                 },
                 "required": ["azione"],
             },
