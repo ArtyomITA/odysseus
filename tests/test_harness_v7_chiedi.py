@@ -60,6 +60,7 @@ def _solo(dom):
     "Che aerei ci sono qui vicino?",
     "Cosa c'e' nei paraggi?",
     "Mostrami le antenne dalle mie parti",
+    "Che radio si sentono da queste parti?",         # VERIFICA: mancato prudente
     "Apri questi risultati",
     "Segnami queste telecamere",
     "Mostrami quello",
@@ -91,6 +92,10 @@ def test_deittico_senza_appoggio_chiede(dom):
     "Dove sono le telecamere di Milano?",             # "dove sono" e' una domanda, non "dove sono io"
     "Mostrami quello che ha detto Reuters",
     "Qual e' la differenza fra un nodo e un ricevitore?",
+    "Ho letto qui che il prezzo e' salito, che ne pensi?",   # VERIFICA: "qui" di un testo, non un luogo
+    "Qui sotto c'e' il testo: riassumilo",
+    "Ecco qui il rapporto, traducilo",
+    "Qui di seguito l'elenco dei porti: quale e' il piu' grande?",
 ])
 def test_senza_deittico_o_con_appoggio_non_chiede(dom):
     assert not v7.deittico_senza_appoggio(dom, _solo(dom), FL)

@@ -1178,8 +1178,10 @@ _RIFIUTO = re.compile(r"(?i)\b(non (ho|posso|riesco)|non c'[eè] (una|uno|un)|i 
 # Appoggio = un posto nominato nella domanda (dopo una preposizione, o coordinate), la vista della mappa che il modello puo'
 # leggere (osint_vista offerto) e, per "questi/quello", un elenco gia' mostrato nei turni prima. Lessico stretto: serve a non
 # chiedere dove non serve; sbagliare per difetto costa una domanda in piu', mai un dato inventato.
-_QUI = (r"qu[iì]\b(?!\s+pro\s+quo)|qu[aà]\b|(?:vicino|accanto|intorno|attorno|presso)\s+a\s+(?:me|noi)\b"
-        r"|(?:da|dalle)\s+(?:me|mie\s+parti|nostre\s+parti)\b|nei\s+paraggi|casa\s+(?:mia|nostra)\b"
+_QUI = (r"(?<!ecco\s)(?<!letto\s)(?<!scritto\s)(?<!detto\s)qu[iìaà]\b"
+        r"(?!\s+(?:pro\s+quo|sotto|sopra|di\s+seguito|in\s+basso|in\s+alto|dentro|allegat\w+|riportat\w+))"
+        r"|(?:vicino|accanto|intorno|attorno|presso)\s+a\s+(?:me|noi)\b"
+        r"|(?:da|dalle)\s+(?:me|mie\s+parti|nostre\s+parti|queste\s+parti)\b|nei\s+paraggi|casa\s+(?:mia|nostra)\b"
         r"|dove\s+(?:mi\s+trovo|siamo|sono\s+io)\b|la\s+mia\s+posizione"
         r"|near\s+(?:me|us)\b|(?:around|close\s+to|next\s+to)\s+(?:me|us)\b|(?:near|around|close\s+to)\s+here\b"
         r"|what(?:['’]s|\s+is)\s+here\b|(?:my|our)\s+(?:home|house|location|place)\b|where\s+(?:i\s+am|we\s+are)\b|nearby\b")
