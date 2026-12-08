@@ -367,10 +367,13 @@ class CercaTool(_Base):
     """
 
     def run(self, a, ctx):
+        from src import harness_v7
         from src.shadowbroker import entita
         q = a.get("query") or a.get("_testo")
         if not q:
             return _errore("osint_cerca: serve qualcosa da cercare")
+        if "cerca2" in harness_v7.flag():
+            return _cerca2(a, str(q).strip())
         return _consegna(entita.scheda(
             str(q),
             con_contesto=bool(a.get("contesto", False)),
@@ -2508,6 +2511,112 @@ def _righe_notizie(risultati: Any, quante: int = 8) -> list:
 
 
 _DISINFO = re.compile(r"\w*(?:disinfo|disinformaz|propagand|narrazion|narrativ|fake\s*news|bufal|fimi)\w*", re.I)
+
+
+def _numera(righe: list, layer: str) -> list:
+    """Righe numerate con l'id del magazzino: osint_dettaglio con quell'id da' il record intero."""
+    from src.shadowbroker.store import get_store
+    ids = get_store().registra(layer, righe)
+    fuori = []
+    for n, (r, i) in enumerate(zip(righe, ids), 1):
+        v = {"n": n, "id": i, "etichetta": str(next((r[k] for k in ("label", "callsign", "name", "title") if r.get(k)),
+                                                    "(no label)"))[:80],
+             "livello": str(r.get("source_layer") or "")[:30]}
+        for k, d in (("owner", "proprietario"), ("type", "tipo")):
+            if r.get(k) and str(r[k]) != "NULL":
+                v[d] = str(r[k])[:50]
+        if r.get("lat") is not None and r.get("lng") is not None:
+            v["dove"] = f"{float(r['lat']):.3f},{float(r['lng']):.3f}"
+        if r.get("altitude") is not None:
+            v["quota_piedi"] = round(float(r["altitude"]))
+        fuori.append(v)
+    return fuori
+
+
+def _traccia(c, q: str, ore: Any) -> Dict[str, Any]:
+    """get_entity_trail in poche righe; con `ore` solo i punti delle ultime ore (CONTRATTI 3.6)."""
+    import time
+    try:
+        t = c.comando("get_entity_trail", {"query": q, "max_points": 80, "compact": True}, timeout=20) or {}
+    except Exception as e:
+        return {"nota": f"trail unavailable ({str(e)[:80]})"}
+    if t.get("status") != "trail_available":
+        return {"nota": "no trail: ShadowBroker could not resolve this entity"}
+    punti = [x for x in (t.get("trail") or []) if isinstance(x, dict) and x.get("ts") is not None]
+    if ore is not None:
+        h = _numero(ore, 6, 0.25, 72)
+        punti = [x for x in punti if float(x["ts"]) >= time.time() - h * 3600]
+        if not punti:
+            return {"nota": f"no position seen in the last {h:g} hours"}
+    if not punti:
+        return {"nota": "trail empty: no positions seen yet"}
+    da, a_ = punti[0], punti[-1]
+    utc = lambda x: time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(float(x["ts"])))
+    fuori = {"punti": len(punti), "minuti": round((float(a_["ts"]) - float(da["ts"])) / 60, 1),
+             "da": f"{da.get('lat'):.3f},{da.get('lng'):.3f}", "a": f"{a_.get('lat'):.3f},{a_.get('lng'):.3f}",
+             "dal": utc(da), "al": utc(a_)}
+    mov = t.get("movement") or {}
+    if ore is None and mov.get("bearing_deg") is not None:
+        fuori["rotta_media_gradi"] = mov.get("bearing_deg")
+    if mov.get("current_heading_deg") is not None:
+        fuori["prua_ora_gradi"] = mov.get("current_heading_deg")
+    fuori["come_leggere"] = ("Positions seen by THIS ShadowBroker since it started, not the whole flight or voyage. "
+                             "Origin and destination are not in the trail: only the direction.")
+    return fuori
+
+
+def _cerca2(a: Dict[str, Any], q: str) -> Dict[str, Any]:
+    """LOTTO 1b cerca2: la scheda di sempre, poi i ripieghi find_entity e search_telemetry (con tetto e conferma messa qui,
+    mai dal modello), `traccia` da get_entity_trail e `rotta` di un volo da /api/route (adsb.lol)."""
+    from urllib.parse import quote
+    from src.shadowbroker import entita
+    from src.shadowbroker.client import get_client
+    out = entita.scheda(q, con_contesto=bool(a.get("contesto", False)), con_relazioni=bool(a.get("relazioni", False)),
+                        raggio_km=_numero(a.get("raggio_km"), 300, 10, 2000))
+    c = get_client()
+    if out.get("candidati"):
+        out["candidati"] = _numera([r for r in out["candidati"] if isinstance(r, dict)], "cerca_candidati")
+    elif not out.get("identity"):
+        try:
+            r = c.comando("find_entity", {"query": q, "limit": 5, "compact": True}, timeout=20) or {}
+        except Exception:
+            r = {}
+        righe = [x for x in (r.get("results") or []) if isinstance(x, dict)][:5]
+        if righe:
+            out["candidati"] = _numera(righe, "cerca_candidati")
+            out["nota_candidati"] = ("Possible matches, NOT confirmed: the score is high for any field that matches, even "
+                                     "a word in the owner ('Air Force One' matched Indonesian Air Force jets). Compare "
+                                     "name and owner with the question and say 'possibile, da verificare'.")
+        else:
+            try:  # ultimo ripiego: costoso (8 s stimati), la conferma la mette il gestore e il tetto e' 8 righe
+                r = c.comando("search_telemetry", {"query": q, "limit": 8, "confirm_expensive": True, "compact": True},
+                              timeout=20) or {}
+            except Exception:
+                r = {}
+            righe = [x for x in (r.get("results") or []) if isinstance(x, dict)][:8]
+            if righe:
+                out["testo_in_altri_livelli"] = _numera(righe, "cerca_testo")
+                out["nota_testo"] = ("No aircraft, ship or person with that name. These are plain text matches in other "
+                                     "map layers (cameras, bases, plants...): 'Boeing' finds a street camera on Boeing "
+                                     "Access Rd, not a Boeing. Say nothing was found unless one clearly fits.")
+            else:
+                out["nota"] = "Nothing found under this name in any layer: say so, do not guess."
+    if out.get("candidati"):
+        out["come_leggere_candidati"] = "To open one pass its id to osint_dettaglio."
+    if a.get("traccia"):
+        out["traccia"] = _traccia(c, q, a.get("ore"))
+    idn, pos = out.get("identity") or {}, out.get("position") or {}
+    if idn.get("callsign") and out.get("entity_kind") != "ship" and not out.get("route"):
+        try:  # il callsign esce verso adsb.lol (B-34): dato pubblico del volo
+            r = c.http_get(f"/api/route/{quote(str(idn['callsign']).strip(), safe='')}",
+                           {"lat": pos.get("lat") or 0, "lng": pos.get("lng") or 0}, timeout=12)
+        except Exception:
+            r = None
+        if isinstance(r, dict) and r.get("origin_name"):
+            out["rotta"] = {"da": r["origin_name"], "a": r.get("dest_name"),
+                            "come_leggere": "Scheduled route of this callsign from the adsb.lol database: true for "
+                                            "airliners, often missing or old for military, charter and private flights."}
+    return _consegna(out)
 
 
 def _notizie2(a: Dict[str, Any]) -> Dict[str, Any]:

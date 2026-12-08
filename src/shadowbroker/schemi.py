@@ -713,6 +713,12 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                            "('ci sono narrazioni false su Taiwan?')"},
     }, ("With tema or soggetto it also searches ShadowBroker's news cache (liveuamap, crowdthreat, Telegram) and "
         "Telegram posts by keyword ('cosa dicono su Telegram dell'attacco a Odessa?').")),
+    "cerca2": ("osint_cerca", (), {
+        "traccia": {"type": "boolean", "description": "true = where it has been: the positions seen ('dov'e' stato "
+                                                      "quell'aereo nelle ultime 3 ore?')"},
+        "ore": {"type": "number", "description": "With traccia: only the last N hours"},
+    }, ("For a flight it also gives the route (origin and destination) when known. If no exact match, it lists "
+        "possible matches with an id for osint_dettaglio.")),
     "sorv2": ("osint_sorveglianza", (), {
         "tipo": {"type": "string", "enum": ["parola", "telegram", "mercato", "callsign", "matricola"],
                  "description": "For 'aggiungi' with bersaglio: parola = news/GDELT/Telegram mentioning a word; "
