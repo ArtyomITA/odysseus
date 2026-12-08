@@ -3303,6 +3303,7 @@ class IntornoTool(_Base):
         from src.shadowbroker.store import get_store
         c = get_client()
         raggio = _raggio_chiesto(a.get("raggio_km"), 1, _INTORNO_TETTO) or _INTORNO_RAGGIO
+        da = int(_numero(a.get("da"), 0, 0, 500))  # D3: il tetto taglia la vista, non il dato: "da" porta gli altri
         # mai la domanda intera al geocoder (testo libero = _testo): senza luogo vale la vista della mappa (LEAD #997)
         nome = str(a.get("luogo") or "").strip()
         da_vista = not nome or bool(_INTORNO_ME.search(nome))
@@ -3327,7 +3328,7 @@ class IntornoTool(_Base):
                                              "kinds": ["cameras", "bases", "blackout"], "limit": 1}},
             {"cmd": "gt_top_alerts", "args": {"limit": 30}}])
         (brief_d, brief_e), (vicini_d, vicini_e), (gt_d, gt_e) = giro["extra"]
-        voci, niente, mancano, altri = [], [], [], {}
+        voci, resto, niente, mancano = [], [], [], []  # resto: oltre i primi di ogni tipo, dopo la prima lista
 
         for layer, (ordine, categoria) in _INTORNO_LIVELLI.items():
             tutti = giro["layer"].get(layer) or []
@@ -3338,10 +3339,8 @@ class IntornoTool(_Base):
             dentro = sorted([x for x in dentro if x[1]], key=lambda x: -_peso_locale(layer, x[0]))
             if not dentro:
                 niente.append(categoria)
-            elif len(dentro) > _INTORNO_PER_TIPO:
-                altri[categoria] = len(dentro) - _INTORNO_PER_TIPO
-            for e, cosa in dentro[:_INTORNO_PER_TIPO]:
-                voci.append((ordine, {"cosa": cosa, "fonte": str(e.get("source") or layer)[:40], "quando": _quando(e) or _ORA_IGNOTA,
+            for i, (e, cosa) in enumerate(dentro):
+                (voci if i < _INTORNO_PER_TIPO else resto).append((ordine, {"cosa": cosa, "fonte": str(e.get("source") or layer)[:40], "quando": _quando(e) or _ORA_IGNOTA,
                                       "km": e.get("_km"), "id": e.get("_id")}))
 
         da_registrare = []  # notizie e rischio non sono nel magazzino: li si registra perche' evidenzia li ritrovi
@@ -3351,9 +3350,9 @@ class IntornoTool(_Base):
             mancano.append("notizie")
         elif not notizie:
             niente.append("notizie")
-        for n in notizie[:2]:
+        for i, n in enumerate(notizie):
             da_registrare.append(n)
-            voci.append((4, {"cosa": f"notizia: {str(n.get('title') or n.get('label') or '?')[:90]}",
+            (voci if i < 2 else resto).append((4, {"cosa": f"notizia: {str(n.get('title') or n.get('label') or '?')[:90]}",
                              "fonte": str(n.get("source") or n.get("domain") or n.get("source_layer") or "notizie")[:40],
                              "quando": _quando(n) or _ORA_IGNOTA, "_r": n}))
 
@@ -3388,16 +3387,20 @@ class IntornoTool(_Base):
         if da_registrare:
             for r, i in zip(da_registrare, store.registra("intorno", da_registrare)):
                 if geo.coordinate_di(r):  # senza posizione evidenzia non saprebbe dove: niente id
-                    next(v for _o, v in voci if v.get("_r") is r)["id"] = i
+                    next(v for _o, v in voci + resto if v.get("_r") is r)["id"] = i
+        tutte = sorted(voci, key=lambda x: x[0]) + sorted(resto, key=lambda x: x[0])  # sempre lo stesso ordine
         elenco = []
-        for n, (_o, v) in enumerate(sorted(voci, key=lambda x: x[0])[:_INTORNO_VOCI], 1):
+        for n, (_o, v) in enumerate(tutte[da:da + _INTORNO_VOCI], da + 1):
             elenco.append({"n": n, **{k: x for k, x in v.items() if k != "_r" and x not in (None, "")}})
         while len(json.dumps(elenco, ensure_ascii=False)) > _INTORNO_CARATTERI and len(elenco) > 1:
             elenco.pop()
         fuori: Dict[str, Any] = {"luogo": nome or f"{lat:.3f},{lng:.3f}", "centro": f"{lat:.3f},{lng:.3f}",
                                  "raggio_km": raggio, "elenco": elenco}
-        if len(voci) > len(elenco) or altri:
-            fuori["fuori_elenco"] = {**altri, "voci_tagliate": max(0, len(voci) - len(elenco))}
+        restano = len(tutte) - da - len(elenco)
+        if restano > 0:  # D3: cosa resta fuori e come averlo, con lo stesso posto (la vista puo' essersi spostata)
+            fuori["altri"] = restano
+            fuori["per_gli_altri"] = {"luogo": nome or f"{lat:.4f},{lng:.4f}", "raggio_km": raggio,
+                                      "da": da + len(elenco)}
         if niente:
             fuori["niente_entro"] = niente
         if mancano:
@@ -3414,6 +3417,11 @@ class IntornoTool(_Base):
             "This is NOT a safety check: never say a place is safe, not dangerous or calm, and never estimate a risk "
             "yourself. If asked whether it is safe to go: list what there is, say what is missing, and leave the "
             "decision to the person.")
+        if restano > 0:
+            fuori["leggi_cosi"] += (
+                f" The list was cut to stay short: {restano} more entries ('altri'). Say \"ci sono altre {restano} voci\" "
+                "and offer to show them; if asked ('mostra gli altri'), call osint_intorno with the arguments in "
+                "'per_gli_altri' (same order, numbers go on). Never call the area quiet from the shown part alone.")
         return _consegna(fuori)
 
     @staticmethod

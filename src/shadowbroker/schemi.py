@@ -702,6 +702,7 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "properties": {
                     "luogo": {"type": "string", "description": "Place name or 'lat,lng'; 'qui' or empty = the map the user is looking at"},
                     "raggio_km": {"type": "number", "description": "Radius in km (default 50, at most 300)"},
+                    "da": {"type": "integer", "description": "Skip the first N entries: the 'da' of 'per_gli_altri', to show the rest"},
                 },
             },
         },

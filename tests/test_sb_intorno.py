@@ -93,7 +93,7 @@ def test_un_giro_e_lista_ordinata(intorno):
     assert cosa[2:5] == ["terremoto M6.0: scossa 4", "terremoto M5.0: scossa 3", "terremoto M4.0: scossa 2"]
     assert cosa[5] == "conflitto: Shelling in Kherson" and cosa[6] == "incendio, potenza 120 MW"
     assert cosa[7] == "notizia: Kherson under fire"
-    assert d["fuori_elenco"]["terremoti"] == 2 and "lontano" not in json.dumps(d)
+    assert "lontano" not in json.dumps(d)
     assert "Odeska" not in json.dumps(d)  # allarme finito
     # fonte e ora su ogni voce del livello; ora leggibile anche da epoch e da FIRMS
     assert el[0]["quando"].startswith("2026-12-08T10") and el[2]["quando"] == "2025-12-08 10:33 UTC"
@@ -174,7 +174,26 @@ def test_tetto_dieci_voci(intorno):
                     severity="high") for i in range(5)] for k in T._INTORNO_LIVELLI}
     intorno(livelli=pieni)
     d = _dati(_esegui(luogo="46.64,32.61"))
-    assert len(d["elenco"]) == 10 and d["fuori_elenco"]["voci_tagliate"] > 0
+    assert len(d["elenco"]) == 10 and d["altri"] > 0 and d["per_gli_altri"]["da"] == 10
+    assert "altre" in d["leggi_cosi"] and "per_gli_altri" in d["leggi_cosi"] and "quiet" in d["leggi_cosi"]
+
+
+def test_gli_altri_arrivano_nello_stesso_ordine(intorno):
+    """D3 (LEAD #1027): il tetto taglia la vista, non il dato; pagina dopo pagina si vedono tutte, numeri che proseguono."""
+    intorno()
+    viste, da = [], 0
+    while True:
+        d = _dati(_esegui(luogo="46.64,32.61", da=da))
+        viste += d["elenco"]
+        if "per_gli_altri" not in d:
+            break
+        assert d["per_gli_altri"]["luogo"] == "46.64,32.61" and d["per_gli_altri"]["raggio_km"] == 50
+        da = d["per_gli_altri"]["da"]
+    assert [v["n"] for v in viste] == list(range(1, len(viste) + 1))
+    cosa = [v["cosa"] for v in viste]
+    assert {"terremoto M3.0: scossa 1", "terremoto M2.0: scossa 0", "notizia: Aid convoy"} <= set(cosa)
+    assert cosa.index("terremoto M3.0: scossa 1") > 9  # i primi dieci restano quelli di prima
+    assert "altri" not in d and "quiet" not in d["leggi_cosi"]
 
 
 def test_schema_fuori_dalla_lista_standard_e_sola_lettura():
