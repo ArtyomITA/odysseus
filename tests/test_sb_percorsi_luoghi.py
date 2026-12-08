@@ -705,6 +705,13 @@ def test_sanzioni_dicono_che_e_una_ricerca_per_nome(monkeypatch):
     assert "leggi_cosi" not in T.ReconTool._sanzioni_corte({"matches": []}, "Toyota")
 
 
+def test_rischio_classifica_dice_che_non_c_e_un_trend(monkeypatch):
+    c = ClienteFinto()
+    monkeypatch.setattr("src.shadowbroker.client.get_client", lambda: c)
+    d = _dati(T.RischioTool().run({"azione": "classifica"}, {}))
+    assert c.chiamate[0][0] == "gt_top_alerts" and "NO trend" in d["leggi_cosi"]
+
+
 
 _NAVI = [
     {"_id": "ships:1", "name": "CARGO ONE", "type": "cargo", "lat": 43.0, "lng": 34.0},
