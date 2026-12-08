@@ -684,6 +684,18 @@ def test_sorveglianza_dice_che_il_luogo_e_ambiguo(monkeypatch):
     assert "ambiguo" not in d and "luogo_trovato" not in d
 
 
+# ── note dentro gli esiti (VERIFICA B/C, 8 dic) ──────────────────────────
+
+def test_sar_scene_con_un_luogo_dice_che_il_luogo_non_e_stato_usato(monkeypatch):
+    c = ClienteFinto()
+    monkeypatch.setattr("src.shadowbroker.client.get_client", lambda: c)
+    for azione in ("scene", "copertura"):
+        d = _dati(T.SarTool().run({"azione": azione, "luogo": "Odessa"}, {}))
+        assert "NOT used" in d["nota"] and "anomalie" in d["nota"]
+        d = _dati(T.SarTool().run({"azione": azione, "area": "odessa-port"}, {}))
+        assert "nota" not in d
+
+
 
 _NAVI = [
     {"_id": "ships:1", "name": "CARGO ONE", "type": "cargo", "lat": 43.0, "lng": 34.0},

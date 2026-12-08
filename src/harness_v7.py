@@ -419,8 +419,9 @@ RICETTA_RADIO = ("- Radio near a place or an aircraft: osint_radio(azione='scann
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
                "pass is not proof that nothing happened.")
-RICETTA_SAR = ("- Radar satellite: osint_sar(azione='scene' or 'copertura' with luogo) says which radar passes cover an area; "
-               "'anomalie' lists detections when the service has them. Say what is listed; no detection is not proof of calm.")
+RICETTA_SAR = ("- Radar satellite near a place: osint_sar(azione='anomalie', luogo) lists the radar detections there when the service "
+               "has them. 'scene' and 'copertura' look only at a registered area (an id from azione='aree'), they do not take a "
+               "place. Say what is listed; no detection is not proof of calm.")
 # "vista" (7 dic notte, bus della mappa di ShadowBroker: get_view_state, select_entity, clear_selection, map_focus con raggio):
 # osint_vista entra solo se la domanda parla di cio' che l'utente ha sulla mappa (sto guardando, in questa zona, l'aereo
 # selezionato) o chiede di inquadrare un'area con un raggio / aprire o chiudere una scheda. Quando entra, osint_mappa nella lista

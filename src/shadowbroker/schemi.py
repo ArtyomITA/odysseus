@@ -448,7 +448,7 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "azione='anomalie' lists radar detections (near a place if you "
                 "give one); 'aree' lists the watched areas (AOI) and 'scene' "
                 "their radar passes; 'copertura' says how well an area is "
-                "covered; 'aggiungi_area'/'rimuovi_area' manage them; "
+                "covered (scene and copertura take `area`, never a place); 'aggiungi_area'/'rimuovi_area' manage them; "
                 "'sorveglia' alerts on new anomalies there; 'centra' moves the "
                 "map onto one. Use for 'cosa vede il radar', 'anomalie SAR'."
             ),

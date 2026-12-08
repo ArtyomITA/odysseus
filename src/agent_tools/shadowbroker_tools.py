@@ -1269,17 +1269,26 @@ class SarTool(_Base):
                                       "anomalie": r})
                 r = c.comando("sar_anomalies_recent", {"limit": quante}, timeout=30)
                 return _consegna({"azione": "anomalie", "anomalie": r})
+    @staticmethod
+    def _con_nota_luogo(fuori, a, area):
+        """Q22 di VERIFICA (8 dic): scene/copertura leggono solo l'area registrata; con un luogo il 2B diceva "nessuna scena su Odessa"."""
+        if not area and (a.get("luogo") or a.get("lat") is not None or a.get("_testo")):
+            fuori["nota"] = ("The place was NOT used: scene/copertura look only at a registered area (an id from "
+                             "azione='aree'), and none was given. This says nothing about that place: never say 'no scenes "
+                             "over <place>'. For anomalies near a place use azione='anomalie' with luogo.")
+        return fuori
+
 
             if azione == "scene":
                 r = c.comando("sar_scene_search",
                               {"aoi_id": area, "limit": quante} if area else {"limit": quante},
                               timeout=30)
-                return _consegna({"azione": "scene", "area": area or None, "scene": r})
+                return _consegna(self._con_nota_luogo({"azione": "scene", "area": area or None, "scene": r}, a, area))
 
             if azione == "copertura":
                 r = c.comando("sar_coverage_for_aoi",
                               {"aoi_id": area} if area else {}, timeout=30)
-                return _consegna({"azione": "copertura", "area": area or None, "copertura": r})
+                return _consegna(self._con_nota_luogo({"azione": "copertura", "area": area or None, "copertura": r}, a, area))
 
             if azione == "aree":
                 return _consegna({"azione": "aree", "aree": c.comando("sar_aoi_list", {}, timeout=20)})
