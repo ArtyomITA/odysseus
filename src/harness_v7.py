@@ -573,6 +573,7 @@ RICETTA_VISTA = ("- What the user has on the map: osint_vista() reads the dashbo
 _QUADRO = re.compile(
     r"(?i)\b(?:(?:cosa|che\s+cosa|che)\s+(?:[eè]|e['’])\s*cambiat\w*|cos['’]\s*(?:[eè]|e['’])\s*cambiat\w*"
     r"|what(?:['’]s|\s+has|\s+have|\s+is)?\s+changed|cosa\s+c['’]?\s*[eè]\s+di\s+nuovo|what['’]?s\s+new\b"
+    r"|(?:cosa|che\s+cosa|che)\s+(?:[eè]|e['’])\s*success\w*\s+(?:stanott\w*|nella\s+notte|ieri\s+notte)|what\s+happened\s+overnight"
     r"|(?:punto|briefing|brief|riassunto|quadro)\s+(?:della|del|di)\s+(?:mattin[ao]|giornata|stamattina)"
     r"|morning\s+(?:brief\w*|digest|report)|buongiorno\s+(?:osint|intelligence)"
     r"|(?:cosa|che\s+cosa)\s+(?:sta\s+succedendo|succede)\s+di\s+(?:caldo|importante)|hot\s+(?:spots?|items?)\s+now"
@@ -586,7 +587,7 @@ _QUADRO_NO = re.compile(r"(?i)\b(?:radar|sar|termic\w*|thermal|satellit\w*|borsa
                         r"|cambiat\w*\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su)\s+(?-i:[A-ZÀ-Ý])\w*"
                         r"|changed\s+(?:in|at|around)\s+(?-i:[A-Z])\w*)\b")
 RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambiato' = what is new since the previous check "
-                  "(the first call has no 'before': say so, never call current items new); 'buongiorno' = morning digest; "
+                  "(the first call has no 'before': say so, never call current items new); 'buongiorno' or 'what happened overnight' (che e' successo stanotte) = morning digest, never a web search; "
                   "'caldo' = hot items now; 'controllo' = are the feeds up; 'anomalie' = automatic correlation cells "
                   "(computed, not confirmed events); 'freschezza' = stale feeds. Cite the items by number. There is no "
                   "probability of war and no Italian road traffic data: say so, never invent a number.")

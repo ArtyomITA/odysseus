@@ -139,7 +139,10 @@ FL = {"quadro"}
 @pytest.mark.parametrize("domanda", ["cosa è cambiato dalle otto?", "what changed since this morning?",
                                      "cosa c'è di nuovo?", "fammi il punto della mattina",
                                      "cosa sta succedendo di importante?", "ci sono anomalie correlate?",
-                                     "quali feed sono fermi?", "cos'e' cambiato dalle otto?"])  # REVISORE #923
+                                     "quali feed sono fermi?", "cos'e' cambiato dalle otto?",  # REVISORE #923
+                                     # U51 (LEAD #1000): dopo il saluto c'e' una richiesta, non una ricerca sul web
+                                     "Buongiorno, che e' successo stanotte?", "cosa è successo nella notte?",
+                                     "what happened overnight?"])
 def test_lessico_si(domanda):
     assert v7.nomi_4b(domanda, fl=FL) == ["osint_quadro"], domanda
 
