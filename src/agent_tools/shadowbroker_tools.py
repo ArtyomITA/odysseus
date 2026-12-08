@@ -2387,6 +2387,52 @@ class QuadroTool(_Base):
                     "its layer (older items stay). Only the feeds not healthy are listed.")}
 
 
+def _senza_vuoti(x: Any) -> Any:
+    """Toglie i campi senza dato che il dossier riempie di finto: 0, "", "Unknown", liste e dizionari vuoti."""
+    if isinstance(x, dict):
+        x = {k: _senza_vuoti(v) for k, v in x.items()}
+        return {k: v for k, v in x.items() if v not in (None, "", 0, [], {}) and v != "Unknown"}
+    if isinstance(x, list):
+        return [v for v in (_senza_vuoti(y) for y in x) if v not in (None, "", [], {}) and v != "Unknown"]
+    return x
+
+
+class LuogoTool(_Base):
+    """La scheda di un posto: geocodifica + /api/region-dossier (paese, lingue, moneta, Wikipedia). Lettura (classe L)."""
+
+    def run(self, a, ctx):
+        from src.shadowbroker.client import get_client
+        pt = _punto_da(a)
+        if not pt:
+            return _errore("osint_luogo: need a place name or 'lat,lng'")
+        lat, lng = pt
+        try:
+            r = get_client().http_get("/api/region-dossier", {"lat": lat, "lng": lng}, timeout=25)
+        except Exception as e:
+            return _errore(f"osint_luogo: {str(e)[:180]}")
+        r = r if isinstance(r, dict) else {}
+        posto = dict(r.get("local") or {})
+        posto.pop("thumbnail", None)
+        if isinstance(posto.get("summary"), str) and len(posto["summary"]) > 600:
+            posto["summary"] = posto["summary"][:600].rsplit(" ", 1)[0] + "..."
+        paese = dict(r.get("country") or {})
+        paese.pop("flag_emoji", None)
+        dove = r.get("location") or {}
+        out = _senza_vuoti({"luogo": str(a.get("luogo") or "")[:80],
+                            "dove": dove.get("display_name") if isinstance(dove, dict) else "",
+                            "posto": posto, "paese": paese})
+        out["lat"], out["lng"] = lat, lng  # fuori dalla pulizia: 0 qui e' un dato
+        if r.get("error") or not paese:
+            out["leggi_cosi"] = ("No country data for this point (open sea or an empty area). Say so; do not guess the "
+                                 "country.")
+        else:
+            out["leggi_cosi"] = (
+                "Static background from Wikipedia, Wikidata and RestCountries, not live events. 'population' and "
+                "'area_km2' are of the whole COUNTRY, never the town. A field that is missing means no data: say you "
+                "do not have it (often the leader), never fill it in. For what is happening there now use osint_zona.")
+        return _consegna(out)
+
+
 SHADOWBROKER_TOOL_HANDLERS = {
     "osint_situazione": SituazioneTool().execute,
     "osint_notizie": NotizieTool().execute,
@@ -2411,6 +2457,7 @@ SHADOWBROKER_TOOL_HANDLERS = {
     "osint_vista": VistaTool().execute,
     "osint_percorso": PercorsoTool().execute,
     "osint_quadro": QuadroTool().execute,
+    "osint_luogo": LuogoTool().execute,
     "fin_mercati": MercatiTool().execute,
     "fin_appalti": AppaltiTool().execute,
     "fin_insider": InsiderTool().execute,

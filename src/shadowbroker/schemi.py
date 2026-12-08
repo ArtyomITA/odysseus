@@ -626,6 +626,28 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "osint_luogo",
+            "description": (
+                "Background card of a place: where it is (region, country), "
+                "a short encyclopedic description, and the country's capital, "
+                "languages, currency, region and population (of the COUNTRY, "
+                "not the town). Static facts, not live events. Use for "
+                "'parlami di questo posto', 'che posto e' Kherson?', 'dammi "
+                "il dossier di Tartus', 'in che paese e' Goma e che lingua si "
+                "parla?'. For what is happening there now use osint_zona."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "luogo": {"type": "string", "description": "Place name, or 'lat,lng'"},
+                },
+                "required": ["luogo"],
+            },
+        },
+    },
 ]
 
 

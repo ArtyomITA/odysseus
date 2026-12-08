@@ -574,6 +574,16 @@ RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambi
                   "'caldo' = hot items now; 'controllo' = are the feeds up; 'anomalie' = automatic correlation cells "
                   "(computed, not confirmed events); 'freschezza' = stale feeds. Cite the items by number. There is no "
                   "probability of war and no Italian road traffic data: say so, never invent a number.")
+_LUOGO = re.compile(
+    r"(?i)\b(?:parlami\s+(?:di\s+)?(?:questo|quel)\s+(?:posto|luogo|paese)|tell\s+me\s+about\s+this\s+(?:place|town|city)"
+    r"|che\s+(?:posto|luogo)\s+(?:[eè]|e['’])|cos['’]\s*[eè]\s+(?:questo|quel)\s+posto"
+    r"|(?:dossier|scheda)\s+(?:di|del|della|dello|dell['’]|su|sul|sulla)\s*(?:paese|citt[aà]|regione|posto|luogo)?\s*[A-ZÀ-Ý]"
+    r"|(?:region|country|place)\s+(?:dossier|profile|card)|in\s+che\s+(?:paese|stato|regione)\s+(?:[eè]|si\s+trova)"
+    r"|che\s+lingua\s+si\s+parla\s+(?:a|in)\b|what\s+language\s+do\s+they\s+speak\s+in|which\s+country\s+is\s+\w+\s+in)")
+_LUOGO_NO = re.compile(r"(?i)\b(?:rischi\w*|risk\w*|linkedin|azienda|aziend\w+|company|progetto|repository|file|cliente|"
+                       r"paziente|persona|candidat\w*|ristorante|hotel|albergo|appartamento|casa\s+mia)\b")
+RICETTA_LUOGO = ("- Background of a place (country, languages, currency, short description): osint_luogo(luogo). Population "
+                 "and area are of the whole country, not the town; a missing field is no data. Live events there: osint_zona.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),
@@ -583,7 +593,8 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("radio", "osint_radio", _RADIO, _RADIO_NO, RICETTA_RADIO),
                 ("satellite", "osint_satellite", _SAT, _SAT_NO, RICETTA_SAT),
                 ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR),
-                ("quadro", "osint_quadro", _QUADRO, _QUADRO_NO, RICETTA_QUADRO))
+                ("quadro", "osint_quadro", _QUADRO, _QUADRO_NO, RICETTA_QUADRO),
+                ("luogo", "osint_luogo", _LUOGO, _LUOGO_NO, RICETTA_LUOGO))
 # LOTTO 1c: flag che allargano UNA famiglia (la sua, che deve avere il flag acceso): (flag, famiglia, lessico in piu', coda ricetta).
 # Spento il flag, nomi_4b e ricette_4b danno quello di prima. Il _NO della famiglia vale anche per il lessico in piu'.
 _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
