@@ -95,10 +95,60 @@ def test_id_voluto(mondo):
     assert scaricati == ["GDOT-3"] and d["guardata"]["id"] == "GDOT-3"
 
 
-def test_solo_video_lo_dice(mondo):
-    _, _, scaricati = mondo([_cam(1, snap="clip", fonte="TfL")])
+def test_solo_dirette_lo_dice(mondo):
+    _, _, scaricati = mondo([{**_cam(1, snap="clip", fonte="TfL"), "media_type": "hls"}])
     _, d = _esegui({"luogo": "51.5,-0.1", "domanda": "Is it raining?"})
-    assert not scaricati and "only stream video" in d["guardata"]["errore"]
+    assert not scaricati and "only live streams" in d["guardata"]["errore"]
+
+
+def test_clip_in_un_file_guarda_un_fotogramma(mondo, monkeypatch):
+    """ASPI (T33): solo clip mp4 vicine. Clip dal proxy, fotogramma con ffmpeg, POI gli occhi."""
+    passi = []
+    monkeypatch.setattr(T, "_scarica_clip", lambda base, ident: passi.append(("clip", ident)) or b"MP4")
+    monkeypatch.setattr(T, "_fotogramma_da_clip", lambda dati: passi.append(("ffmpeg", dati)) or _png())
+    occhi = Occhi()
+    occhi.avvia = lambda attendi=True: passi.append(("gpu",)) or {}
+    _, _, scaricati = mondo([{**_cam(1, snap="clip", fonte="TfL"), "media_type": "hls"},
+                             _cam(2, snap="clip", fonte="ASPI")], occhi=occhi)
+    _, d = _esegui({"luogo": "44.4,11.3", "domanda": "C'e' coda?"})
+    assert passi == [("clip", "GDOT-2"), ("ffmpeg", b"MP4"), ("gpu",)] and not scaricati
+    assert d["guardata"]["id"] == "GDOT-2" and d["guardata"]["risposta"] == "Light traffic, dry road."
+
+
+def test_clip_rotta_e_un_errore_leggibile(mondo, monkeypatch):
+    monkeypatch.setattr(T, "_scarica_clip", lambda base, ident: b"non e' un video")
+    _, o, _ = mondo([_cam(1, snap="clip", fonte="ASPI")])
+    _, d = _esegui({"luogo": "44.4,11.3", "domanda": "traffic?"})
+    assert "could not look at the frame" in d["guardata"]["errore"] and not o.visti
+
+
+def test_ffmpeg_vero_prende_il_fotogramma_a_meta(tmp_path):
+    import os
+    import subprocess
+    ff = os.path.join(T._FFMPEG_DIR, "ffmpeg")
+    try:
+        subprocess.run([ff, "-version"], capture_output=True, timeout=5, check=True)
+    except Exception:
+        pytest.skip("ffmpeg non installato")
+    clip = tmp_path / "c.mp4"  # 2 s: rosso nel primo secondo, blu nel secondo
+    subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=0.9", "-f", "lavfi", "-i",
+                    "color=c=blue:s=320x180:d=1.1", "-filter_complex", "[0][1]concat=n=2:v=1", "-pix_fmt", "yuv420p",
+                    str(clip)], check=True, timeout=30)
+    from PIL import Image
+    im = Image.open(io.BytesIO(T._fotogramma_da_clip(clip.read_bytes()))).convert("RGB")
+    r, g, b = im.getpixel((160, 90))
+    assert im.size == (320, 180) and b > 200 and r < 60  # meta' clip = blu
+    with pytest.raises(ValueError, match="could not take a frame"):
+        T._fotogramma_da_clip(b"garbage" * 100)
+
+
+def test_clip_troppo_grande_rifiutata(monkeypatch):
+    class Risposta(io.BytesIO):
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout=None: Risposta(b"0" * (T._MAX_CLIP + 10)))
+    with pytest.raises(ValueError, match="over 8 MB"):
+        T._scarica_clip("http://127.0.0.1:8000", "ASPI-1")
 
 
 def test_nessuna_telecamera_non_inventa(mondo):

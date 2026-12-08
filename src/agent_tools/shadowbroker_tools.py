@@ -1399,6 +1399,54 @@ def _scarica_fotogramma(base: str, ident: str) -> bytes:
     return dati
 
 
+_MAX_CLIP = 8 * 1024 * 1024  # le clip ASPI pesano ~1 MB; stesso tetto del proxy /api/cctv/clip di ShadowBroker
+_FFMPEG_DIR = os.environ.get("VERGILIUS_FFMPEG_DIR", r"C:\FFmpeg\bin")
+_FFMPEG_TETTO_S = 5
+
+
+def _clip_file(cam: Dict[str, Any]) -> bool:
+    """Clip corta in un file (ASPI mp4): se ne guarda un fotogramma. HLS e MJPEG sono dirette: niente."""
+    return cam.get("snapshot") == "clip" and cam.get("media_type") == "video"
+
+
+def _scarica_clip(base: str, ident: str) -> bytes:
+    """La clip intera dal proxy di ShadowBroker (/api/cctv/clip): l'indirizzo vero resta lato server."""
+    import urllib.parse
+    import urllib.request
+    url = f"{base}/api/cctv/clip?{urllib.parse.urlencode({'id': ident})}"
+    with urllib.request.urlopen(url, timeout=45) as r:
+        dati = r.read(_MAX_CLIP + 1)
+    if len(dati) > _MAX_CLIP:
+        raise ValueError("clip over 8 MB")
+    return dati
+
+
+def _fotogramma_da_clip(dati: bytes) -> bytes:
+    """UN fotogramma JPEG a meta' clip, con ffmpeg su CPU, 5 s per comando. La clip vive in una cartella temporanea
+    che sparisce subito dopo."""
+    import subprocess
+    import tempfile
+    senza_finestra = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    with tempfile.TemporaryDirectory(prefix="vg-clip-") as d:
+        p = os.path.join(d, "clip.mp4")
+        with open(p, "wb") as f:
+            f.write(dati)
+        durata = subprocess.run(
+            [os.path.join(_FFMPEG_DIR, "ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
+            capture_output=True, text=True, timeout=_FFMPEG_TETTO_S, creationflags=senza_finestra).stdout.strip()
+        try:
+            meta = max(0.0, float(durata) / 2)
+        except ValueError:  # durata ignota (N/A): il primo fotogramma
+            meta = 0.0
+        out = subprocess.run(
+            [os.path.join(_FFMPEG_DIR, "ffmpeg"), "-v", "error", "-nostdin", "-ss", f"{meta:.2f}", "-i", p,
+             "-frames:v", "1", "-an", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "pipe:1"],
+            capture_output=True, timeout=_FFMPEG_TETTO_S, creationflags=senza_finestra).stdout
+    if not out.startswith(b"\xff\xd8\xff"):
+        raise ValueError("ffmpeg could not take a frame from the clip")
+    return out
+
+
 def _guarda(base: str, cam: Dict[str, Any], domanda: str) -> Dict[str, Any]:
     """Gli occhi (stesso modello, slot 2) su UN fotogramma. Mai su disco. Se gli occhi sono spenti, lo dice."""
     from src.vista.client import get_vista
@@ -1408,7 +1456,9 @@ def _guarda(base: str, cam: Dict[str, Any], domanda: str) -> Dict[str, Any]:
     try:
         import io
         from PIL import Image
-        im = Image.open(io.BytesIO(_scarica_fotogramma(base, cam["id"]))).convert("RGB")
+        dati = (_fotogramma_da_clip(_scarica_clip(base, cam["id"])) if _clip_file(cam)
+                else _scarica_fotogramma(base, cam["id"]))
+        im = Image.open(io.BytesIO(dati)).convert("RGB")  # tutto su CPU: la GPU parte solo qui sotto
         im.thumbnail((1024, 1024))
         v.avvia(attendi=True)
         r = v.domanda(im, domanda or "Describe the scene: traffic, weather and visibility.")
@@ -1456,9 +1506,11 @@ class CamereTool(_Base):
         voluto = str(a.get("id") or "").strip()
         if domanda or voluto:
             scelta = next((x for x in trovate if x["id"] == voluto), None) if voluto else None
-            scelta = scelta or next((x for x in trovate if x.get("snapshot") == "image"), None)  # "clip" = solo video
-            if scelta is None:
-                out["guardata"] = {"errore": "the cameras found only stream video: no still frame to look at"}
+            # prima una foto, poi una clip in un file; HLS e MJPEG sono dirette senza fotogramma
+            scelta = (scelta or next((x for x in trovate if x.get("snapshot") == "image"), None)
+                      or next((x for x in trovate if _clip_file(x)), None))
+            if scelta is None or not (scelta.get("snapshot") == "image" or _clip_file(scelta)):
+                out["guardata"] = {"errore": "the cameras found are only live streams: no frame to look at"}
             else:
                 out["guardata"] = _guarda(c.base, scelta, domanda)
         return _consegna(out)
