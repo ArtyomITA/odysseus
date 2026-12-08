@@ -168,8 +168,10 @@ MAPPA2_RICETTA = ("'Nascondi tutto tranne X' / 'mostra solo X' = fetch X, then o
                   "nothing to ask.",
                   "'Nascondi tutto tranne X' / 'mostra solo X': X a map layer (military_flights, ships, "
                   "commercial_flights, private_jets, satellites, earthquakes, firms_fires, military_bases) -> "
-                  "osint_mappa(azione='livelli', accendi=[X]); X contracts, news or events -> fetch X, then "
-                  "osint_mappa(azione='evidenzia', ids=...). Nothing to ask.")
+                  "osint_mappa(azione='livelli', accendi=[X]) ('solo le navi' = accendi=['ships'], solo_questi=true); "
+                  "X contracts, news or events -> fetch X, then osint_mappa(azione='evidenzia', ids=...). Nothing to "
+                  "ask. These are MAP layers, not the AI layers of osint_segni; tell what turned on and off from "
+                  "'cambio', never just 'done'.")
 
 
 def schema_meteo() -> dict:

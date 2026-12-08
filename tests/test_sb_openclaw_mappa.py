@@ -129,7 +129,8 @@ def test_cancella_nota_tier_insufficiente(mappa):
 def test_livelli_manda_set_layers_e_accende_le_sorgenti(mappa):
     c = ClienteFinto()
     r = mappa(c).run({"azione": "livelli", "accendi": ["military_flights", "gdelt"]}, {})
-    cmd, args = c.chiamate[0]
+    assert c.chiamate[0][0] == "get_view_state"  # U17: lo stato di prima, per il diff
+    cmd, args = c.chiamate[1]
     assert cmd == "set_layers"
     assert args["on"] == ["military_flights", "gdelt"] and args["solo"] is True
     chiavi, ttl = c.override[0]
@@ -141,7 +142,7 @@ def test_livelli_manda_set_layers_e_accende_le_sorgenti(mappa):
 def test_livelli_sconosciuti_non_generano_override(mappa):
     c = ClienteFinto()
     mappa(c).run({"azione": "livelli", "accendi": ["layer_inventato"]}, {})
-    assert c.chiamate[0][0] == "set_layers"
+    assert c.chiamate[-1][0] == "set_layers"
     assert c.override == []
 
 
@@ -189,3 +190,21 @@ def test_output_sotto_il_tetto(mappa):
     r = mappa(c).run({"azione": "note"}, {})
     assert len(r["output"]) <= T._MAX_CARATTERI + 200
     assert "TAGLIATO" in r["output"]
+
+# -- U17: "solo le navi" dice cosa si accende e cosa si spegne ---------------
+
+def test_livelli_diff_prima_dopo(mappa):
+    vista = {"layers_on": ["day_night", "flights", "military", "ships_cargo"]}
+    c = ClienteFinto(risposte={"get_view_state": vista})
+    d = _dati(mappa(c).run({"azione": "livelli", "accendi": ["ships"], "solo_questi": True}, {}))
+    assert d["cambio"] == {"prima": ["day_night", "flights", "military", "ships_cargo"], "si_accendono": ["ships"],
+                           "gia_accesi": [], "si_spengono": ["flights", "military"]}
+    assert "MAP layers" in d["leggi_cosi"] and "osint_segni" in d["leggi_cosi"] and "never 'done'" in d["leggi_cosi"]
+    d = _dati(mappa(c).run({"azione": "livelli", "spegni": ["military_flights"]}, {}))
+    assert d["cambio"]["si_spengono"] == ["military"] and c.chiamate[-1][1]["solo"] is False
+
+
+def test_livelli_senza_cruscotto(mappa):
+    c = ClienteFinto(risposte={"get_view_state": {"ok": False, "detail": "no dashboard open"}})
+    d = _dati(mappa(c).run({"azione": "livelli", "accendi": ["ships"]}, {}))
+    assert d["cambio"] == {"prima": None} and "cannot tell" in d["leggi_cosi"]

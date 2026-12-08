@@ -306,7 +306,7 @@ _LETTURE_SB = {
     "osint_notizie", "osint_militare", "osint_allerte", "osint_zona",
     "osint_dettaglio", "osint_cerca", "osint_web",
     "osint_geocode", "osint_cyber", "osint_radio", "osint_satellite",
-    "osint_telecamere", "osint_percorso", "osint_vista",
+    "osint_telecamere", "osint_percorso", "osint_vista", "osint_quadro", "osint_luogo",
     "fin_mercati", "fin_appalti", "fin_insider", "fin_archivio",
 }
 _AZIONI_SB = {

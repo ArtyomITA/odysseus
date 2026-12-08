@@ -656,6 +656,30 @@ def _accendi_sorgenti(client, accesi) -> Optional[Dict[str, Any]]:
             "scadenza_s": int(_TTL_LIVELLI_S)}
 
 
+# agentLayerMap.ts AGENT_LAYER_ALWAYS: "mostra solo" non li spegne mai
+_LIVELLI_SEMPRE = {"day_night", "ai_intel", "highres_satellite", "gibs_imagery", "sentinel_hub", "viirs_nightlights",
+                   "shodan_overlay", "contradictions"}
+
+
+def _diff_livelli(client, accesi, spenti, solo) -> Dict[str, Any]:
+    """U17: prima/dopo dei livelli. 'prima' = layers_on dell'ultimo get_view_state (chiavi server), letto PRIMA di
+    set_layers; il 'dopo' e' quello atteso, il cruscotto lo applica da solo. Best-effort: senza vista, lo dice."""
+    try:
+        r = client.comando("get_view_state", {}, timeout=8)
+    except Exception:
+        r = None
+    prima = r.get("layers_on") if isinstance(r, dict) else None
+    if not isinstance(prima, list):
+        return {"prima": None}
+    p = {str(x) for x in prima}
+    chiavi = lambda n: set(_LIVELLI_SERVER.get(str(n).strip().lower(), [str(n).strip().lower()]))
+    voluti = set().union(*map(chiavi, accesi)) if accesi else set()
+    via = set().union(*map(chiavi, spenti)) if spenti else set()
+    giu = (p & via) | ((p - voluti - _LIVELLI_SEMPRE) if solo and accesi else set())
+    return {"prima": sorted(p), "si_accendono": [n for n in accesi if not chiavi(n) <= p],
+            "gia_accesi": [n for n in accesi if chiavi(n) <= p], "si_spengono": sorted(giu)}
+
+
 class MappaTool(_Base):
     """Comanda la mappa che l'utente sta guardando.
 
@@ -781,14 +805,21 @@ class MappaTool(_Base):
                 spenti = [p.strip() for p in spenti.split(",") if p.strip()]
             if not accesi and not spenti:
                 return _errore("osint_mappa livelli: indica quali accendere o spegnere")
+            solo = bool(a.get("solo_questi", bool(accesi) and not spenti))
+            cambio = _diff_livelli(client, accesi, spenti, solo)
             try:
-                r = client.comando("set_layers", {
-                    "on": accesi, "off": spenti,
-                    "solo": bool(a.get("solo_questi", bool(accesi) and not spenti)),
-                }, timeout=15)
+                r = client.comando("set_layers", {"on": accesi, "off": spenti, "solo": solo}, timeout=15)
             except Exception as e:
                 return _errore(f"osint_mappa livelli: {str(e)[:180]}")
-            fuori = {"azione": "livelli", "accesi": accesi, "spenti": spenti, "esito": r}
+            fuori = {"azione": "livelli", "accesi": accesi, "spenti": spenti, "esito": r, "cambio": cambio,
+                     "leggi_cosi": (
+                         "MAP layers of the dashboard (not the AI layers of osint_segni). Only requested: the "
+                         "dashboard applies it if open, so say 'I asked the map to show ...', never 'done' or 'on "
+                         "screen'. 'cambio' compares with the layers the dashboard last reported: name what turns on "
+                         "(si_accendono) and off (si_spengono)." if cambio["prima"] is not None else
+                         "MAP layers of the dashboard (not the AI layers of osint_segni). Only requested: no "
+                         "dashboard state to compare with (closed or never opened), so say you asked the map and "
+                         "that you cannot tell what was on before.")}
             sorgenti = _accendi_sorgenti(client, accesi)
             if sorgenti:
                 fuori["sorgenti_server"] = sorgenti
