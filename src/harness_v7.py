@@ -1144,9 +1144,19 @@ def con_v2(lista: list, fl=None) -> list:
 def vuole_solo_vista(domanda: str, fl) -> bool:
     """"Apri la scheda dell'aereo" accende anche _NAVIGA ("apri"/"open"): con la vista e senza un indirizzo web esplicito i
     browser_* escono (come vuole_solo_articolo), il modello usa osint_mappa(seleziona) e non una finestra da approvare.
-    Vale anche per lo storico ("Salva lo stato della mappa adesso", Q18 di VERIFICA, 8 dic): e' una domanda sulla mappa."""
-    return ("vista" in fl and not _WEB_ESPLICITO.search(h.pulisci(domanda))
-            and bool({"osint_vista", "osint_storico"} & set(nomi_4b(domanda, fl))))
+    Vale anche per lo storico ("Salva lo stato della mappa adesso", Q18 di VERIFICA, 8 dic): e' una domanda sulla mappa.
+    E per i segni ("Quali pin ho messo sulla mappa?", U41/U43/U60 di VERIFICA, LEAD #1000): con vista_schermo in lista il
+    modello guardava lo schermo e la scheda "Allow this task to continue?" lo lasciava muto su una lettura."""
+    if ("vista" not in fl and "segni" not in fl) or _WEB_ESPLICITO.search(h.pulisci(domanda)):
+        return False
+    nomi = set(nomi_4b(domanda, fl))
+    if "segni" in fl and "instrada2" in fl:  # il classificatore propone i segni dove le regex non arrivano (U43)
+        try:
+            if "segni" in famiglie_instrada2(domanda):
+                nomi.add("osint_segni")
+        except Exception:  # un aiuto: mai rompere il giro
+            pass
+    return bool({"osint_vista", "osint_storico", "osint_segni"} & nomi)
 
 
 def vista_toglie_pc(domanda: str, fl) -> bool:

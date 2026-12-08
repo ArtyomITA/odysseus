@@ -147,6 +147,23 @@ def test_inquadra_con_un_raggio_toglie_l_intento_mostra_sulla_mappa(monkeypatch)
     assert "mostra_sulla_mappa" in _nomi(v7.strumenti_fissi(domanda="inquadra Roma sulla mappa con un raggio di 50 km"))
 
 
+def test_domanda_sui_pin_toglie_pc_e_browser_cosi_niente_scheda_muta(monkeypatch):
+    """U41/U43/U60 (VERIFICA #998, LEAD #1000): "Quali pin ho messo sulla mappa?" faceva guardare lo schermo e la scheda
+    "Allow this task to continue?" lasciava muto chi chiedeva una lettura. Con i segni la domanda e' sulla mappa."""
+    monkeypatch.setenv("VERGILIUS_HARNESS", "v7")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,segni,instrada2,browser")
+    fl = {"segni", "instrada2", "browser"}
+    for d in ("Quali pin ho messo sulla mappa?", "Che gruppi di segnaposto ho creato?", "Togli il pin su Odessa"):
+        dopo = _tools_dopo(d, fl)
+        assert "osint_segni" in dopo, d
+        assert not [n for n in dopo if n.startswith(("vista_", "mcp__windows__", "browser_"))], d
+    # con una parola di PC, un indirizzo web, o senza il flag "segni": come prima
+    assert "vista_schermo" in _tools_dopo("Quali pin ho messo sulla mappa nella finestra di Chrome?", fl)
+    assert "browser_open" in _tools_dopo("Segna sulla mappa https://example.org/porti", fl)
+    assert "vista_schermo" in _tools_dopo("Quali pin ho messo sulla mappa?", {"browser"})
+    assert "vista_schermo" in _tools_dopo("che film sto guardando stasera?", fl)
+
+
 def test_salva_lo_stato_toglie_pc_e_browser_e_la_ricetta_dice_cattura(monkeypatch):
     """Dal vivo (8 dic, Q18 di VERIFICA) "Salva lo stato della mappa adesso" arrivava con 37 strumenti, fra cui vista_*,
     mcp__windows__* e browser_*, e il modello chiamava osint_mappa(nota) due volte invece di osint_storico(cattura)."""
