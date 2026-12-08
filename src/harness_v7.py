@@ -632,6 +632,9 @@ _SEGNI = re.compile(
     r"(?:\s+(?:sulla|nella)\s+mappa)?\s*[?.!]*\s*$")
 # gruppi delle app di messaggi: mai a uno strumento con azioni RD (REVISORE #944 (b))
 _SEGNI_NO = re.compile(r"(?i)\bgrupp[oi]\b.*\b(?:a|in|vicino\s+a|presso|intorno\s+a|attorno\s+a)\s+(?-i:[A-Z])"  # luogo (#965)
+                       # "fammi il punto", "il punto della giornata" = quadro, non un segnaposto (ODY #973, probe instrada2)
+                       r"|\b(?:fa(?:mmi|i|cciamo|re)|dimmi)\s+(?:il|un)\s+punto\b"
+                       r"|\bil\s+punto\s+(?:della|sulla)\s+(?:giornata|situazione|settimana|guerra)\b"
                        r"|\b(?:whatsapp|telegram|signal|messenger|facebook|chat|contatt\w*"
                        r"|codice|bancomat|sim|telefono|cellulare|carta|password|calendario|agenda|promemoria"
                        r"|appuntament\w*|segnalibr\w*|pinterest|bowling)\b")
@@ -766,7 +769,11 @@ def schemi_4b(domanda: str, fl=None, messaggi=None) -> list:
 # 4b la vieta. Entra solo uno strumento che esiste in OSINT_TOOL_SCHEMAS e ha il suo flag acceso.
 _FILE_INSTRADA2 = Path(__file__).with_name("harness_v7_instrada2.npz")
 _I2 = None
-_ORDINI = ((re.compile(r"(?i)\b(?:connett\w*|colleg\w*|disconnett\w*|stacc\w*)\b.*\b(?:mesh|meshtastic)\b"), "mesh"),
+_ORDINI = (  # saluto da solo o col solo "mi aiuti?": nessuna coda ("Buongiorno" prendeva osint_quadro, ODY #973)
+           (re.compile(r"(?i)^\W*(?:buongiorno|buonasera|buonanotte|ciao|salve|hey|hello|hi|good\s+morning)\b"
+                       r"(?:\W+(?:mi\s+(?:aiuti|puoi\s+aiutare)|puoi\s+aiutarmi|aiutami|ho\s+bisogno\s+di\s+(?:te|aiuto)"
+                       r"|come\s+stai|can\s+you\s+help(?:\s+me)?)(?:\s+(?:con|per)\s+una\s+cosa)?)?\W*$"), None),
+           (re.compile(r"(?i)\b(?:connett\w*|colleg\w*|disconnett\w*|stacc\w*)\b.*\b(?:mesh|meshtastic)\b"), "mesh"),
            (re.compile(r"(?i)\b(?:connett\w*|colleg\w*|disconnett\w*|stacc\w*|entra\w*)\b.*\binfonet\b"), "infonet"),
            (re.compile(r"(?i)^\W*(?:apri|aprimi|avvia|lancia|open|launch)\s+(?:il\s+|la\s+|lo\s+|l['’]\s*)?"
                        r"(?:chrome|firefox|edge|browser|desktop|esplora\s+risorse|explorer|blocco\s+note|notepad|calcolatrice"

@@ -42,6 +42,13 @@ def test_ordini_e_chiacchiere_senza_coda(monkeypatch, domanda):
     assert _nomi(monkeypatch, BASE + ",instrada2", domanda) == _nomi(monkeypatch, BASE, domanda)
 
 
+@pytest.mark.parametrize("domanda,via", [("fammi il punto", "segni"), ("Il punto della giornata", "segni"),
+                                         ("Buongiorno", "quadro"), ("Buongiorno, mi aiuti con una cosa?", "quadro"),
+                                         ("ciao, come stai?", "quadro")])
+def test_falsi_positivi_probe_finale(domanda, via):  # ODY #973
+    assert via not in v7.famiglie_instrada2(domanda)
+
+
 def test_flag_spento_e_famiglie_senza_schema(monkeypatch):
     d = "Qualcuno mi ha rubato la mail?"
     assert "osint_recon" not in _nomi(monkeypatch, "strumenti,instrada2", d)  # recon spento: non entra
