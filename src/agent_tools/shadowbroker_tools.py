@@ -57,6 +57,11 @@ def _args(content: str) -> Dict[str, Any]:
     return {"_testo": raw}
 
 
+# Bersaglio di una sorveglianza: "aerei militari" -> solo il livello military_flights del watchdog.
+_RE_MILITARE = re.compile(r"\bmilitar\w*|\bmilitary\b|\bmil\b", re.IGNORECASE)
+_RE_NAVE = re.compile(r"\bnav[ei]\b|\bship|\bvessel|\bboat|\bnaval\w*|\bmarin\w*|\bfleet", re.IGNORECASE)
+
+
 def _numero(v: Any, predefinito: float, minimo: float, massimo: float) -> float:
     try:
         n = float(v)
@@ -969,12 +974,23 @@ class SorveglianzaTool(_Base):
                         f"by the geocoder. Call osint_geocode with the English place name, "
                         f"then pass luogo as 'lat,lng'.")
                 punto = posto.coordinate
-                r = c.comando("watch_area", {
-                    "lat": punto[0], "lng": punto[1],
-                    "radius_km": _numero(a.get("raggio_km"), 100, 5, 3000),
-                }, timeout=20)
-                return _consegna({"azione": "aggiungi", "tipo": "area",
-                                  "luogo": luogo, "esito": r})
+                argomenti = {"lat": punto[0], "lng": punto[1],
+                             "radius_km": _numero(a.get("raggio_km"), 100, 5, 3000)}
+                # Q17 di VERIFICA (8 dic): "aereo militare sopra Odessa" partiva come ogni aereo e nave a 100 km,
+                # e il modello diceva "solo militari". Il watchdog conosce il livello military_flights.
+                solo_militari = bool(bersaglio and _RE_MILITARE.search(str(bersaglio)) and not _RE_NAVE.search(str(bersaglio)))
+                if solo_militari:
+                    argomenti["entity_types"] = ["military_flights"]
+                r = c.comando("watch_area", argomenti, timeout=20)
+                fuori = {"azione": "aggiungi", "tipo": "area", "luogo": luogo, "esito": r,
+                         "cosa_sorveglia": ("military aircraft only" if solo_militari else
+                                            "ALL aircraft and ships in the area: this watch cannot be narrowed to "
+                                            "military or to one kind; never say it watches only that")}
+                if posto.fonte == "geocoder" and posto.etichetta:
+                    fuori["luogo_trovato"] = posto.etichetta
+                if posto.ambiguo:
+                    fuori["ambiguo"] = posto.ambiguo
+                return _consegna(fuori)
             if not bersaglio:
                 return _errore("osint_sorveglianza aggiungi: serve un bersaglio "
                                "(aereo/callsign/nave/parola-chiave) o un luogo")

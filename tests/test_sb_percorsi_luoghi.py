@@ -652,6 +652,38 @@ def test_gli_strumenti_non_impongono_il_raggio(monkeypatch, cls, luogo):
 
 
 # ── 5. navi militari ed eta' dei dati ────────────────────────────────────
+def _sorveglia(monkeypatch, **args):
+    c = ClienteFinto()
+    monkeypatch.setattr("src.shadowbroker.client.get_client", lambda: c)
+    d = _dati(T.SorveglianzaTool().run({"azione": "aggiungi", **args}, {}))
+    return c, d
+
+
+def test_sorveglianza_di_aerei_militari_chiede_solo_i_militari(monkeypatch):
+    # Q17 di VERIFICA: "aereo militare sopra Odessa" partiva come ogni aereo e nave a 100 km.
+    for bersaglio in ("aerei militari", "military aircraft", "voli militari"):
+        c, d = _sorveglia(monkeypatch, luogo="Odessa", bersaglio=bersaglio, raggio_km=50)
+        cmd, args = c.chiamate[0]
+        assert cmd == "watch_area" and args["entity_types"] == ["military_flights"] and args["radius_km"] == 50
+        assert d["cosa_sorveglia"] == "military aircraft only"
+
+
+def test_sorveglianza_senza_filtro_dice_che_guarda_tutto(monkeypatch):
+    for extra in ({}, {"bersaglio": "navi militari"}, {"bersaglio": "aerei"}):
+        c, d = _sorveglia(monkeypatch, luogo="Odessa", **extra)
+        assert "entity_types" not in c.chiamate[0][1]
+        assert "ALL aircraft and ships" in d["cosa_sorveglia"]
+
+
+def test_sorveglianza_dice_che_il_luogo_e_ambiguo(monkeypatch):
+    _geocoder(monkeypatch, {"Valencia": _VALENCIA})
+    c, d = _sorveglia(monkeypatch, luogo="Valencia")
+    assert (c.chiamate[0][1]["lat"], c.chiamate[0][1]["lng"]) == (39.47, -0.38)
+    assert d["luogo_trovato"].startswith("Valencia") and "Venezuela" in d["ambiguo"]
+    c, d = _sorveglia(monkeypatch, luogo="Odessa")
+    assert "ambiguo" not in d and "luogo_trovato" not in d
+
+
 
 _NAVI = [
     {"_id": "ships:1", "name": "CARGO ONE", "type": "cargo", "lat": 43.0, "lng": 34.0},
