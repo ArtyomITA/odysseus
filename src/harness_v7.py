@@ -448,6 +448,14 @@ RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', lu
 RICETTA_SAR = ("- Radar satellite near a place: osint_sar(azione='anomalie', luogo) lists the radar detections there when the service "
                "has them. 'scene' and 'copertura' look only at a registered area (an id from azione='aree'), they do not take a "
                "place. Say what is listed; no detection is not proof of calm.")
+# 1c, sar2: il dettaglio di un'anomalia radar e il pin sulla mappa (si parte da un id dell'elenco). Il lessico di base resta quello di _SAR.
+_SAR2 = re.compile(
+    r"(?i)\bsar_[a-z0-9_]+_[0-9a-f]{12,}\b"
+    r"|\b(?:dettagli\w*|detail\w*|scheda|pin\w*|segn\w+|marc\w+|mark\w*)\b[^.?!]{0,40}\banomal\w+[^.?!]{0,12}\b(?:radar|(?-i:SAR))\b"
+    r"|\banomal\w+\s+(?:radar|(?-i:SAR))\b[^.?!]{0,40}\b(?:dettagli\w*|detail\w*|pin\w*|segn\w+|marc\w+|mark\w*)\b")
+RICETTA_SAR2 = (" A radar detection id in brackets [..] in the list: osint_sar(azione='anomalie', id=that id) gives its detail (kind, "
+                "size, confidence, area, last passes); add segna=true to also pin it on the map (it can be removed). Never invent "
+                "an id and never use an area id there. A detection says the ground changed, never why.")
 # "vista" (7 dic notte, bus della mappa di ShadowBroker: get_view_state, select_entity, clear_selection, map_focus con raggio):
 # osint_vista entra solo se la domanda parla di cio' che l'utente ha sulla mappa (sto guardando, in questa zona, l'aereo
 # selezionato) o chiede di inquadrare un'area con un raggio / aprire o chiudere una scheda. Quando entra, osint_mappa nella lista
@@ -505,7 +513,8 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR))
 # LOTTO 1c: flag che allargano UNA famiglia (la sua, che deve avere il flag acceso): (flag, famiglia, lessico in piu', coda ricetta).
 # Spento il flag, nomi_4b e ricette_4b danno quello di prima. Il _NO della famiglia vale anche per il lessico in piu'.
-_ESTENSIONI_4B = (("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),)
+_ESTENSIONI_4B = (("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),
+                   ("sar2", "sar", _SAR2, RICETTA_SAR2))
 MAX_4B = 2
 MAX_VIVI = 2
 

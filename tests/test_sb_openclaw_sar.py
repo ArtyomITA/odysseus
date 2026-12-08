@@ -174,8 +174,11 @@ def test_azione_sconosciuta_elenca_le_ammesse(sar):
 
 
 def test_output_sotto_il_tetto(sar):
+    # forma vera dell'anomalia (SB sar_normalize): ogni riga dell'elenco e' tagliata, ma 500 righe passano il tetto lo stesso
     c = ClienteFinto(risposte={"sar_anomalies_recent":
-                               [{"id": i, "nota": "x" * 400} for i in range(500)]})
+                               [{"anomaly_id": "sar_opera_disp_%016x" % i, "kind": "ground_deformation", "lat": 45.1, "lon": 7.6,
+                                 "magnitude": 12.5, "magnitude_unit": "mm", "confidence": 0.8, "last_seen": 1765152000,
+                                 "aoi_id": "torino", "title": "t" * 400} for i in range(500)]})
     r = sar(c).run({"azione": "anomalie"}, {})
     assert len(r["output"]) <= T._MAX_CARATTERI + 200
     assert "TAGLIATO" in r["output"]

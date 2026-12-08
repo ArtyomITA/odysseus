@@ -453,7 +453,9 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "RADAR satellite (SAR): what changed on the ground at night or "
                 "under clouds, where the optical satellite sees nothing. "
                 "azione='anomalie' lists radar detections (near a place if you "
-                "give one); 'aree' lists the watched areas (AOI) and 'scene' "
+                "give one); with `id` (the one in brackets in that list) it gives "
+                "that detection's detail, and segna=true also pins it on the map; "
+                "'aree' lists the watched areas (AOI) and 'scene' "
                 "their radar passes; 'copertura' says how well an area is "
                 "covered (scene and copertura take `area`, never a place); 'aggiungi_area'/'rimuovi_area' manage them; "
                 "'sorveglia' alerts on new anomalies there; 'centra' moves the "
@@ -466,6 +468,8 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                                "enum": ["stato", "anomalie", "scene", "copertura", "aree",
                                         "aggiungi_area", "rimuovi_area", "sorveglia", "centra"]},
                     "area": {"type": "string", "description": "The AOI id from 'aree'"},
+                    "id": {"type": "string", "description": "With azione='anomalie': the detection id from the list, in brackets"},
+                    "segna": {"type": "boolean", "description": "With id: also put a pin on the map (can be removed)"},
                     "luogo": {"type": "string", "description": "Place name or 'lat,lng'"},
                     "lat": {"type": "number"},
                     "lng": {"type": "number"},
