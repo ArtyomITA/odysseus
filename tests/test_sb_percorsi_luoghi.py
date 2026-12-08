@@ -241,6 +241,18 @@ def _r(label, lat, lng, rango):
     return {"label": label, "lat": lat, "lng": lng, "place_rank": rango}
 
 
+# Risposte vere di Nominatim via ShadowBroker (8 dic, sonda dal vivo): l'ordine e' per importanza.
+_MADRID = [_r("Madrid, Community of Madrid, Spain", 40.42, -3.7, 15),
+           _r("Madrid, Boone County, Iowa, United States", 41.88, -93.8, 16),
+           _r("Madrid, Cundinamarca, Colombia", 4.73, -74.26, 12)]
+_VALENCIA = [_r("Valencia, Comarca de València, Valencian Community, Spain", 39.47, -0.38, 16),
+             _r("Valencian Community, Spain", 39.5, -0.75, 8),
+             _r("Valencia, Carabobo, Venezuela", 10.16, -68.0, 16)]
+_ALEXANDRIA = [_r("Alexandria, Alexandria Governorate, Egypt", 31.2, 29.92, 16),
+               _r("Alessandria, Piedmont, Italy", 44.91, 8.61, 16),
+               _r("Alexandria, Virginia, United States", 38.8, -77.05, 16)]
+
+
 def test_madrid_dal_geocoder_vince_la_spagna_e_dice_che_e_ambiguo(monkeypatch):
     # Q10 di VERIFICA: prima vinceva il rango piu' basso, cioe' Madrid della Colombia (12 contro 15).
     _geocoder(monkeypatch, {"Madrid!": _MADRID})
@@ -640,18 +652,6 @@ def test_sorveglianza_area_sconosciuta_dice_come_recuperare(monkeypatch):
     assert r["exit_code"] == 1 and "osint_geocode" in r["error"]
 
 
-@pytest.mark.parametrize("cls,luogo", [(T.ZonaTool, "Mar Nero"), (T.MilitareTool, "Mar Nero"),
-                                       (T.AllerteTool, "Mar Nero")])
-def test_gli_strumenti_non_impongono_il_raggio(monkeypatch, cls, luogo):
-    visti = []
-    for nome in ("zona", "militare", "allerte"):
-        monkeypatch.setattr(B, nome, lambda **k: visti.append(k) or {"ok": True})
-    cls().run({"luogo": luogo}, {})
-    cls().run({"luogo": luogo, "raggio_km": 300}, {})
-    assert visti[0]["raggio_km"] is None and visti[1]["raggio_km"] == 300
-
-
-# ── 5. navi militari ed eta' dei dati ────────────────────────────────────
 def _sorveglia(monkeypatch, **args):
     c = ClienteFinto()
     monkeypatch.setattr("src.shadowbroker.client.get_client", lambda: c)
@@ -712,6 +712,18 @@ def test_rischio_classifica_dice_che_non_c_e_un_trend(monkeypatch):
     assert c.chiamate[0][0] == "gt_top_alerts" and "NO trend" in d["leggi_cosi"]
 
 
+@pytest.mark.parametrize("cls,luogo", [(T.ZonaTool, "Mar Nero"), (T.MilitareTool, "Mar Nero"),
+                                       (T.AllerteTool, "Mar Nero")])
+def test_gli_strumenti_non_impongono_il_raggio(monkeypatch, cls, luogo):
+    visti = []
+    for nome in ("zona", "militare", "allerte"):
+        monkeypatch.setattr(B, nome, lambda **k: visti.append(k) or {"ok": True})
+    cls().run({"luogo": luogo}, {})
+    cls().run({"luogo": luogo, "raggio_km": 300}, {})
+    assert visti[0]["raggio_km"] is None and visti[1]["raggio_km"] == 300
+
+
+# ── 5. navi militari ed eta' dei dati ────────────────────────────────────
 
 _NAVI = [
     {"_id": "ships:1", "name": "CARGO ONE", "type": "cargo", "lat": 43.0, "lng": 34.0},

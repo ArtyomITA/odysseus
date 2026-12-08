@@ -125,11 +125,6 @@ def _errore(messaggio: str) -> Dict[str, Any]:
     return {"error": messaggio, "exit_code": 1}
 
 
-# Testo per il MODELLO (inglese) quando `osint_mappa evidenzia` riceve
-# identificativi che non sono nostri: dice cosa accetta e dove sta il grafico.
-_AIUTO_EVIDENZIA = (
-    "osint_mappa evidenzia takes ids that came from a previous tool result in this "
-    "conversation (for example `gdelt:32e4e3`, or the `id` of a contract from "
 def _con_ambiguo(r: Any, a: Dict[str, Any]) -> Any:
     """Il luogo risolto dal geocoder esiste anche in un altro paese (`_punto_da` lo scrive in `a`): lo dice
     l'esito, in testa, cosi' il modello non lo presenta come l'unico posto con quel nome."""
@@ -145,6 +140,11 @@ def _con_ambiguo(r: Any, a: Dict[str, Any]) -> Any:
     return {**r, "output": f"ambiguo: {nota}\n{r['output']}"}
 
 
+# Testo per il MODELLO (inglese) quando `osint_mappa evidenzia` riceve
+# identificativi che non sono nostri: dice cosa accetta e dove sta il grafico.
+_AIUTO_EVIDENZIA = (
+    "osint_mappa evidenzia takes ids that came from a previous tool result in this "
+    "conversation (for example `gdelt:32e4e3`, or the `id` of a contract from "
     "fin_appalti), or a place name with azione='centra'. Stock tickers and company "
     "names are not map ids. To draw a chart, do not call a tool: answer with a "
     "```chart fenced block."
@@ -201,18 +201,18 @@ class _Base:
 
     async def execute(self, content: str, ctx: dict) -> dict:
         import asyncio
+        a = _args(content)
         try:
             r = await asyncio.to_thread(self.run, a, ctx or {})
         except Exception as e:
             logger.exception("[osint] %s fallito", type(self).__name__)
             return _non_raggiungibile(e)
-        a = _args(content)
+        return _con_ambiguo(r, a)
 
     def run(self, a: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
         raise NotImplementedError
 
 
-        return _con_ambiguo(r, a)
 # ── briefing ─────────────────────────────────────────────────────────────
 
 class SituazioneTool(_Base):
@@ -638,6 +638,8 @@ class MappaTool(_Base):
                     elif len(pezzi) == 2:
                         fuori["paese"] = pezzi[-1]
                     fuori["luogo_verificato"] = nome
+            if posto is not None and posto.ambiguo:
+                fuori["ambiguo"] = posto.ambiguo
             fuori["leggi_cosi"] = (
                 "Only these facts are verified; do not add geography from memory. "
                 "Any clock or time zone inside `esito` belongs to the dashboard "
@@ -668,8 +670,6 @@ class MappaTool(_Base):
                 r = client.comando(comando, argomenti, timeout=15)
             except Exception as e:
                 return _errore(f"osint_mappa {'deseleziona' if chiudi else 'seleziona'}: {str(e)[:180]}")
-            if posto is not None and posto.ambiguo:
-                fuori["ambiguo"] = posto.ambiguo
             return _consegna({
                 "azione": "deseleziona" if chiudi else "seleziona", "esito": r,
                 "leggi_cosi": ("Only requested ('queued'): the card opens or closes if the user's dashboard is open. "
@@ -1088,6 +1088,8 @@ def _punto_da(a: Dict[str, Any]):
         # Stessa risoluzione di mappa e briefing: dizionario, poi geocoder.
         p = geo.trova_posto(s)
         if p:
+            if p.ambiguo:
+                a["_ambiguo"] = p.ambiguo  # lo aggiunge `_Base.execute` all'esito
             return p.lat, p.lng
     return None
 
@@ -1133,8 +1135,6 @@ def _c2_compatto(dati, quanti=10):
     cadeva a meta' elenco e `tutto` non arrivava mai alle CVE. I conteggi li fa il codice sul feed intero (il modello
     non deve contare righe), le righe sono pochi esempi, prima i server online e i piu' recenti."""
     righe = [r for r in ((dati or {}).get("threats") or []) if isinstance(r, dict)]
-            if p.ambiguo:
-                a["_ambiguo"] = p.ambiguo  # lo aggiunge `_Base.execute` all'esito
     righe.sort(key=lambda r: str(r.get("last_online") or ""), reverse=True)
     righe.sort(key=lambda r: r.get("status") != "online")  # stabile: gli online passano avanti
     return {
@@ -1269,6 +1269,15 @@ class SarTool(_Base):
     `full`.
     """
 
+    @staticmethod
+    def _con_nota_luogo(fuori, a, area):
+        """Q22 di VERIFICA (8 dic): scene/copertura leggono solo l'area registrata; con un luogo il 2B diceva "nessuna scena su Odessa"."""
+        if not area and (a.get("luogo") or a.get("lat") is not None or a.get("_testo")):
+            fuori["nota"] = ("The place was NOT used: scene/copertura look only at a registered area (an id from "
+                             "azione='aree'), and none was given. This says nothing about that place: never say 'no scenes "
+                             "over <place>'. For anomalies near a place use azione='anomalie' with luogo.")
+        return fuori
+
     def run(self, a, ctx):
         from src.shadowbroker.client import get_client
         c = get_client()
@@ -1298,15 +1307,6 @@ class SarTool(_Base):
                                       "anomalie": r})
                 r = c.comando("sar_anomalies_recent", {"limit": quante}, timeout=30)
                 return _consegna({"azione": "anomalie", "anomalie": r})
-    @staticmethod
-    def _con_nota_luogo(fuori, a, area):
-        """Q22 di VERIFICA (8 dic): scene/copertura leggono solo l'area registrata; con un luogo il 2B diceva "nessuna scena su Odessa"."""
-        if not area and (a.get("luogo") or a.get("lat") is not None or a.get("_testo")):
-            fuori["nota"] = ("The place was NOT used: scene/copertura look only at a registered area (an id from "
-                             "azione='aree'), and none was given. This says nothing about that place: never say 'no scenes "
-                             "over <place>'. For anomalies near a place use azione='anomalie' with luogo.")
-        return fuori
-
 
             if azione == "scene":
                 r = c.comando("sar_scene_search",
