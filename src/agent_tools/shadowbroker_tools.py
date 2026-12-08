@@ -125,6 +125,21 @@ def _errore(messaggio: str) -> Dict[str, Any]:
 _AIUTO_EVIDENZIA = (
     "osint_mappa evidenzia takes ids that came from a previous tool result in this "
     "conversation (for example `gdelt:32e4e3`, or the `id` of a contract from "
+def _con_ambiguo(r: Any, a: Dict[str, Any]) -> Any:
+    """Il luogo risolto dal geocoder esiste anche in un altro paese (`_punto_da` lo scrive in `a`): lo dice
+    l'esito, in testa, cosi' il modello non lo presenta come l'unico posto con quel nome."""
+    nota = a.get("_ambiguo")
+    if not nota or not isinstance(r, dict) or not isinstance(r.get("output"), str):
+        return r
+    try:
+        dati = json.loads(r["output"])
+    except ValueError:
+        dati = None
+    if isinstance(dati, dict) and "ambiguo" not in dati:
+        return {**r, **_consegna({"ambiguo": nota, **dati})}
+    return {**r, "output": f"ambiguo: {nota}\n{r['output']}"}
+
+
     "fin_appalti), or a place name with azione='centra'. Stock tickers and company "
     "names are not map ids. To draw a chart, do not call a tool: answer with a "
     "```chart fenced block."
@@ -182,15 +197,17 @@ class _Base:
     async def execute(self, content: str, ctx: dict) -> dict:
         import asyncio
         try:
-            return await asyncio.to_thread(self.run, _args(content), ctx or {})
+            r = await asyncio.to_thread(self.run, a, ctx or {})
         except Exception as e:
             logger.exception("[osint] %s fallito", type(self).__name__)
             return _non_raggiungibile(e)
+        a = _args(content)
 
     def run(self, a: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
         raise NotImplementedError
 
 
+        return _con_ambiguo(r, a)
 # ── briefing ─────────────────────────────────────────────────────────────
 
 class SituazioneTool(_Base):
@@ -621,6 +638,8 @@ class MappaTool(_Base):
                 r = client.comando(comando, argomenti, timeout=15)
             except Exception as e:
                 return _errore(f"osint_mappa {'deseleziona' if chiudi else 'seleziona'}: {str(e)[:180]}")
+            if posto is not None and posto.ambiguo:
+                fuori["ambiguo"] = posto.ambiguo
             return _consegna({
                 "azione": "deseleziona" if chiudi else "seleziona", "esito": r,
                 "leggi_cosi": ("Only requested ('queued'): the card opens or closes if the user's dashboard is open. "
@@ -1069,6 +1088,8 @@ def _c2_compatto(dati, quanti=10):
     cadeva a meta' elenco e `tutto` non arrivava mai alle CVE. I conteggi li fa il codice sul feed intero (il modello
     non deve contare righe), le righe sono pochi esempi, prima i server online e i piu' recenti."""
     righe = [r for r in ((dati or {}).get("threats") or []) if isinstance(r, dict)]
+            if p.ambiguo:
+                a["_ambiguo"] = p.ambiguo  # lo aggiunge `_Base.execute` all'esito
     righe.sort(key=lambda r: str(r.get("last_online") or ""), reverse=True)
     righe.sort(key=lambda r: r.get("status") != "online")  # stabile: gli online passano avanti
     return {

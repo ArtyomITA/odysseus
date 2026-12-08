@@ -405,6 +405,9 @@ class Posto:
     fonte: str
     raggio_km: Optional[float] = None
     etichetta: Optional[str] = None
+    # Testo per il MODELLO (inglese): lo stesso nome esiste anche in un altro
+    # paese ("Madrid" Spagna e Colombia). Solo col geocoder.
+    ambiguo: Optional[str] = None
 
     @property
     def coordinate(self) -> Tuple[float, float]:
@@ -484,8 +487,13 @@ def nome_leggibile(nome: str) -> str:
 #
 # `place_rank` di Nominatim: 2 mari e continenti, 4 paesi, 8 regioni,
 # 12 province, 16 citta', 18 cittadine, 19-20 villaggi, 26+ strade ed edifici.
-# Fra i primi tre si tiene il rango piu' basso: "Mar Nero" puo' essere anche un
-# ristorante, e il mare vince.
+# Si prende il PRIMO risultato valido: Nominatim li ordina per importanza
+# (Madrid di Spagna prima di Madrid di Colombia, Valencia citta' prima della
+# Comunita'). Prima si prendeva il rango piu' basso fra i primi tre, e dava la
+# Madrid colombiana (rango 12 contro 15), la regione Valencia, lo stato di
+# Cordoba (Q10 di VERIFICA, 8 dic). "Mar Nero" che e' anche un ristorante lo
+# regge il tetto di rango (RANGO_LUOGO); senza tetto si preferiscono comunque
+# i risultati fino a RANGO_LUOGO.
 
 RANGO_AREA = 18
 # Tetto per tutti gli altri strumenti (mappa, zona, militare, allerte,
@@ -494,7 +502,7 @@ RANGO_AREA = 18
 # restituiva solo una via o il "ristorante Mar Nero", vinceva quello. Chi non
 # trova il posto riceve l'errore che dice come recuperare (osint_geocode).
 RANGO_LUOGO = 20
-_GEOCODER_RISULTATI = 3
+_GEOCODER_RISULTATI = 5  # 5 e non 3: serve a vedere "Valencia" anche in Venezuela; e' una chiamata sola
 _GEOCODER_TIMEOUT_S = 10.0
 _GEOCODER_TTL_TROVATO_S = 6 * 3600.0
 _GEOCODER_TTL_VUOTO_S = 600.0
@@ -515,10 +523,11 @@ def _cerca_geocoder(testo: str) -> List[Dict[str, Any]]:
     return [x for x in (risultati or []) if isinstance(x, dict)]
 
 
-def _scegli_risultato(risultati: List[Dict[str, Any]],
-                      rango_massimo: Optional[int]) -> Optional[Dict[str, Any]]:
+def _validi(risultati: List[Dict[str, Any]],
+            rango_massimo: Optional[int]) -> List[Tuple[int, Dict[str, Any]]]:
+    """(rango, risultato) nell'ordine di Nominatim: coordinate sensate e, col tetto, un rango ammesso."""
     validi = []
-    for i, x in enumerate(risultati[:_GEOCODER_RISULTATI]):
+    for x in risultati[:_GEOCODER_RISULTATI]:
         lat, lng = x.get("lat"), x.get("lng")
         if not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)):
             continue
@@ -527,10 +536,52 @@ def _scegli_risultato(risultati: List[Dict[str, Any]],
         rango = x.get("place_rank") if isinstance(x.get("place_rank"), int) else None
         if rango_massimo is not None and (rango is None or rango > rango_massimo):
             continue
-        validi.append((rango if rango is not None else 99, i, x))
-    if not validi:
+        validi.append((rango if rango is not None else 99, x))
+    return validi
+
+
+def _scegli_risultato(risultati: List[Dict[str, Any]],
+                      rango_massimo: Optional[int]) -> Optional[Dict[str, Any]]:
+    """Il primo risultato valido: l'ordine di Nominatim e' per importanza."""
+    validi = _validi(risultati, rango_massimo)
+    if rango_massimo is None:  # senza tetto un ristorante non batte comunque un luogo
+        validi = [v for v in validi if v[0] <= RANGO_LUOGO] or validi
+    return validi[0][1] if validi else None
+
+
+def _pezzi_etichetta(etichetta: Any) -> List[str]:
+    return [p.strip() for p in str(etichetta or "").split(",") if p.strip()]
+
+
+def _nome_breve(etichetta: Any) -> str:
+    """"Madrid, Community of Madrid, Spain" -> "Madrid, Spain"."""
+    p = _pezzi_etichetta(etichetta)
+    return f"{p[0]}, {p[-1]}" if len(p) > 1 else (p[0] if p else "")
+
+
+def _nota_ambiguo(risultati: List[Dict[str, Any]], scelto: Dict[str, Any],
+                  rango_massimo: Optional[int]) -> Optional[str]:
+    """Se lo stesso nome esiste anche in un altro paese fra i primi risultati,
+    lo dice al modello: un luogo sbagliato in silenzio e' un errore grave per
+    l'OSINT. Il nome deve coincidere (Valencia non e' la "Valencian Community"),
+    il paese e' l'ultimo pezzo dell'etichetta."""
+    pezzi = _pezzi_etichetta(scelto.get("label"))
+    if not pezzi:
         return None
-    return min(validi, key=lambda v: (v[0], v[1]))[2]
+    nome, paese = normalizza(pezzi[0]), normalizza(pezzi[-1])
+    visti, altri = {paese}, []
+    for _, x in _validi(risultati, rango_massimo):
+        if x is scelto:
+            continue
+        p = _pezzi_etichetta(x.get("label"))
+        if len(p) > 1 and normalizza(p[0]) == nome and normalizza(p[-1]) not in visti:
+            visti.add(normalizza(p[-1]))
+            altri.append(_nome_breve(x.get("label")))
+    if not altri:
+        return None
+    return (f"the name is ambiguous: I used {_nome_breve(scelto.get('label'))} (the best-known match), but "
+            f"{' / '.join(altri[:2])} exist{'s' if len(altri) == 1 else ''} too. If the user meant another one, "
+            "say which and call again with its lat,lng.")
 
 
 def geocodifica(testo: Any, rango_massimo: Optional[int] = None) -> Optional[Posto]:
@@ -560,7 +611,7 @@ def geocodifica(testo: Any, rango_massimo: Optional[int] = None) -> Optional[Pos
     if scelto is not None:
         etichetta = str(scelto.get("label") or "").strip()[:160] or None
         posto = Posto(float(scelto["lat"]), float(scelto["lng"]), q, "geocoder",
-                      None, etichetta)
+                      None, etichetta, _nota_ambiguo(risultati, scelto, rango_massimo))
     scadenza = ora + (_GEOCODER_TTL_TROVATO_S if posto else _GEOCODER_TTL_VUOTO_S)
     with _cache_geocoder_lock:
         if len(_cache_geocoder) >= _GEOCODER_MAX_VOCI:

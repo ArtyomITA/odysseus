@@ -189,6 +189,8 @@ def _voce_centro(luogo: Any, posto: geo.Posto, raggio_km: float) -> Dict[str, An
     if posto.fonte == "geocoder" and posto.etichetta:
         # Nominatim puo' sbagliare posto: il nome completo lo rende visibile.
         voce["trovato_come"] = posto.etichetta
+    if posto.ambiguo:
+        voce["ambiguo"] = posto.ambiguo
     return voce
 
 

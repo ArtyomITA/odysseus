@@ -230,10 +230,80 @@ _TIRANA = [
 def test_trova_posto_ripiega_sul_geocoder_con_cache(monkeypatch):
     g = _geocoder(monkeypatch, {"Tirana": _TIRANA})
     p = geo.trova_posto("Tirana")
-    assert p.fonte == "geocoder" and p.etichetta == "Tirana County, Albania"
-    assert p.coordinate == (41.25, 19.9)          # rango piu' basso fra i primi tre
-    assert geo.trova_posto("tirana").coordinate == (41.25, 19.9)
+    assert p.fonte == "geocoder" and p.etichetta == "Tirana, Albania"
+    assert p.coordinate == (41.33, 19.82)         # il primo di Nominatim (per importanza), non il rango piu' basso
+    assert p.ambiguo is None                      # la Contea di Tirana e' lo stesso posto, non un altro paese
+    assert geo.trova_posto("tirana").coordinate == (41.33, 19.82)
     assert g.chiamate == ["Tirana"]               # la seconda viene dalla cache
+
+
+def _r(label, lat, lng, rango):
+    return {"label": label, "lat": lat, "lng": lng, "place_rank": rango}
+
+
+def test_madrid_dal_geocoder_vince_la_spagna_e_dice_che_e_ambiguo(monkeypatch):
+    # Q10 di VERIFICA: prima vinceva il rango piu' basso, cioe' Madrid della Colombia (12 contro 15).
+    _geocoder(monkeypatch, {"Madrid!": _MADRID})
+    p = geo.geocodifica("Madrid!")
+    assert p.coordinate == (40.42, -3.7) and p.etichetta.endswith("Spain")
+    assert "ambiguous" in p.ambiguo and "Madrid, Spain" in p.ambiguo and "Colombia" in p.ambiguo
+    assert "Community" not in p.ambiguo
+
+
+def test_valencia_e_la_citta_non_la_comunita(monkeypatch):
+    _geocoder(monkeypatch, {"Valencia": _VALENCIA})
+    p = geo.trova_posto("Valencia")
+    assert p.coordinate == (39.47, -0.38)
+    assert "Venezuela" in p.ambiguo and "Valencian" not in p.ambiguo
+
+
+def test_alessandria_non_e_alexandria_ma_quella_americana_si(monkeypatch):
+    _geocoder(monkeypatch, {"Alexandria": _ALEXANDRIA})
+    p = geo.trova_posto("Alexandria")
+    assert p.coordinate == (31.2, 29.92)
+    assert "Virginia" not in p.ambiguo and "United States" in p.ambiguo and "Italy" not in p.ambiguo
+
+
+def test_senza_altro_paese_non_c_e_nota(monkeypatch):
+    _geocoder(monkeypatch, {"Anduril": [_r("Lyon, Rhone, France", 45.76, 4.84, 16),
+                                        _r("Lyon, Rhone Valley, France", 45.7, 4.8, 12)]})
+    assert geo.trova_posto("Anduril").ambiguo is None
+
+
+def test_senza_tetto_si_preferiscono_i_luoghi_ai_locali(monkeypatch):
+    _geocoder(monkeypatch, {"Mare Qualunque": [
+        _r("Ristorante Mare Qualunque, Roma, Italy", 41.9, 12.5, 30),
+        _r("Mare Qualunque", 40.0, 20.0, 2)]})
+    assert geo.trova_posto("Mare Qualunque", rango_massimo=None).coordinate == (40.0, 20.0)
+
+
+def test_centra_dice_che_valencia_ha_un_omonimo(mappa, monkeypatch):
+    _geocoder(monkeypatch, {"Valencia": _VALENCIA})
+    c = ClienteFinto()
+    d = _dati(mappa(c).run({"azione": "centra", "luogo": "Valencia"}, {}))
+    assert (c.chiamate[0][1]["lat"], c.chiamate[0][1]["lng"]) == (39.47, -0.38)
+    assert "Venezuela" in d["ambiguo"]
+
+
+def test_gli_strumenti_con_punto_da_portano_l_ambiguita_in_testa(monkeypatch):
+    import asyncio
+    _geocoder(monkeypatch, {"Valencia": _VALENCIA})
+    c = ClienteFinto()
+    monkeypatch.setattr("src.shadowbroker.client.get_client", lambda: c)
+    r = asyncio.run(T.SarTool().execute(json.dumps({"azione": "anomalie", "luogo": "Valencia"}), {}))
+    d = _dati(r)
+    assert next(iter(d)) == "ambiguo" and "Venezuela" in d["ambiguo"]
+    assert (c.chiamate[0][1]["lat"], c.chiamate[0][1]["lng"]) == (39.47, -0.38)
+    # luogo del dizionario o coordinate esplicite: nessuna nota
+    r = asyncio.run(T.SarTool().execute(json.dumps({"azione": "anomalie", "luogo": "Odessa"}), {}))
+    assert "ambiguo" not in _dati(r)
+
+
+def test_briefing_porta_l_ambiguita_nella_voce_del_centro(monkeypatch):
+    _geocoder(monkeypatch, {"Valencia": _VALENCIA})
+    voce = B._voce_centro("Valencia", geo.trova_posto("Valencia"), 50)
+    assert "Venezuela" in voce["ambiguo"] and voce["trovato_come"].startswith("Valencia")
+    assert "ambiguo" not in B._voce_centro("Odessa", geo.trova_posto("Odessa"), 50)
 
 
 def test_il_mare_vince_sul_ristorante(monkeypatch):
