@@ -2377,15 +2377,20 @@ class QuadroTool(_Base):
         from src.shadowbroker.client import get_client
         c = get_client()
         azione = str(a.get("azione") or "cambiato").strip().lower()
+        from src import harness_v7
+        q2 = "quadro2" in harness_v7.flag()  # le azioni probabilita/fornitori si dichiarano solo col flag (schemi.OSINT_SCHEMI_V2)
         try:
             if azione in self._RICETTE:
                 d = c.comando("run_playbook", {"name": self._RICETTE[azione]}, timeout=60)
                 return _consegna({"azione": azione, **_riassunto_playbook(d), "leggi_cosi": (
                     "Counts are how many items each live layer holds now, not new events. Titles are the highest-scored "
                     "items in the feeds; cite them by number. Nothing here is a trend over time: for 'what changed' use "
-                    "azione='cambiato'. There is NO computed probability of war or escalation here (market quotes "
-                    "exist only through azione='probabilita', and only if the operator switched them on) and NO "
-                    "Italian road traffic data: if asked, say you have none, never estimate a number.")})
+                    "azione='cambiato'. There is NO "
+                    + ("computed probability of war or escalation here (market quotes exist only through "
+                       "azione='probabilita', and only if the operator switched them on) and NO "
+                       "Italian road traffic data: " if q2 else
+                       "probability of war or escalation and NO Italian road traffic data here: ")
+                    + "if asked, say you have none, never estimate a number.")})
             if azione in ("anomalie", "correlazioni"):
                 return _consegna(self._anomalie(c.comando("get_correlations", {}, timeout=30)))
             if azione in ("freschezza", "salute"):
@@ -2396,7 +2401,8 @@ class QuadroTool(_Base):
                 return _consegna(self._fornitori(c.http_get("/api/scm-suppliers", {}, timeout=20)))
             if azione not in ("cambiato", "novita"):
                 return _errore(f"osint_quadro: unknown azione '{azione[:30]}' "
-                               "(cambiato, buongiorno, controllo, caldo, anomalie, freschezza, probabilita, fornitori)")
+                               "(cambiato, buongiorno, controllo, caldo, anomalie, freschezza"
+                               + (", probabilita, fornitori)" if q2 else ")"))
             return _consegna(self._cambiato(c, a.get("livelli")))
         except Exception as e:
             return _errore(f"osint_quadro {azione}: {str(e)[:180]}")

@@ -125,9 +125,40 @@ def test_errore_del_backend(quadro):
         assert e["exit_code"] != 0 and "down" in e["error"]
 
 
-def test_azione_ignota_elenca_le_nuove(quadro):
+def test_azione_ignota_elenca_le_nuove_solo_col_flag(quadro, monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "quadro,quadro2")
     e = quadro(Cliente()).run({"azione": "boh"}, {})
     assert e["exit_code"] != 0 and "probabilita, fornitori" in e["error"]
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "quadro")
+    e = quadro(Cliente()).run({"azione": "boh"}, {})
+    assert e["exit_code"] != 0 and "freschezza)" in e["error"] and "probabilita" not in e["error"]
+
+
+def test_playbook_dice_di_non_avere_la_probabilita_solo_senza_flag(quadro, monkeypatch):
+    class C(Cliente):
+        def comando(self, cmd, args=None, timeout=None):
+            return {"results": []}
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "quadro")
+    spento = quadro(C()).run({"azione": "buongiorno"}, {})["output"]
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "quadro,quadro2")
+    acceso = quadro(C()).run({"azione": "buongiorno"}, {})["output"]
+    assert "NO probability of war or escalation and NO Italian road traffic data here: if asked" in spento
+    assert "probabilita" not in spento
+    assert "NO computed probability of war" in acceso and "azione='probabilita'" in acceso
+
+
+def test_schema_solo_col_flag():
+    from src.shadowbroker import schemi
+    base = next(s for s in schemi.OSINT_TOOL_SCHEMAS if s["function"]["name"] == "osint_quadro")
+    testo = json.dumps(base)
+    assert "probabilita" not in testo and "fornitori" not in testo and "tema" not in testo and "supplier" not in testo
+    assert v7.con_v2([base], fl=set()) == [base] and v7.con_v2([base], fl={"quadro"}) == [base]
+    nuovo = v7.con_v2([base], fl={"quadro2"})[0]
+    p = nuovo["function"]["parameters"]["properties"]
+    assert p["azione"]["enum"][-2:] == ["probabilita", "fornitori"] and "tema" in p
+    assert "Polymarket" in nuovo["function"]["description"] and "i fornitori di chip" in nuovo["function"]["description"]
+    assert schemi.con_variante(nuovo, "quadro2") == nuovo  # idempotente
+    assert "prediction" not in __import__("src.tool_index", fromlist=["x"]).BUILTIN_TOOL_DESCRIPTIONS["osint_quadro"].lower()
 
 
 def test_le_liste_si_leggono_con_liste_json(quadro):
@@ -174,10 +205,16 @@ def test_senza_estensione_il_quadro_resta_come_prima():
     assert v7.nomi_4b("cosa quotano i mercati di previsione?", fl={"quadro"}) == []
     assert v7.nomi_4b("cosa e' cambiato dalle otto?", fl={"quadro"}) == ["osint_quadro"]
     assert v7.nomi_4b("i fornitori di chip sono a rischio?", fl={"quadro2"}) == []  # l'estensione vuole la famiglia
+    # "mercat*" scarta il quadro come prima; solo col flag i mercati di PREVISIONE non sono di borsa
+    assert v7.nomi_4b("cos'e' cambiato nei mercati di previsione?", fl={"quadro"}) == []
+    assert v7.nomi_4b("cos'e' cambiato nei mercati di previsione?", fl=FL) == ["osint_quadro"]
+    assert v7.nomi_4b("cos'e' cambiato nei mercati azionari?", fl=FL) == []
 
 
 def test_estensione_spenta_di_serie_e_ricetta():
     assert "quadro2" not in v7.PREDEFINITI.split(",")
     ric = " ".join(v7.ricette_4b(["osint_quadro"], fl=FL))
-    assert "Prediction-market quotes" in ric and "no computed probability of war" in ric
-    assert "Prediction-market quotes" not in " ".join(v7.ricette_4b(["osint_quadro"], fl={"quadro"}))
+    assert "prediction-market quotes, osint_quadro(azione='probabilita'" in ric and "Exception to 'no probability of war'" in ric
+    spenta = " ".join(v7.ricette_4b(["osint_quadro"], fl={"quadro"}))
+    assert spenta == v7.RICETTA_QUADRO and "probability of war and no Italian road traffic data" in spenta
+    assert "prediction" not in spenta.lower()

@@ -580,9 +580,7 @@ _QUADRO = re.compile(
     r"|(?:dati|feed|fonti)\s+(?:sono\s+)?(?:aggiornat\w*|fresch\w*|vecch\w*|ferm\w*|stale|up\s+to\s+date)"
     r"|(?:feed|fonti)\s+(?:in\s+errore|che\s+non\s+funzionano|rott\w*)|(?:stale|broken)\s+feeds?)(?=\W|$)")
 _QUADRO_NO = re.compile(r"(?i)\b(?:radar|sar|termic\w*|thermal|satellit\w*|borsa|azion[ei]|titol[oi]|stock\w*|prezz\w*"
-                        # i mercati di PREVISIONE (Polymarket, Kalshi) non sono di borsa: li chiama l'estensione quadro2
-                        r"|mercat\w*(?!\s+(?:di|delle?|dei)\s+(?:previsione|predizione|scommesse))|(?<!prediction\s)(?<!prediction-)markets?"
-                        r"|cripto\w*|bitcoin|meteo|sangue|esami|analisi\s+del|codice|software|release|versione|legge"
+                        r"|mercat\w*|markets?|cripto\w*|bitcoin|meteo|sangue|esami|analisi\s+del|codice|software|release|versione|legge"
                         r"|foglio|excel|python"
                         # con un luogo ("cos'e' cambiato a Kherson") e' osint_storico: il quadro non ha luogo (VERIFICA #853)
                         r"|cambiat\w*\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su)\s+(?-i:[A-ZÀ-Ý])\w*"
@@ -591,7 +589,7 @@ RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambi
                   "(the first call has no 'before': say so, never call current items new); 'buongiorno' = morning digest; "
                   "'caldo' = hot items now; 'controllo' = are the feeds up; 'anomalie' = automatic correlation cells "
                   "(computed, not confirmed events); 'freschezza' = stale feeds. Cite the items by number. There is no "
-                  "computed probability of war and no Italian road traffic data: say so, never invent a number.")
+                  "probability of war and no Italian road traffic data: say so, never invent a number.")
 # quadro2 (LOTTO 1c, 8 dic): le quote dei mercati di previsione (get_prediction_markets) e i fornitori fissi (/api/scm-suppliers).
 # La raccolta dei mercati e' SPENTA nel backend per scelta dell'operatore: lista vuota = "nessuna quota", mai "probabilita' bassa".
 _QUADRO2 = re.compile(
@@ -604,7 +602,8 @@ _QUADRO2 = re.compile(
     r"|(?:tsmc|hynix|catl|foxconn)\b[^.?!]{0,40}\b(?:rischi\w*|risk\w*|minacc\w*|threats?))\b")
 _QUADRO2_NO = re.compile(r"(?i)\b(?:attack\w*|attacc\w*|npm|pypi|malware|dipendenz\w+|dependenc\w+|mi[ao]|mie|miei|nostr\w+|my|our|azienda|aziend\w+"
                          r"|company|progetto|project|ottimizz\w+|gestire|gestione|magazzino|inventory|erp)\b")
-RICETTA_QUADRO2 = (" Prediction-market quotes: osint_quadro(azione='probabilita'[, tema='english keywords']) = what Polymarket/Kalshi "
+RICETTA_QUADRO2 = (" Exception to 'no probability of war': prediction-market quotes, osint_quadro(azione='probabilita'[, "
+                   "tema='english keywords']) = what Polymarket/Kalshi "
                    "traders bet, NOT a forecast: say 'the market quotes X%' with the source. The collection can be switched off: "
                    "an empty answer means you have no quotes, never 'no market' or 'low probability'. Never put your own number "
                    "on war. 'fornitori' = a fixed list of Tier 1/2 chip, electronics, car and battery suppliers with their risk "
@@ -641,6 +640,15 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
 _ESTENSIONI_NO = {"radio2": _RADIO2_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
 MAX_VIVI = 2
+
+
+# I mercati di PREVISIONE (Polymarket, Kalshi) non sono di borsa: col flag quadro2 il _NO del quadro non li vede (a flag spento
+# "mercat*" scarta come prima).
+_PREVISIONE = re.compile(r"(?i)\b(?:mercat\w+\s+(?:di|delle?|dei)\s+(?:previsione|predizione|scommesse)|prediction[\s-]markets?)\b")
+
+
+def _testo_no(fam: str, fl, t: str) -> str:
+    return _PREVISIONE.sub(" ", t) if fam == "quadro" and "quadro2" in fl else t
 
 
 def _si_esteso(fam: str, fl, t: str) -> bool:
@@ -709,7 +717,7 @@ def nomi_4b(domanda: str, fl=None, messaggi=None) -> list:
     t = h.pulisci(domanda)
     voluti = list(dict.fromkeys(  # satellite2 chiama lo stesso strumento di satellite: una volta sola
         nome for f, nome, si, no, _r in _FAMIGLIE_4B
-        if f in fl and (si.search(t) or _si_esteso(f, fl, t)) and not no.search(t)))[:MAX_4B]
+        if f in fl and (si.search(t) or _si_esteso(f, fl, t)) and not no.search(_testo_no(f, fl, t))))[:MAX_4B]
     if messaggi and "storia" in fl:
         try:
             vivi = set(vivi_4b(messaggi, fl))

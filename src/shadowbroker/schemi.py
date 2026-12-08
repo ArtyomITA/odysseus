@@ -607,22 +607,18 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "The whole live picture, no place needed: what is NEW since the "
                 "previous check, the morning digest, hot items now, whether the "
                 "feeds are up, automatic anomaly cells, which data feeds are "
-                "stale, prediction-market quotes, the fixed supplier list. Use "
-                "for 'cosa e' cambiato dalle otto?', 'cosa c'e' di "
+                "stale. Use for 'cosa e' cambiato dalle otto?', 'cosa c'e' di "
                 "nuovo?', 'fammi il punto della mattina', 'cosa sta succedendo "
                 "di caldo adesso?', 'ci sono anomalie?', 'i dati sono "
-                "aggiornati?', 'cosa quotano i mercati di previsione?', "
-                "'i fornitori di chip sono a rischio?'. For one place use "
-                "osint_zona; for news on a topic osint_notizie."
+                "aggiornati?'. For one place use osint_zona; for news on a topic "
+                "osint_notizie."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "azione": {"type": "string",
-                               "enum": ["cambiato", "buongiorno", "caldo", "controllo", "anomalie", "freschezza", "probabilita", "fornitori"],
-                               "description": "cambiato = new since the last check; buongiorno = morning digest; caldo = hot items now; controllo = are the feeds up; anomalie = correlation cells; freschezza = stale feeds; probabilita = Polymarket/Kalshi quotes (not forecasts; may be switched off); fornitori = fixed Tier 1/2 supplier list with risk level"},
-                    "tema": {"type": "string",
-                             "description": "For 'probabilita': English keywords to filter the markets (e.g. 'ukraine ceasefire')"},
+                               "enum": ["cambiato", "buongiorno", "caldo", "controllo", "anomalie", "freschezza"],
+                               "description": "cambiato = new since the last check; buongiorno = morning digest; caldo = hot items now; controllo = are the feeds up; anomalie = correlation cells; freschezza = stale feeds"},
                     "livelli": {"type": "array", "items": {"type": "string"},
                                 "description": "For 'cambiato': layers to compare (default military_flights, earthquakes, news, gdelt, telegram_osint, crowdthreat)"},
                 },
@@ -723,6 +719,12 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "ore": {"type": "number", "description": "With traccia: only the last N hours"},
     }, ("For a flight it also gives the route (origin and destination) when known. If no exact match, it lists "
         "possible matches with an id for osint_dettaglio.")),
+    "quadro2": ("osint_quadro", ("probabilita", "fornitori"), {
+        "tema": {"type": "string",
+                 "description": "For 'probabilita': English keywords to filter the markets (e.g. 'ukraine ceasefire')"},
+    }, ("azione='probabilita' = Polymarket/Kalshi quotes, not forecasts, and they may be switched off ('cosa quotano "
+        "i mercati di previsione?'); azione='fornitori' = the fixed Tier 1/2 supplier list with risk level ('i "
+        "fornitori di chip sono a rischio?').")),
     "sorv2": ("osint_sorveglianza", (), {
         "tipo": {"type": "string", "enum": ["parola", "telegram", "mercato", "callsign", "matricola"],
                  "description": "For 'aggiungi' with bersaglio: parola = news/GDELT/Telegram mentioning a word; "
