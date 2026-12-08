@@ -28,7 +28,7 @@ LIVELLI = {
 BRIEF = {"topic_news": {"results": [
     {"title": "Kherson under fire", "source": "Reuters", "pub_date": "2026-12-08", "lat": 46.6, "lng": 32.6},
     {"title": "Kherson", "kind": "place"},
-    {"title": "Aid convoy", "source": "AP"}]}}
+    {"title": "Aid convoy", "source": "AP"}]}}  # senza data: "ora sconosciuta"
 VICINI = {"kinds": {"cameras": {"n": 49, "of": 46527, "near": [{"id": "C1", "name": "Ponte Antonivskyi", "distance_km": 3.1}]},
                     "bases": {"n": 0, "of": 646}},
           "no_data": ["blackout"]}
@@ -96,13 +96,15 @@ def test_un_giro_e_lista_ordinata(intorno):
     assert d["fuori_elenco"]["terremoti"] == 2 and "lontano" not in json.dumps(d)
     assert "Odeska" not in json.dumps(d)  # allarme finito
     # fonte e ora su ogni voce del livello; ora leggibile anche da epoch e da FIRMS
-    assert el[0]["quando"].startswith("2026-12-08T10") and el[2]["quando"].endswith("UTC")
+    assert el[0]["quando"].startswith("2026-12-08T10") and el[2]["quando"] == "2025-12-08 10:33 UTC"
     assert el[6]["quando"] == "2026-12-08 09:30 UTC" and el[5]["fonte"] == "liveuamap"
     assert el[0]["id"] == "weather_alerts:1" and el[7]["id"].startswith("intorno:")  # evidenzia li ritrova
     assert len(json.dumps(el, ensure_ascii=False)) <= 1500
     assert "segnalazioni" in d["mancano"] and "blackout elettrico" in d["mancano"]
     assert "basi militari" in d["niente_entro"] and "disturbi GPS" in d["niente_entro"]
     assert "never say a place is safe" in d["leggi_cosi"] and "evidenzia" in d["leggi_cosi"]
+    assert d["elenco"][7]["quando"] == "2026-12-08"
+    assert all(v["quando"] for v in el)  # mai vuota: "ora sconosciuta" se il livello non la porta
     assert "da_vista" not in d
 
 
@@ -113,6 +115,7 @@ def test_rischio_e_telecamere_quando_c_e_posto(intorno):
     assert cosa[0] == "notizia: Kherson under fire" and cosa[1] == "notizia: Aid convoy"
     assert cosa[2].startswith("rischio (modello, regione a ") and "0.71 su 1" in cosa[2]
     assert cosa[3] == "telecamere: 49 entro 20 km, la piu' vicina \"Ponte Antonivskyi\" a 3.1 km"
+    assert d["elenco"][1]["quando"] == "ora sconosciuta"
     assert "id" not in d["elenco"][1] and "id" not in d["elenco"][3]  # senza posizione / conteggio: niente id
     assert len(s.registrati["intorno"]) == 3
     assert set(d["mancano"]) >= {"allerte meteo", "terremoti", "incendi"}
@@ -150,7 +153,8 @@ def test_qui_con_mappa_aperta(intorno):
     assert d["centro"] == "46.640,32.610" and "not a GPS position" in d["da_vista"]
 
 
-@pytest.mark.parametrize("testo", ["che succede qui", "c'e' pericolo vicino a me?", "what is around my location"])
+@pytest.mark.parametrize("testo", ["che succede qui", "c'e' pericolo vicino a me?", "what is around my location",
+                                   "e' sicuro andare a Kherson?"])  # senza luogo: mai la frase al geocoder
 def test_frase_col_qui_va_alla_vista_non_al_geocoder(intorno, monkeypatch, testo):
     monkeypatch.setattr(T, "_punto_da", lambda a: pytest.fail("geocoder chiamato"))
     _s, c = intorno(vista={"view": {"center": {"lat": 46.64, "lng": 32.61}}})

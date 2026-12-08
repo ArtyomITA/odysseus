@@ -3236,6 +3236,9 @@ _INTORNO_ORE = ("onset", "effective", "sent", "time", "timestamp", "published", 
                 "updated", "last_seen", "first_seen")
 
 
+_ORA_IGNOTA = "ora sconosciuta"  # mai vuota: chi e' in emergenza deve vedere che l'ora manca (LEAD #997)
+
+
 def _quando(e: Dict[str, Any]) -> str:
     """L'ora di un elemento come la legge una persona (UTC), per vedere se e' vecchio; '' se il dato non c'e'."""
     from datetime import datetime, timezone
@@ -3300,7 +3303,8 @@ class IntornoTool(_Base):
         from src.shadowbroker.store import get_store
         c = get_client()
         raggio = _raggio_chiesto(a.get("raggio_km"), 1, _INTORNO_TETTO) or _INTORNO_RAGGIO
-        nome = str(a.get("luogo") or a.get("_testo") or "").strip()
+        # mai la domanda intera al geocoder (testo libero = _testo): senza luogo vale la vista della mappa (LEAD #997)
+        nome = str(a.get("luogo") or "").strip()
         da_vista = not nome or bool(_INTORNO_ME.search(nome))
         if da_vista:
             punto = self._dalla_vista(c)
@@ -3337,7 +3341,7 @@ class IntornoTool(_Base):
             elif len(dentro) > _INTORNO_PER_TIPO:
                 altri[categoria] = len(dentro) - _INTORNO_PER_TIPO
             for e, cosa in dentro[:_INTORNO_PER_TIPO]:
-                voci.append((ordine, {"cosa": cosa, "fonte": str(e.get("source") or layer)[:40], "quando": _quando(e),
+                voci.append((ordine, {"cosa": cosa, "fonte": str(e.get("source") or layer)[:40], "quando": _quando(e) or _ORA_IGNOTA,
                                       "km": e.get("_km"), "id": e.get("_id")}))
 
         da_registrare = []  # notizie e rischio non sono nel magazzino: li si registra perche' evidenzia li ritrovi
@@ -3351,7 +3355,7 @@ class IntornoTool(_Base):
             da_registrare.append(n)
             voci.append((4, {"cosa": f"notizia: {str(n.get('title') or n.get('label') or '?')[:90]}",
                              "fonte": str(n.get("source") or n.get("domain") or n.get("source_layer") or "notizie")[:40],
-                             "quando": _quando(n), "_r": n}))
+                             "quando": _quando(n) or _ORA_IGNOTA, "_r": n}))
 
         regioni = (gt_d or {}).get("alerts") if isinstance(gt_d, dict) else None
         vicine = geo.entro([r for r in regioni or [] if isinstance(r, dict)], lat, lng, _INTORNO_RISCHIO_KM)
