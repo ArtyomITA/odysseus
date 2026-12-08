@@ -279,16 +279,23 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "region. Use for 'dove sta salendo il rischio', 'quali regioni "
                 "sono a rischio', 'dammi il dossier di rischio del Sahel'. "
                 "Different from osint_allerte (live incidents now); this is the "
-                "forward-looking model."
+                "forward-looking model. 'mappa' = the heatmap table, 'quanto "
+                "ci azzecca il modello' = affidabilita. congela/etichetta WRITE "
+                "a weekly record and ask the user to approve: only on an "
+                "explicit request."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "azione": {"type": "string",
-                               "enum": ["classifica", "dossier", "ricalcola"],
-                               "description": "classifica = top regions at risk; dossier = one region in depth; ricalcola = refresh the model"},
-                    "regione": {"type": "string", "description": "For 'dossier': region/country name or 'lat,lng'"},
-                    "quante": {"type": "integer", "description": "How many regions in the ranking (default 10)"},
+                               "enum": ["classifica", "dossier", "ricalcola", "mappa", "affidabilita", "congela", "etichetta"],
+                               "description": "classifica = top regions at risk; dossier = one region in depth; ricalcola = refresh the model; mappa = the risk heatmap as a table (top regions, score, lat/lng); affidabilita = how reliable the model is (past checks, no forecast); congela = freeze this week's snapshot; etichetta = record what really happened in one region of a frozen week"},
+                    "regione": {"type": "string", "description": "For 'dossier': region/country name or 'lat,lng'. For 'etichetta': the region id exactly as in the table"},
+                    "quante": {"type": "integer", "description": "How many regions in the ranking or the map (default 10)"},
+                    "settimana": {"type": "string", "description": "For 'congela' (default: this week) and 'etichetta': ISO week like '2026-W50'"},
+                    "giudizio": {"type": "string", "enum": ["escalation", "falso_allarme", "innocuo"],
+                                 "description": "For 'etichetta': what really happened in that region"},
+                    "note": {"type": "string", "description": "For 'etichetta': one short note (optional)"},
                 },
             },
         },

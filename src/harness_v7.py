@@ -424,6 +424,21 @@ STORICO_SALVA = (" 'Save the map state / the situation now' = osint_storico(azio
                  "(a nota pins a written note at a point).")
 RICETTA_RISCHIO = ("- Where risk is building: osint_rischio(azione='classifica') for the ranking, 'dossier' with a region for one "
                    "place. It is a forward-looking model, not live incidents (those are osint_allerte): say it is a model score.")
+# "rischio2" (LOTTO 1c, 9 dic): mappa del rischio, affidabilita' del modello, congela/etichetta la settimana. Con il flag acceso
+# il lessico di "rischio" si allarga con _RISCHIO2 e la ricetta ha questa coda (il flag "rischio" resta quello che accende la famiglia).
+_RISCHIO2 = re.compile(
+    r"(?i)\b(?:mappa|cartina|heat\s*map)\s+(?:di\s+calore\s+)?(?:del|di|dei|delle|of)\s+(?:rischio|rischi|risk)\b"
+    r"|\brisk\s+(?:heat\s*map|map)\b|\b(?:rischio|risk)\s+heat\s*map\b|\bmodell\w+\s+(?:di|del|dei)\s+rischio\b"
+    r"|\b(?:affidabil\w+|accura\w+|backtest\w*|ci\s+azzecca|ha\s+(?:mai\s+)?(?:ragione|sbagliato)|reliab\w+|track\s+record)\b"
+    r"[^.?!]{0,50}\b(?:rischio|risk)\b"
+    r"|\b(?:rischio|risk)\b[^.?!]{0,50}\b(?:affidabil\w+|accura\w+|backtest\w*|ci\s+azzecca|ha\s+(?:mai\s+)?(?:ragione|sbagliato)|reliab\w+)\b"
+    r"|\b(?:congel\w+|freeze)\b[^.?!]{0,60}\b(?:rischio|risk)\b|\b(?:rischio|risk)\b[^.?!]{0,60}\b(?:congel\w+|freeze)\b"
+    r"|\b(?:etichett\w+|label)\b(?:[^.?!]|\.(?=\d)){0,60}\b(?:rischio|risk|escalation|falso\s+allarme|false\s+alarm|innocu\w*|benign)\b")
+RICETTA_RISCHIO2 = (" 'The risk map / heatmap' = azione='mappa' (quante = how many regions): a table with each region's score, "
+                    "centre and its conflict, unrest, finance, contagion parts. 'How reliable is the model / does it get it "
+                    "right' = azione='affidabilita', ONE call: the past checks and how many weeks have a verdict; it never says "
+                    "what will happen. congela / etichetta WRITE the weekly record: only on an explicit request, with settimana "
+                    "('2026-W50') and for etichetta the region id from the table plus giudizio; the user approves first.")
 RICETTA_RADIO = ("- Radio near a place or an aircraft: osint_radio(azione='scanner' | 'kiwisdr', luogo) or azione='acars' with aereo "
                  "(icao24, registration or callsign). Report what the feed lists; no result = nothing in the feeds there, "
                  "not silence on the air.")
@@ -488,8 +503,19 @@ _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("radio", "osint_radio", _RADIO, _RADIO_NO, RICETTA_RADIO),
                 ("satellite", "osint_satellite", _SAT, _SAT_NO, RICETTA_SAT),
                 ("sar", "osint_sar", _SAR, _SAR_NO, RICETTA_SAR))
+# LOTTO 1c: flag che allargano UNA famiglia (la sua, che deve avere il flag acceso): (flag, famiglia, lessico in piu', coda ricetta).
+# Spento il flag, nomi_4b e ricette_4b danno quello di prima. Il _NO della famiglia vale anche per il lessico in piu'.
+_ESTENSIONI_4B = (("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),)
 MAX_4B = 2
 MAX_VIVI = 2
+
+
+def _si_esteso(fam: str, fl, t: str) -> bool:
+    return any(f in fl and fam == fam_e and rx.search(t) for f, fam_e, rx, _c in _ESTENSIONI_4B)
+
+
+def _coda_ricetta(fam: str, fl) -> str:
+    return "".join(c for f, fam_e, _rx, c in _ESTENSIONI_4B if f in fl and fam == fam_e)
 
 
 # ── "storia" (LOTTO 0, S2 della verifica di Fable): lo stato della conversazione si ricava dalla storia dei messaggi ──────
@@ -547,7 +573,8 @@ def nomi_4b(domanda: str, fl=None, messaggi=None) -> list:
     in piu'; chi guarda solo la domanda (vuole_solo_vista, vista_inquadra...) non passa i messaggi."""
     fl = flag() if fl is None else fl
     t = h.pulisci(domanda)
-    voluti = [nome for f, nome, si, no, _r in _FAMIGLIE_4B if f in fl and si.search(t) and not no.search(t)][:MAX_4B]
+    voluti = [nome for f, nome, si, no, _r in _FAMIGLIE_4B
+              if f in fl and (si.search(t) or _si_esteso(f, fl, t)) and not no.search(t)][:MAX_4B]
     if messaggi and "storia" in fl:
         try:
             vivi = set(vivi_4b(messaggi, fl))
@@ -666,7 +693,8 @@ def schemi_instrada2(domanda: str, fl=None, gia=()) -> list:
 def ricette_4b(offerti, fl=None) -> list:
     """Le ricette dei soli strumenti 4b che stanno nella lista del turno (con il loro flag acceso)."""
     fl = flag() if fl is None else fl
-    return [(RICETTA_STORICO2 if "storico2" in fl else r) + (STORICO_SALVA if "vista" in fl else "") if f == "storico" else r
+    return [((RICETTA_STORICO2 if "storico2" in fl else r) + (STORICO_SALVA if "vista" in fl else "") if f == "storico" else r)
+            + _coda_ricetta(f, fl)
             for f, nome, _si, _no, r in _FAMIGLIE_4B if f in fl and nome in offerti]
 
 

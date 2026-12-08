@@ -26,7 +26,8 @@ _GRUPPI: List[Dict[str, Any]] = [
             {"nome": "osint_allerte", "frase": "Allarmi vivi: meteo, sismi, blackout, incendi",
              "esempi": ["ci sono allarmi urgenti", "che allerte ci sono in Turchia"]},
             {"nome": "osint_rischio", "frase": "Dove il rischio geopolitico sta salendo (modello)",
-             "esempi": ["dove sta salendo il rischio", "dammi il dossier di rischio del Sahel"]},
+             "esempi": ["dove sta salendo il rischio", "dammi il dossier di rischio del Sahel",
+                         "mostrami la mappa del rischio", "quanto è affidabile il modello di rischio"]},
         ],
     },
     {

@@ -407,3 +407,25 @@ async def test_il_gestore_vero_lascia_passare_le_letture(monkeypatch):
     prova = _gestore(monkeypatch, canale)
     esito = await prova.execute(json.dumps({"cmd": "get_summary", "args": {}}), {})
     assert esito.get("exit_code") == 0 and len(canale.arrivati) == 1
+
+# --- LOTTO 1c: osint_rischio, scrittura solo per due valori esatti (tabella a parte, il resto resta sul percorso generico) ---
+
+def test_rischio_non_entra_nella_tabella_per_azione_ma_in_quella_dei_valori_a():
+    assert "osint_rischio" not in tc._SB_AZIONI
+    assert dict(tc._SB_VALORI_A) == {"osint_rischio": ("azione", frozenset({"congela", "etichetta"}))}
+
+
+@pytest.mark.parametrize("contenuto", [_c("congela"), _c(" ETICHETTA "), _c("Congela"), json.dumps({"azione": "congela", "force": True})])
+def test_rischio_scrive_solo_per_i_due_valori_e_con_il_lettore_della_vista(contenuto):
+    assert classe_azione_sb("osint_rischio", contenuto) == "A"
+    assert tc._campo_str(contenuto, "azione") == tc._view_only_action(contenuto)
+    d = ToolRunSecurityContext().decision_for("osint_rischio", contenuto)
+    assert d.allowed is False and d.irreversibile
+
+
+@pytest.mark.parametrize("contenuto", [_c("mappa"), _c("classifica"), _c("affidabilita"), _c("dossier"), _c("ricalcola"), "[]", None, "{", '{"azione": 5}', "congela"])
+def test_rischio_le_altre_azioni_e_il_testo_illeggibile_restano_sul_percorso_generico(contenuto):
+    # niente fail-high qui: non sono scritture e il resto di osint_rischio non cambia
+    assert classe_azione_sb("osint_rischio", contenuto) is None
+    assert tc.capabilities_for_action("osint_rischio", contenuto) == tc.capabilities_for_action("osint_rischio", _c("classifica"))
+

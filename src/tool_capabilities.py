@@ -617,25 +617,42 @@ _SB_CAPACITA_PER_CLASSE: Mapping[str, ToolCapabilities] = MappingProxyType(
 )
 
 
+# T35 / LOTTO 1c: strumenti di sola lettura che hanno UN valore che scrive o sonda fuori: valore in `campo` -> classe A (scheda
+# esatta). Il resto delle azioni resta come prima (nessuna classe, percorso generico). Legge il campo come il gestore; un valore
+# che il gestore non leggerebbe come quella parola non puo' far scrivere, quindi qui non serve il fail high della tabella sopra.
+_SB_VALORI_A: Mapping[str, tuple[str, frozenset[str]]] = MappingProxyType(
+    {
+        # congela/etichetta scrivono il registro settimanale su disco (gt_rolling_freeze / gt_rolling_label, classe A)
+        "osint_rischio": ("azione", frozenset({"congela", "etichetta"})),
+    }
+)
+
+
+def _valore_a(tool_name: Any, content: Any) -> bool:
+    regola = _SB_VALORI_A.get(tool_name) if isinstance(tool_name, str) else None
+    return regola is not None and _campo_str(content, regola[0]) in regola[1]
+
+
 def classe_azione_sb(tool_name: Any, content: Any) -> str | None:
     """"L", "R", "RD" o "A" per un'azione di osint_segni / osint_infonet; None se lo strumento non e' in tabella.
 
     Legge `azione` come `_view_only_action` (stesso lettore del gestore, con test di parita'); un'azione che non si legge con
-    certezza o che non e' in tabella vale "A", la piu' alta con scheda.
+    certezza o che non e' in tabella vale "A", la piu' alta con scheda. Per gli strumenti di `_SB_VALORI_A` vale "A" solo sul
+    valore elencato, altrimenti None.
     """
     tabella = _SB_AZIONI.get(tool_name) if isinstance(tool_name, str) else None
     if tabella is None:
-        return None
+        return "A" if _valore_a(tool_name, content) else None
     return tabella.get(_view_only_action(content) or "", "A")
 
 
-def _view_only_action(content: Any) -> str | None:
-    """Legge `azione` ESATTAMENTE come `_args()` + `MappaTool.run`.
+def _campo_str(content: Any, campo: str) -> str | None:
+    """Legge `campo` ESATTAMENTE come `_args()` + il gestore dello strumento.
 
     Il gestore fa: testo ripulito; se comincia con "{" prova json.loads e tiene
-    solo un dict; poi `str(a.get("azione") or "").strip().lower()`. Qui si
+    solo un dict; poi `str(a.get(campo) or "").strip().lower()`. Qui si
     accetta solo il caso in cui quel percorso produce di sicuro la stessa
-    stringa (azione presente e di tipo str); tutto il resto torna None e lo
+    stringa (campo presente e di tipo str); tutto il resto torna None e lo
     strumento resta con le sue capacita' piene. Se i due lettori divergessero,
     un'azione di scrittura potrebbe passare per sola vista: c'e' un test di
     parita' che li confronta sul gestore vero.
@@ -651,10 +668,14 @@ def _view_only_action(content: Any) -> str | None:
         return None
     if not isinstance(payload, dict):
         return None
-    azione = payload.get("azione")
-    if not isinstance(azione, str):
+    valore = payload.get(campo)
+    if not isinstance(valore, str):
         return None
-    return azione.strip().lower()
+    return valore.strip().lower()
+
+
+def _view_only_action(content: Any) -> str | None:
+    return _campo_str(content, "azione")
 
 
 def _action_from_content(tool_name: str, content: Any) -> str | None:
@@ -782,6 +803,8 @@ def capabilities_for_action(tool_name: Any, content: Any) -> ToolCapabilities:
         tabella = _SB_AZIONI[tool_name]
         azione = _view_only_action(content)
         return _SB_CAPACITA_PER_CLASSE[tabella[azione] if azione in tabella else "?"]
+    if _valore_a(tool_name, content):
+        return _SB_CAPACITA_PER_CLASSE["A"]
 
     view_only = _VIEW_ONLY_ACTIONS.get(tool_name)
     if view_only is not None and _view_only_action(content) in view_only:

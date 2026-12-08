@@ -935,6 +935,185 @@ class WebTool(_Base):
 # di scrittura (cattura, aggiungi) richiedono tier `full` e tornano 403
 # altrimenti — il messaggio d'errore lo dichiara.
 
+# ── LOTTO 1c, rischio2: mappa di calore, affidabilita' del modello, congela / etichetta la settimana ──────────────────────
+
+_SETTIMANA_ISO = re.compile(r"\d{4}-W\d{2}")  # va a finire in un nome di file di ShadowBroker: solo questa forma
+# parole del modello (italiano o inglese) -> etichette che label_regions accetta
+_GIUDIZI_RISCHIO = {
+    "escalation": "true_escalation", "true_escalation": "true_escalation", "escalation_vera": "true_escalation",
+    "falso_allarme": "false_alarm", "false_alarm": "false_alarm",
+    "innocuo": "benign", "benign": "benign",
+}
+
+
+def _num(v: Any) -> Optional[float]:
+    try:
+        return round(float(v), 3)
+    except (TypeError, ValueError):
+        return None
+
+
+def _righe_mappa(d: Any, quante: int):
+    """(righe, mostrate, totale) della mappa di calore: le `quante` regioni piu' alte, una riga corta ciascuna.
+
+    Il canale non ancora riavviato manda il GeoJSON intero (500 regioni, 170 KB) anche con top/compact; quello nuovo manda
+    dizionari compatti con `shown` e `of`. Qui si leggono entrambi e si taglia sempre."""
+    mappa = d.get("heatmap") if isinstance(d, dict) else None
+    mappa = mappa if isinstance(mappa, dict) else {}
+    grezze = []
+    for f in (mappa.get("features") or []):
+        if not isinstance(f, dict):
+            continue
+        p = f.get("properties") if isinstance(f.get("properties"), dict) else f
+        rischio = _num(p.get("risk"))
+        if rischio is None:
+            continue
+        lat, lng = _num(p.get("lat")), _num(p.get("lng"))
+        g = f.get("geometry")
+        xy = g.get("coordinates") if isinstance(g, dict) else None
+        if (lat is None or lng is None) and isinstance(xy, (list, tuple)) and len(xy) >= 2:
+            lng, lat = _num(xy[0]), _num(xy[1])
+        grezze.append((rischio, str(p.get("region") or "?")[:40], lat, lng,
+                       [_num(p.get(k)) for k in ("conflict", "unrest", "financial", "contagion")]))
+    grezze.sort(key=lambda r: -r[0])
+    righe = []
+    for i, (rischio, regione, lat, lng, parti) in enumerate(grezze[:quante], 1):
+        dove = f" (lat {lat}, lng {lng})" if lat is not None and lng is not None and regione != "global" else ""
+        nomi = ("conflitto", "disordini", "finanza", "contagio")
+        dettaglio = ", ".join(f"{n} {v}" for n, v in zip(nomi, parti) if v is not None)
+        righe.append(f"[{i}] {regione}{dove}: rischio {rischio}" + (f" ({dettaglio})" if dettaglio else ""))
+    totale = mappa.get("of")
+    return righe, len(righe), totale if isinstance(totale, int) else len(grezze)
+
+
+def _rischio_mappa(c, a: Dict[str, Any]) -> Dict[str, Any]:
+    quante = int(_numero(a.get("quante"), 10, 1, 30))
+    # sempre top e compact: senza, il canale risponde con 170 KB (CONTRATTI 3.13)
+    d = c.comando("gt_risk_heatmap", {"top": quante, "compact": True}, timeout=40)
+    if isinstance(d, dict) and d.get("enabled") is False:
+        return _consegna({"azione": "mappa", "motore": "spento", "leggi_cosi": (
+            "The risk engine is switched off (GT_ANALYTICS_ENABLED): say so, and give no scores.")})
+    righe, mostrate, totale = _righe_mappa(d, quante)
+    return _consegna({"azione": "mappa", "regioni": righe, "mostrate": mostrate, "su_totale": totale, "leggi_cosi": (
+        "This is the table behind the risk heatmap, not a drawing: each score runs from 0 to 1 and is a model score, not the "
+        "probability of an event and not live incidents. Region ids are grid points ('lat,lng') or 'global', not country "
+        "names: name a place only by its coordinates, never guess a country. If the top scores are nearly equal there is "
+        "no real signal: say so. To look at a spot on the map use osint_mappa azione='centra' with its lat,lng.")})
+
+
+def _rischio_affidabilita(c) -> Dict[str, Any]:
+    """Quanto ci azzecca il modello: prova storica (gt_backtest), esito settimanale (gt_rolling_backtest), 3 giorni (gt_micro_rolling).
+    Ogni comando e' a parte: se uno non risponde, gli altri escono lo stesso e il buco e' detto."""
+    fuori: Dict[str, Any] = {"azione": "affidabilita"}
+    mancano = []
+
+    def _chiama(cmd, args, timeout):
+        try:
+            d = c.comando(cmd, args, timeout=timeout)
+        except ComandoNonConsentito:
+            raise
+        except Exception as e:  # un comando in meno non toglie gli altri due
+            mancano.append(f"{cmd}: {str(e)[:100]}")
+            return None
+        if isinstance(d, dict) and d.get("enabled") is False:
+            mancano.append(f"{cmd}: the risk engine is switched off (GT_ANALYTICS_ENABLED)")
+            return None
+        return d if isinstance(d, dict) else None
+
+    b = _chiama("gt_backtest", {}, 40)
+    if b:
+        fuori["prova_storica"] = {
+            "casi": b.get("total_cases"), "giusti": b.get("correct"), "limite_inferiore_95": _num(b.get("wilson_lower_95")),
+            "soglia_allarme": _num(b.get("alert_threshold"))}
+    r = _chiama("gt_rolling_backtest", {"compact": True}, 40)
+    if r:
+        ultima = r.get("latest") if isinstance(r.get("latest"), dict) else {}
+        fuori["esito_settimanale"] = {
+            "settimane_congelate": r.get("weeks_stored"), "settimane_valutabili": r.get("weeks_scorable"),
+            "etichettate_minime_per_settimana": r.get("min_labeled_per_week"), "obiettivo": _num(r.get("target_confidence")),
+            "obiettivo_raggiunto": r.get("meets_target"),
+            "accuratezza_per_settimana": [{"settimana": s.get("week_id"), "accuratezza": _num(s.get("accuracy")),
+                                           "etichettate": s.get("labeled")}
+                                          for s in (r.get("accuracy_series") or [])[-8:] if isinstance(s, dict)],
+            "ultima_congelata": {k: ultima.get(k) for k in ("week_id", "total_regions", "labeled", "pending", "alerted")}}
+    m = _chiama("gt_micro_rolling", {"limit": 5}, 40)
+    if m:
+        fuori["ultimi_3_giorni"] = {
+            "al": m.get("as_of"), "giorni_di_dati": m.get("days_stored"), "regioni_seguite": m.get("regions_tracked"),
+            "sopra_soglia": m.get("alerted_3d_count"), "accensioni_improvvise": m.get("ignition_count"),
+            "soglia": _num(m.get("alert_threshold")), "salto_che_conta": _num(m.get("ignition_delta")),
+            "prime_regioni": [f"[{i}] {s.get('region')}: media 3 giorni {_num(s.get('risk_3d_avg'))}, "
+                              f"variazione {_num(s.get('risk_delta'))}"
+                              for i, s in enumerate((m.get("top_regions") or [])[:5], 1) if isinstance(s, dict)]}
+    if mancano:
+        fuori["non_disponibile"] = mancano
+    fuori["leggi_cosi"] = (
+        "prova_storica is a fixed group of past events chosen by the authors: the model gets them right by construction, so "
+        "it shows the model is consistent with its own test set, NOT how well it predicts the future. esito_settimanale is "
+        "the only part that measures the future: settimane_valutabili 0 means there is no accuracy yet, so quote no "
+        "percentage. ultimi_3_giorni rests on a few days of data: a rough indicator; a positive variazione means the score is "
+        "rising. Never present any of these as a forecast or as a probability.")
+    return _consegna(fuori)
+
+
+def _settimana(a: Dict[str, Any], obbligatoria: bool):
+    """(week_id, errore): solo `2026-W50`, perche' finisce in un nome di file di ShadowBroker."""
+    s = a.get("settimana")
+    if s in (None, ""):
+        return None, (_errore("osint_rischio: serve la settimana come '2026-W50'") if obbligatoria else None)
+    s = str(s).strip().upper()
+    if not _SETTIMANA_ISO.fullmatch(s):
+        return None, _errore("osint_rischio: la settimana va scritta come '2026-W50' (anno e numero ISO)")
+    return s, None
+
+
+def _rischio_congela(c, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Congela l'istantanea settimanale del rischio. SCRIVE su disco (classe A): arriva qui solo con la scheda approvata.
+    Mai `force`: una settimana gia' congelata resta com'e'."""
+    sett, err = _settimana(a, False)
+    if err:
+        return err
+    args: Dict[str, Any] = {"compact": True}
+    if sett:
+        args["week_id"] = sett
+    d = c.comando("gt_rolling_freeze", args, timeout=60)
+    if not isinstance(d, dict) or d.get("enabled") is False:
+        return _consegna({"azione": "congela", "esito": "motore spento", "leggi_cosi": (
+            "The risk engine is switched off (GT_ANALYTICS_ENABLED): nothing was frozen. Say so.")})
+    score = d.get("score") if isinstance(d.get("score"), dict) else {}
+    return _consegna({
+        "azione": "congela", "settimana": d.get("week_id") or sett, "creata_adesso": d.get("created"),
+        "regioni": d.get("region_count"), "in_allarme": d.get("alert_count"),
+        "punteggio": {k: score.get(k) for k in ("labeled", "pending", "alerted", "scorable")},
+        "leggi_cosi": ("creata_adesso false = that week was already frozen and nothing changed. Freezing only saves today's "
+                       "scores: the accuracy appears after weeks of labelled outcomes, never right away.")})
+
+
+def _rischio_etichetta(c, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Etichetta l'esito vero di una regione di una settimana gia' congelata. SCRIVE su disco (classe A)."""
+    sett, err = _settimana(a, True)
+    if err:
+        return err
+    regione = str(a.get("regione") or "").strip().lower()[:40]
+    giudizio = _GIUDIZI_RISCHIO.get(str(a.get("giudizio") or "").strip().lower().replace(" ", "_"))
+    if not regione or not giudizio:
+        return _errore("osint_rischio etichetta: servono regione (come nella tabella, es. '35.86,104.19') e giudizio "
+                       "('escalation', 'falso_allarme' o 'innocuo')")
+    args = {"week_id": sett, "region": regione, "label": giudizio}
+    note = str(a.get("note") or "").strip()[:200]
+    if note:
+        args["notes"] = note
+    d = c.comando("gt_rolling_label", args, timeout=30)
+    if not isinstance(d, dict) or d.get("enabled") is False:
+        return _consegna({"azione": "etichetta", "esito": "motore spento"})
+    aggiornate = d.get("updated")
+    return _consegna({
+        "azione": "etichetta", "settimana": sett, "regione": regione, "giudizio": giudizio, "aggiornate": aggiornate,
+        "saltate": d.get("skipped"),
+        "leggi_cosi": ("aggiornate 0 and the region in saltate = that region is not in the frozen week: nothing was written, say "
+                       "so. A label is a human judgement of what really happened.")})
+
+
 class RischioTool(_Base):
     """Modello di rischio geopolitico (GT analytics). Facciata sui comandi gt_*.
 
@@ -947,6 +1126,16 @@ class RischioTool(_Base):
         c = get_client()
         azione = str(a.get("azione") or "classifica").strip().lower()
         try:
+            # LOTTO 1c (rischio2): mappa e affidabilita' sono letture; congela ed etichetta SCRIVONO su disco (classe A: il cancello
+            # chiede la scheda per quel valore esatto di `azione`, e il client rifiuta il comando senza scheda). Nessun alias.
+            if azione == "mappa":
+                return _rischio_mappa(c, a)
+            if azione == "affidabilita":
+                return _rischio_affidabilita(c)
+            if azione == "congela":
+                return _rischio_congela(c, a)
+            if azione == "etichetta":
+                return _rischio_etichetta(c, a)
             if azione in ("dossier", "regione"):
                 reg = a.get("regione") or a.get("_testo")
                 if not reg:
@@ -963,7 +1152,11 @@ class RischioTool(_Base):
                 "Entries carry coordinates, not place names: name a region only by its lat,lng or by what the data says, never "
                 "guess a country. If risk_delta is null or the scores are all equal there is NO trend: say so, never 'rising' "
                 "or 'falling'.")})
+        except ComandoNonConsentito:
+            raise  # la serratura del client non e' un guasto del modello GT: lo dice execute() con le sue parole
         except Exception as e:
+            if azione in ("congela", "etichetta"):
+                return _errore_scrittura(f"osint_rischio {azione}", e)
             return _errore(
                 f"osint_rischio {azione}: {str(e)[:180]}. "
                 f"Il modello GT va acceso con GT_ANALYTICS_ENABLED.")
