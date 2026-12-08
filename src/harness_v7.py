@@ -377,8 +377,8 @@ _STORICO = re.compile(
     r"|\bhow\s+(?:did|was)\s+(?:the\s+)?(?:situation|map|world)\b[^.?!]{0,40}\b(?:hours?|minutes?|days?|yesterday)\b"
     r"|\b(?:replay|riproduci)\s+(?:the\s+)?(?:snapshot|situazione)\w*"
     # "cos'e' cambiato a Kherson": il quadro con un luogo e' qui, osint_quadro non ha luogo (_QUADRO_NO, LEAD #915)
-    r"|\b(?:(?:cosa|che\s+cosa|che)\s+(?:[eè]|e['’])\s*|cos['’]\s*[eè]\s+)cambiat\w*\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su)\s+(?-i:[A-ZÀ-Ý])"
-    r"|\bwhat(?:['’]s|\s+has)?\s+changed\s+(?:in|at|around)\s+(?-i:[A-Z])")
+    r"|\b(?:(?:cosa|che\s+cosa|che)\s+(?:[eè]|e['’])\s*|cos['’]\s*(?:[eè]|e['’])\s*)cambiat\w*\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su)\s+(?-i:[A-ZÀ-Ý])"
+    r"|\bwhat(?:['’]s|\s+has)?\s+changed\s+(?:in|around)\s+(?-i:[A-Z])")
 _STORICO_NO = re.compile(
     r"(?i)\b(?:schermo|screen|desktop|finestra|window|pc|computer|browser|vm|disco|database|db|docker|container|prezz\w*|quotaz\w*"
     r"|azion\w*|borsa|stock|price|bitcoin|crypto|titol\w*|chat|conversazion\w*|email|mail|file|document\w*|foto|git|commit|backup"
@@ -571,7 +571,7 @@ RICETTA_VISTA = ("- What the user has on the map: osint_vista() reads the dashbo
 # "quadro" (T35 LOTTO 1a, 8 dic): il quadro senza un luogo. U26 "cosa e' cambiato dalle otto" rispondeva con le notizie del
 # giorno (manca what_changed). Le anomalie radar o termiche sono di osint_sar / osint_satellite, i dati di borsa di fin_*.
 _QUADRO = re.compile(
-    r"(?i)\b(?:(?:cosa|che\s+cosa|che)\s+(?:[eè]|e['’])\s*cambiat\w*|cos['’]\s*[eè]\s+cambiat\w*"
+    r"(?i)\b(?:(?:cosa|che\s+cosa|che)\s+(?:[eè]|e['’])\s*cambiat\w*|cos['’]\s*(?:[eè]|e['’])\s*cambiat\w*"
     r"|what(?:['’]s|\s+has|\s+have|\s+is)?\s+changed|cosa\s+c['’]?\s*[eè]\s+di\s+nuovo|what['’]?s\s+new\b"
     r"|(?:punto|briefing|brief|riassunto|quadro)\s+(?:della|del|di)\s+(?:mattin[ao]|giornata|stamattina)"
     r"|morning\s+(?:brief\w*|digest|report)|buongiorno\s+(?:osint|intelligence)"

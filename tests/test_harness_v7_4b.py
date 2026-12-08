@@ -30,7 +30,8 @@ SI = {
                       "how was the situation near the school in Kharkiv 6 hours ago?",
                       "com'era la mappa di Pokrovsk 2 giorni fa, la sto studiando",
                       # LEAD #915: il quadro con un luogo e' osint_storico (osint_quadro non ha luogo)
-                      "Cos'è cambiato a Kherson?", "Cosa è cambiato nel Mar Nero dalla mattina?", "what has changed in Gaza?"],
+                      "Cos'è cambiato a Kherson?", "Cosa è cambiato nel Mar Nero dalla mattina?", "what has changed in Gaza?",
+                      "cos'e' cambiato a Kherson?"],  # REVISORE #923: accento come apostrofo
     "osint_rischio": ["dove sta salendo il rischio geopolitico in questo momento?", "give me the risk dossier for the Sahel", "rischio geopolitico nelle regioni del Sahel per chi viaggia",
                       "quali regioni sono più a rischio nelle prossime settimane?", "dammi la classifica del rischio",
                       "dossier di rischio del Sahel", "where is the risk rising right now?", "dove scoppierà la prossima crisi",
