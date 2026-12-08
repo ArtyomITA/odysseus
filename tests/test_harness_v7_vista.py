@@ -145,3 +145,24 @@ def test_inquadra_con_un_raggio_toglie_l_intento_mostra_sulla_mappa(monkeypatch)
     assert "mostra_sulla_mappa" in _nomi(v7.strumenti_fissi(domanda="mostrami le navi nel Mar Nero sulla mappa"))
     monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,intenti")  # senza "vista": come prima
     assert "mostra_sulla_mappa" in _nomi(v7.strumenti_fissi(domanda="inquadra Roma sulla mappa con un raggio di 50 km"))
+
+
+def test_salva_lo_stato_toglie_pc_e_browser_e_la_ricetta_dice_cattura(monkeypatch):
+    """Dal vivo (8 dic, Q18 di VERIFICA) "Salva lo stato della mappa adesso" arrivava con 37 strumenti, fra cui vista_*,
+    mcp__windows__* e browser_*, e il modello chiamava osint_mappa(nota) due volte invece di osint_storico(cattura)."""
+    monkeypatch.setenv("VERGILIUS_HARNESS", "v7")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,vista,storico,browser")
+    fl = {"vista", "storico", "browser"}
+    for d in ("Salva lo stato della mappa adesso", "salva lo stato attuale", "com'era la situazione 3 ore fa?"):
+        dopo = _tools_dopo(d, fl)
+        assert "osint_storico" in dopo, d
+        assert not [n for n in dopo if n.startswith(("vista_", "mcp__windows__", "browser_"))], d
+    # con una parola di PC, un indirizzo web, senza "vista", o fuori dallo storico: come prima
+    assert "vista_schermo" in _tools_dopo("com'era la situazione 3 ore fa sul mio schermo?", fl)
+    assert "browser_open" in _tools_dopo("salva lo stato della mappa e apri https://www.adsbexchange.com", fl)
+    assert "vista_schermo" in _tools_dopo("salva lo stato della mappa adesso", {"storico", "browser"})
+    assert "vista_schermo" in _tools_dopo("che film sto guardando stasera?", fl)
+    r = v7.ricette_4b({"osint_storico"}, fl)
+    assert len(r) == 1 and r[0].startswith(v7.RICETTA_STORICO) and "osint_storico(azione='cattura'), never osint_mappa" in r[0]
+    assert v7.ricette_4b({"osint_storico"}, {"storico"}) == [v7.RICETTA_STORICO]  # senza "vista" la ricetta non cambia
+    assert v7.ricette_4b({"osint_storico"}, fl | {"storico2"})[0].startswith(v7.RICETTA_STORICO2)

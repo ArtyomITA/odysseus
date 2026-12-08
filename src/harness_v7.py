@@ -413,6 +413,9 @@ RICETTA_STORICO2 = ("- The map or the world in the past ('3 ore fa', 'ieri', 'ho
                     "(with id) the one nearest to that time; 'cattura' saves the situation now. Say the time of the "
                     "snapshot you use; if none is near, say which times exist. Prices and companies over past days are "
                     "fin_archivio, not this.")
+# Con "vista" (Q18 di VERIFICA, 8 dic): "Salva lo stato della mappa" faceva chiamare osint_mappa(nota) due volte.
+STORICO_SALVA = (" 'Save the map state / the situation now' = osint_storico(azione='cattura'), never osint_mappa(nota) "
+                 "(a nota pins a written note at a point).")
 RICETTA_RISCHIO = ("- Where risk is building: osint_rischio(azione='classifica') for the ranking, 'dossier' with a region for one "
                    "place. It is a forward-looking model, not live incidents (those are osint_allerte): say it is a model score.")
 RICETTA_RADIO = ("- Radio near a place or an aircraft: osint_radio(azione='scanner' | 'kiwisdr', luogo) or azione='acars' with aereo "
@@ -503,7 +506,7 @@ def schemi_4b(domanda: str, fl=None) -> list:
 def ricette_4b(offerti, fl=None) -> list:
     """Le ricette dei soli strumenti 4b che stanno nella lista del turno (con il loro flag acceso)."""
     fl = flag() if fl is None else fl
-    return [RICETTA_STORICO2 if f == "storico" and "storico2" in fl else r
+    return [(RICETTA_STORICO2 if "storico2" in fl else r) + (STORICO_SALVA if "vista" in fl else "") if f == "storico" else r
             for f, nome, _si, _no, r in _FAMIGLIE_4B if f in fl and nome in offerti]
 
 
@@ -545,8 +548,10 @@ def con_bus_mappa(lista: list) -> list:
 
 def vuole_solo_vista(domanda: str, fl) -> bool:
     """"Apri la scheda dell'aereo" accende anche _NAVIGA ("apri"/"open"): con la vista e senza un indirizzo web esplicito i
-    browser_* escono (come vuole_solo_articolo), il modello usa osint_mappa(seleziona) e non una finestra da approvare."""
-    return "vista" in fl and "osint_vista" in nomi_4b(domanda, fl) and not _WEB_ESPLICITO.search(h.pulisci(domanda))
+    browser_* escono (come vuole_solo_articolo), il modello usa osint_mappa(seleziona) e non una finestra da approvare.
+    Vale anche per lo storico ("Salva lo stato della mappa adesso", Q18 di VERIFICA, 8 dic): e' una domanda sulla mappa."""
+    return ("vista" in fl and not _WEB_ESPLICITO.search(h.pulisci(domanda))
+            and bool({"osint_vista", "osint_storico"} & set(nomi_4b(domanda, fl))))
 
 
 def vista_toglie_pc(domanda: str, fl) -> bool:
