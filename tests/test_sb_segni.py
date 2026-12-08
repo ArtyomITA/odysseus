@@ -168,8 +168,11 @@ def test_schema_flag_e_lista_standard(monkeypatch):
     assert "feed_url" not in json.dumps(s)
     for frase in ("segna qui", "quali posti mi avevi segnato sulla mappa?", "pulisci i quadrati che hai messo",
                   "togli il gruppo dei porti", "aggiungi alla mappa 50.45 30.52 e 46.48 30.72",
-                  "dimmi che gruppi di segnaposto ho creato"):
+                  "dimmi che gruppi di segnaposto ho creato", "che gruppi ho?", "quali gruppi hai creato sulla mappa?"):
         assert "osint_segni" in v7.nomi_4b(frase, fl={"segni"}), frase
         assert "osint_segni" not in v7.nomi_4b(frase, fl=set()), frase
-    for frase in ("qual e' il pin del bancomat?", "segna sul calendario la riunione", "ciao", "che tempo fa a Roma?"):
+    for frase in ("qual e' il pin del bancomat?", "segna sul calendario la riunione", "ciao", "che tempo fa a Roma?",
+                  # REVISORE #944 (b): gruppi delle app di messaggi
+                  "cancella quel gruppo whatsapp", "togli il gruppo telegram dei vicini", "che gruppi ho su whatsapp?",
+                  "elimina il gruppo della chat di famiglia"):
         assert "osint_segni" not in v7.nomi_4b(frase, fl={"segni"}), frase

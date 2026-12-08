@@ -625,8 +625,11 @@ _SEGNI = re.compile(
     r"|\bpulisci\s+(?:i|le)\s+(?:quadrat\w+|zone|aree)|\b(?:togli|cancella|rimuovi)\s+(?:tutte\s+)?le\s+zone\s+di\s+analisi"
     r"|\b(?:ricarica|aggiorna)\s+(?:il\s+)?feed\s+(?:di|del)\s+(?:quel|questo)?\s*gruppo"
     r"|\bgrupp[oi]\s+di\s+(?:segnaposto|punti|pin)\b|\baggiungi\s+alla\s+mappa\s+-?\d"
-    r"|\b(?:rinomina|nascondi|cancella|togli|elimina)\s+(?:il|quel)\s+gruppo\b")
-_SEGNI_NO = re.compile(r"(?i)\b(?:codice|bancomat|sim|telefono|cellulare|carta|password|calendario|agenda|promemoria"
+    r"|\b(?:rinomina|nascondi|cancella|togli|elimina)\s+(?:il|quel)\s+gruppo\b"
+    r"|\b(?:che|quali)\s+gruppi\s+(?:ho|abbiamo|hai|ci\s+sono)\b")  # REVISORE #944 (a): esempio dello schema
+# gruppi delle app di messaggi: mai a uno strumento con azioni RD (REVISORE #944 (b))
+_SEGNI_NO = re.compile(r"(?i)\b(?:whatsapp|telegram|signal|messenger|facebook|chat|contatt\w*"
+                       r"|codice|bancomat|sim|telefono|cellulare|carta|password|calendario|agenda|promemoria"
                        r"|appuntament\w*|segnalibr\w*|pinterest|bowling)\b")
 RICETTA_SEGNI = ("- Map PINS and pin GROUPS of the assistant: osint_segni(azione). segni = list; segna = place (punti 'lat,lng' "
                  "from osint_vista/osint_geocode, or luogo='qui' for the view center; max 10); togli_segno = by id, after "
