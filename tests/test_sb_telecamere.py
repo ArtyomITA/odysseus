@@ -174,16 +174,18 @@ def test_immagine_non_vista_lo_dice_il_risultato(mondo, monkeypatch):
     mondo([_cam(1), _cam(2)])
     _, d = _esegui({"luogo": "33.7,-84.3"})
     assert "Image not seen" in d["nota"] and "Do not describe traffic" in d["nota"] and "guardata" not in d
+    assert "offer to look" in d["nota"] and "names, sources, distances" in d["nota"]  # D3: dice cosa l'elenco contiene
     mondo([{**_cam(1, snap="clip", fonte="TfL"), "media_type": "hls"}])
     _, d = _esegui({"luogo": "51.5,-0.1", "domanda": "Is it raining?"})
-    assert "Image not seen" in d["nota"]
+    # REVISORE #1036 a): guardare e' stato tentato e non si poteva: richiamare non serve, il modello lo dice
+    assert "Image not seen" in d["nota"] and "will not help" in d["nota"] and "offer to look" not in d["nota"]
     mondo([_cam(1)], occhi=Occhi(attiva=False))
     _, d = _esegui({"luogo": "33.7,-84.3", "domanda": "traffic?"})
-    assert "Image not seen" in d["nota"]
+    assert "Image not seen" in d["nota"] and "will not help" in d["nota"]
     monkeypatch.setattr(T, "_scarica_clip", lambda base, ident: b"non e' un video")
     mondo([_cam(1, snap="clip", fonte="ASPI")])
     _, d = _esegui({"luogo": "44.4,11.3", "domanda": "traffic?"})
-    assert "Image not seen" in d["nota"]
+    assert "Image not seen" in d["nota"] and "will not help" in d["nota"]
 
 
 def test_fotogramma_guardato_niente_nota_di_non_visto(mondo):

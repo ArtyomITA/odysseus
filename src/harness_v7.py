@@ -585,7 +585,10 @@ _QUADRO_NO = re.compile(r"(?i)\b(?:radar|sar|termic\w*|thermal|satellit\w*|borsa
                         r"|foglio|excel|python"
                         # con un luogo ("cos'e' cambiato a Kherson") e' osint_storico: il quadro non ha luogo (VERIFICA #853)
                         r"|cambiat\w*\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su)\s+(?-i:[A-ZÀ-Ý])\w*"
-                        r"|changed\s+(?:in|at|around)\s+(?-i:[A-Z])\w*)\b")
+                        r"|changed\s+(?:in|at|around)\s+(?-i:[A-Z])\w*"
+                        # "che e' successo stanotte a Kiev / alla partita": il riassunto generale non risponde (REVISORE #1036 b)
+                        r"|(?:stanott\w*|nella\s+notte|ieri\s+notte|overnight)\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su|al|alla|allo|ai|alle"
+                        r"|vicino|presso|intorno|at|near|around|on|to))\b")
 RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambiato' = what is new since the previous check "
                   "(the first call has no 'before': say so, never call current items new); 'buongiorno' or 'what happened overnight' (che e' successo stanotte) = morning digest, never a web search; "
                   "'caldo' = hot items now; 'controllo' = are the feeds up; 'anomalie' = automatic correlation cells "

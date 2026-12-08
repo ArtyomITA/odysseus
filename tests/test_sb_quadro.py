@@ -153,7 +153,10 @@ def test_lessico_si(domanda):
                                      "Cosa è cambiato nel mio codice dalla scorsa settimana?",
                                      "What changed in the Python 3.13 release?", "what's new in the markets",
                                      "ci sono anomalie nei dati del mio foglio excel?", "Cos'è cambiato a Kherson?",
-                                     "Cosa è cambiato nel Mar Nero dalla mattina?", "cos'e' cambiato a Kherson?"])
+                                     "Cosa è cambiato nel Mar Nero dalla mattina?", "cos'e' cambiato a Kherson?",
+                                     # REVISORE #1036 b): "stanotte" con un luogo o un fatto non e' il riassunto generale
+                                     "che e' successo stanotte a Kiev?", "cosa e' successo stanotte alla partita?",
+                                     "what happened overnight in Kyiv?", "cosa e' successo nella notte vicino a Odessa?"])
 def test_lessico_no(domanda):
     assert v7.nomi_4b(domanda, fl=FL) == [], domanda
 

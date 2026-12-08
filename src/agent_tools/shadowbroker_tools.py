@@ -2045,7 +2045,14 @@ _AVVISO_CAMERE = (
 )
 _NOTA_NON_VISTA = (
     "Image not seen: no frame was looked at, only the camera list. Do not describe traffic, queues, weather or "
-    "visibility. Say you have not looked and offer to look (call again with `domanda`)."
+    "visibility. Say you have not looked, give what the list does say (how many cameras, names, sources, distances) "
+    "and offer to look (call again with `domanda`)."
+)
+# U28 + REVISORE #1036 a): quando guardare e' stato tentato e non si poteva (dirette, occhi spenti, clip rotta) richiamare non serve
+_NOTA_NON_VISTA_ERRORE = (
+    "Image not seen: a frame could not be looked at (see `guardata.errore`). Do not describe traffic, queues, weather or "
+    "visibility. Say why no frame was seen, give what the list does say (how many cameras, names, sources, distances); "
+    "calling again will not help."
 )
 _MAX_FOTOGRAMMA = 2 * 1024 * 1024
 _MAGIC_IMMAGINE = (b"\xff\xd8\xff", b"\x89PNG", b"GIF8", b"RIFF")
@@ -2192,7 +2199,7 @@ class CamereTool(_Base):
             else:
                 out["guardata"] = _guarda(c.base, scelta, domanda)
         if not (out.get("guardata") or {}).get("risposta"):  # U28: elenco o clip non guardata, il modello inventava "traffico intenso"
-            out["nota"] = _NOTA_NON_VISTA
+            out["nota"] = _NOTA_NON_VISTA_ERRORE if (out.get("guardata") or {}).get("errore") else _NOTA_NON_VISTA
         return _consegna(out)
 
 
