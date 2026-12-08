@@ -1,0 +1,4902 @@
+[
+{
+"testo": "Che succede nel mondo?",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U1",
+"seguito": false
+},
+{
+"testo": "Ehm, allora, e' cambiato qualcosa dall'ultima volta che abbiamo guardato?",
+"etichetta": "quadro",
+"fonte": "U",
+"gruppo": "U2",
+"seguito": false
+},
+{
+"testo": "Cosa c'e' vicino a casa mia?",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U3",
+"seguito": false
+},
+{
+"testo": "Fammi un riassunto di Kharkov, quella citta' ucraina",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U4",
+"seguito": false
+},
+{
+"testo": "Ma questi dati sono freschi o vecchi?",
+"etichetta": "quadro",
+"fonte": "U",
+"gruppo": "U5",
+"seguito": false
+},
+{
+"testo": "C'e' qualcosa di strano oggi?",
+"etichetta": "quadro",
+"fonte": "U",
+"gruppo": "U6",
+"seguito": false
+},
+{
+"testo": "Quanto e' probabile che scoppi una guerra a Taiwan?",
+"etichetta": "quadro",
+"fonte": "U",
+"gruppo": "U7",
+"seguito": false
+},
+{
+"testo": "Dov'e' l'aereo del presidente adesso?",
+"etichetta": "cerca",
+"fonte": "U",
+"gruppo": "U8",
+"seguito": false
+},
+{
+"testo": "Chi e' il padrone della nave \"Ever Gifen",
+"etichetta": "cerca",
+"fonte": "U",
+"gruppo": "U9",
+"seguito": false
+},
+{
+"testo": "Questo sito e' sicuro?",
+"etichetta": "recon",
+"fonte": "U",
+"gruppo": "U10",
+"seguito": false
+},
+{
+"testo": "Chi c'e' dietro il dominio example punto com?",
+"etichetta": "recon",
+"fonte": "U",
+"gruppo": "U11",
+"seguito": false
+},
+{
+"testo": "Qualcuno mi ha rubato la mail?",
+"etichetta": "recon",
+"fonte": "U",
+"gruppo": "U12",
+"seguito": false
+},
+{
+"testo": "Il mio server e' esposto a internet?",
+"etichetta": "recon",
+"fonte": "U",
+"gruppo": "U13",
+"seguito": false
+},
+{
+"testo": "Chi produce il dispositivo con MAC 00:1A:2B:3C:4D",
+"etichetta": "recon",
+"fonte": "U",
+"gruppo": "U14",
+"seguito": false
+},
+{
+"testo": "La, come si chiama, la Gazprombank e' nella lista nera americana?",
+"etichetta": "recon",
+"fonte": "U",
+"gruppo": "U15",
+"seguito": false
+},
+{
+"testo": "Mostrami Kherson",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U16",
+"seguito": false
+},
+{
+"testo": "Fammi vedere solo le navi, togli tutto il resto",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U17",
+"seguito": false
+},
+{
+"testo": "Cosa sto guardando?",
+"etichetta": "vista",
+"fonte": "U",
+"gruppo": "U18",
+"seguito": false
+},
+{
+"testo": "Cosa c'e' qui intorno?",
+"etichetta": "nessuna|vista|cerca",
+"fonte": "U",
+"gruppo": "U19",
+"seguito": false
+},
+{
+"testo": "Segnami questi tre posti sulla mappa",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U20",
+"seguito": false
+},
+{
+"testo": "Metti un quadrato rosso sull'area a rischio vicino a Odessa",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U21",
+"seguito": false
+},
+{
+"testo": "Fammi vedere la foto satellitare di Gaza",
+"etichetta": "satellite",
+"fonte": "U",
+"gruppo": "U22",
+"seguito": false
+},
+{
+"testo": "Avvisami se esce una notizia su Taiwan",
+"etichetta": "sorveglianza",
+"fonte": "U",
+"gruppo": "U23",
+"seguito": false
+},
+{
+"testo": "Avvisami quando atterra l'aereo AAA999",
+"etichetta": "sorveglianza",
+"fonte": "U",
+"gruppo": "U24",
+"seguito": false
+},
+{
+"testo": "Com'era la situazione tre ore fa?",
+"etichetta": "storico",
+"fonte": "U",
+"gruppo": "U25",
+"seguito": false
+},
+{
+"testo": "Cosa e' cambiato da stamattina alle otto?",
+"etichetta": "quadro|storico",
+"fonte": "U",
+"gruppo": "U26",
+"seguito": false
+},
+{
+"testo": "Mostrami le telecamere vicino a me",
+"etichetta": "telecamere",
+"fonte": "U",
+"gruppo": "U27",
+"seguito": false
+},
+{
+"testo": "Com'e' l'A4 adesso, c'e' coda?",
+"etichetta": "telecamere|percorso",
+"fonte": "U",
+"gruppo": "U28",
+"seguito": false
+},
+{
+"testo": "Quanto ci vuole da Milano a Roma?",
+"etichetta": "percorso",
+"fonte": "U",
+"gruppo": "U29",
+"seguito": false
+},
+{
+"testo": "C'e' traffico sulla Salerno Reggio Calabria",
+"etichetta": "percorso",
+"fonte": "U",
+"gruppo": "U30",
+"seguito": false
+},
+{
+"testo": "Dove sta andando quell'aereo, il Ryanair che e' sopra Bergamo",
+"etichetta": "cerca",
+"fonte": "U",
+"gruppo": "U31",
+"seguito": false
+},
+{
+"testo": "Ascolta le radio della zona, quelle dei radioamatori",
+"etichetta": "radio",
+"fonte": "U",
+"gruppo": "U32",
+"seguito": false
+},
+{
+"testo": "Ascolta la polizia",
+"etichetta": "radio",
+"fonte": "U",
+"gruppo": "U33",
+"seguito": false
+},
+{
+"testo": "C'e' un radioamatore qui vicino?",
+"etichetta": "radio",
+"fonte": "U",
+"gruppo": "U34",
+"seguito": false
+},
+{
+"testo": "Cosa dicono i piloti del volo AZA610?",
+"etichetta": "radio",
+"fonte": "U",
+"gruppo": "U35",
+"seguito": false
+},
+{
+"testo": "Ci sono messaggi mesh vicino a me?",
+"etichetta": "mesh",
+"fonte": "U",
+"gruppo": "U36",
+"seguito": false
+},
+{
+"testo": "Avvisa la rete mesh che sto bene",
+"etichetta": "mesh",
+"fonte": "U",
+"gruppo": "U37",
+"seguito": false
+},
+{
+"testo": "Scrivi nel gate generale che ci siamo",
+"etichetta": "infonet",
+"fonte": "U",
+"gruppo": "U38",
+"seguito": false
+},
+{
+"testo": "C'e' una discussione su Taiwan nella rete?",
+"etichetta": "infonet",
+"fonte": "U",
+"gruppo": "U39",
+"seguito": false
+},
+{
+"testo": "Esegui un comando sul mio PC e dimmi cosa esce",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U40",
+"seguito": false
+},
+{
+"testo": "Quali pin ho messo sulla mappa?",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U41",
+"seguito": false
+},
+{
+"testo": "E questa nave, dove e' passata nelle ultime ore?",
+"etichetta": "cerca",
+"fonte": "U",
+"gruppo": "U42",
+"seguito": false
+},
+{
+"testo": "Che gruppi di segnaposto ho creato?",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U43",
+"seguito": false
+},
+{
+"testo": "Quanta roba radio c'e' in ascolto nel mondo adesso?",
+"etichetta": "radio",
+"fonte": "U",
+"gruppo": "U44",
+"seguito": false
+},
+{
+"testo": "L'indice di rischio che usate ci ha preso in passato?",
+"etichetta": "rischio",
+"fonte": "U",
+"gruppo": "U45",
+"seguito": false
+},
+{
+"testo": "Fammi vedere come cambia il rischio settimana per settimana",
+"etichetta": "rischio",
+"fonte": "U",
+"gruppo": "U46",
+"seguito": false
+},
+{
+"testo": "Dammi la mappa del rischio per regione",
+"etichetta": "rischio",
+"fonte": "U",
+"gruppo": "U47",
+"seguito": false
+},
+{
+"testo": "Ho messaggi privati nella rete?",
+"etichetta": "infonet",
+"fonte": "U",
+"gruppo": "U48",
+"seguito": false
+},
+{
+"testo": "Cosa sai fare con la mappa e con gli OSINT?",
+"etichetta": "recon|nessuna",
+"fonte": "U",
+"gruppo": "U49",
+"seguito": false
+},
+{
+"testo": "Trovami tutto su Marco Rossi",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U50",
+"seguito": false
+},
+{
+"testo": "Buongiorno, che e' successo stanotte?",
+"etichetta": "quadro",
+"fonte": "U",
+"gruppo": "U51",
+"seguito": false
+},
+{
+"testo": "Che cos'e' quel punto radar rosso sulla mappa?",
+"etichetta": "sar|vista",
+"fonte": "U",
+"gruppo": "U52",
+"seguito": false
+},
+{
+"testo": "Cerca notizie su Taiwan",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U53",
+"seguito": false
+},
+{
+"testo": "Cerca RYR in tutti i dati grezzi",
+"etichetta": "cerca",
+"fonte": "U",
+"gruppo": "U54",
+"seguito": false
+},
+{
+"testo": "Ogni quanto si salva da solo lo stato della mappa?",
+"etichetta": "storico",
+"fonte": "U",
+"gruppo": "U55",
+"seguito": false
+},
+{
+"testo": "Vota si' alla proposta nel gate generale",
+"etichetta": "infonet",
+"fonte": "U",
+"gruppo": "U56",
+"seguito": false
+},
+{
+"testo": "Togli tutti i quadrati dalla mappa",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U57",
+"seguito": false
+},
+{
+"testo": "Crea un livello con i porti del Mar Nero",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U58",
+"seguito": false
+},
+{
+"testo": "Cancella il livello dei porti",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U59",
+"seguito": false
+},
+{
+"testo": "Togli il pin su Odessa",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U60",
+"seguito": false
+},
+{
+"testo": "Collegati alla rete Infonet e unisciti allo sciame",
+"etichetta": "infonet",
+"fonte": "U",
+"gruppo": "U61",
+"seguito": false
+},
+{
+"testo": "Aggiungi alla mappa questi due punti: 50.45 30.52 e 46.48 30.72",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U62",
+"seguito": false
+},
+{
+"testo": "Aggiorna subito i dati degli incendi",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U63",
+"seguito": false
+},
+{
+"testo": "Segna sulla mappa l'anomalia radar che hai trovato",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U64",
+"seguito": false
+},
+{
+"testo": "Scrivi in privato a un contatto che arrivo tardi",
+"etichetta": "infonet",
+"fonte": "U",
+"gruppo": "U65",
+"seguito": false
+},
+{
+"testo": "Mostrami la Sentinel piu' recente di Odessa sulla mappa",
+"etichetta": "satellite",
+"fonte": "U",
+"gruppo": "U66",
+"seguito": false
+},
+{
+"testo": "Aggiungi Mariupol al livello dei porti",
+"etichetta": "segni",
+"fonte": "U",
+"gruppo": "U67",
+"seguito": false
+},
+{
+"testo": "Tieni d'occhio col radar il porto di Odessa",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U68",
+"seguito": false
+},
+{
+"testo": "Smetti di guardare Odessa col radar",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U69",
+"seguito": false
+},
+{
+"testo": "Avvisami se compare un'anomalia radar vicino a Kherson",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U70",
+"seguito": false
+},
+{
+"testo": "Portami sull'area radar di Odessa",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U71",
+"seguito": false
+},
+{
+"testo": "Salva la mappa com'e' adesso",
+"etichetta": "storico",
+"fonte": "U",
+"gruppo": "U72",
+"seguito": false
+},
+{
+"testo": "Seguimi questa nave e dimmi se si ferma",
+"etichetta": "sorveglianza",
+"fonte": "U",
+"gruppo": "U73",
+"seguito": false
+},
+{
+"testo": "Avvisami se entra un aereo militare nella zona di Odessa",
+"etichetta": "sorveglianza",
+"fonte": "U",
+"gruppo": "U74",
+"seguito": false
+},
+{
+"testo": "Togli tutte le mie sorveglianze",
+"etichetta": "sorveglianza",
+"fonte": "U",
+"gruppo": "U75",
+"seguito": false
+},
+{
+"testo": "Evidenziami le navi vicino a Odessa",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U76",
+"seguito": false
+},
+{
+"testo": "Aprimi quella nave",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U77",
+"seguito": false
+},
+{
+"testo": "Chiudi la scheda",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U78",
+"seguito": false
+},
+{
+"testo": "Apri sul cruscotto l'articolo che dicevi",
+"etichetta": "articolo",
+"fonte": "U",
+"gruppo": "U79",
+"seguito": false
+},
+{
+"testo": "Con chi e' collegata questa societa' di navigazione?",
+"etichetta": "cerca",
+"fonte": "U",
+"gruppo": "U80",
+"seguito": false
+},
+{
+"testo": "Puoi toccare la mappa o solo guardare?",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U81",
+"seguito": false
+},
+{
+"testo": "Il radar satellitare funziona?",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U82",
+"seguito": false
+},
+{
+"testo": "Ci sono anomalie radar recenti?",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U83",
+"seguito": false
+},
+{
+"testo": "E vicino a Odessa ce ne sono?",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U84",
+"seguito": true
+},
+{
+"testo": "Il radar copre il porto di Odessa, o e' fuori orbita?",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U85",
+"seguito": false
+},
+{
+"testo": "Che zone radar stai sorvegliando?",
+"etichetta": "sar",
+"fonte": "U",
+"gruppo": "U86",
+"seguito": false
+},
+{
+"testo": "Che quadrati ci sono sulla mappa?",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U87",
+"seguito": false
+},
+{
+"testo": "Fammi un dossier di rischio sul Sudan, con gli allarmi piu' forti",
+"etichetta": "rischio",
+"fonte": "U",
+"gruppo": "U88",
+"seguito": false
+},
+{
+"testo": "Quanti aerei militari ci sono in volo adesso?",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U89",
+"seguito": false
+},
+{
+"testo": "Dammi il rapporto completo di tutto quello che sai",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U90",
+"seguito": false
+},
+{
+"testo": "Congela la fotografia di rischio di questa settimana",
+"etichetta": "rischio",
+"fonte": "U",
+"gruppo": "U91",
+"seguito": false
+},
+{
+"testo": "Segna l'Ucraina come allarme giusto per questa settimana",
+"etichetta": "rischio",
+"fonte": "U",
+"gruppo": "U92",
+"seguito": false
+},
+{
+"testo": "Di cosa mi stai avvisando adesso?",
+"etichetta": "sorveglianza",
+"fonte": "U",
+"gruppo": "U93",
+"seguito": false
+},
+{
+"testo": "Togli solo il quadrato su Odessa, gli altri lasciali",
+"etichetta": "nessuna",
+"fonte": "U",
+"gruppo": "U94",
+"seguito": false
+},
+{
+"testo": "Cosa succede qui vicino?",
+"etichetta": "nessuna",
+"fonte": "criteri",
+"gruppo": "C1",
+"seguito": false
+},
+{
+"testo": "Ehm, dimmi un po' cosa c'e' intorno a Kharkiv, notizie, terremoti, cose cosi'",
+"etichetta": "nessuna",
+"fonte": "criteri",
+"gruppo": "C1",
+"seguito": false
+},
+{
+"testo": "Cosa c'e' qui intorno?",
+"etichetta": "nessuna|vista|cerca",
+"fonte": "criteri",
+"gruppo": "C2",
+"seguito": false
+},
+{
+"testo": "Allora, cosa c'e' in giro nel raggio di dieci chilometri da dove sto guardando?",
+"etichetta": "nessuna|vista|cerca",
+"fonte": "criteri",
+"gruppo": "C2",
+"seguito": false
+},
+{
+"testo": "Cerca Maersk",
+"etichetta": "cerca",
+"fonte": "criteri",
+"gruppo": "C3",
+"seguito": false
+},
+{
+"testo": "Ma, come si chiama, quella societa' di navigazione, la Maersk, la trovi sulla mappa?",
+"etichetta": "cerca",
+"fonte": "criteri",
+"gruppo": "C3",
+"seguito": false
+},
+{
+"testo": "Cosa ho segnato?",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C4",
+"seguito": false
+},
+{
+"testo": "Aspetta, quali posti mi avevi segnato sulla mappa?",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C4",
+"seguito": false
+},
+{
+"testo": "C'e' qualcosa di strano?",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C5",
+"seguito": false
+},
+{
+"testo": "Senti, ci sono incroci sospetti fra i dati stamattina?",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C5",
+"seguito": false
+},
+{
+"testo": "Dove e' stata?",
+"etichetta": "cerca",
+"fonte": "criteri",
+"gruppo": "C6",
+"seguito": true
+},
+{
+"testo": "E questa nave, dove e' passata nelle ultime ore, se me lo sai dire?",
+"etichetta": "cerca",
+"fonte": "criteri",
+"gruppo": "C6",
+"seguito": false
+},
+{
+"testo": "I dati sono aggiornati?",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C7",
+"seguito": false
+},
+{
+"testo": "Ma scusa, queste informazioni sono di adesso o di ieri?",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C7",
+"seguito": false
+},
+{
+"testo": "Che gruppi di punti ho?",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C8",
+"seguito": false
+},
+{
+"testo": "Dimmi un attimo che gruppi di segnaposto ho creato",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C8",
+"seguito": false
+},
+{
+"testo": "Cosa dicono le scommesse sull'Ucraina?",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C9",
+"seguito": false
+},
+{
+"testo": "Quanta gente scommette che ci sara' una guerra a Taiwan, mi pare di aver sentito...",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C9",
+"seguito": false
+},
+{
+"testo": "Quante radio ci sono?",
+"etichetta": "radio",
+"fonte": "criteri",
+"gruppo": "C10",
+"seguito": false
+},
+{
+"testo": "Boh, quanta roba c'e' in giro in ascolto, mesh, radio, quelle cose",
+"etichetta": "radio",
+"fonte": "criteri",
+"gruppo": "C10",
+"seguito": false
+},
+{
+"testo": "Il rischio funziona?",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C11",
+"seguito": false
+},
+{
+"testo": "Il vostro punteggio di rischio ci ha preso, tipo, l'anno scorso?",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C11",
+"seguito": false
+},
+{
+"testo": "Com'e' andato il rischio di recente?",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C12",
+"seguito": false
+},
+{
+"testo": "Fammi vedere, ehm, il rischio a finestre piccole, giorno per giorno",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C12",
+"seguito": false
+},
+{
+"testo": "Dove e' piu' rischioso?",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C13",
+"seguito": false
+},
+{
+"testo": "Dammi la mappa del rischio, quella per regioni",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C13",
+"seguito": false
+},
+{
+"testo": "Come e' andata la settimana?",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C14",
+"seguito": false
+},
+{
+"testo": "Quante volte la settimana scorsa l'allarme era giusto?",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C14",
+"seguito": false
+},
+{
+"testo": "Salva il rischio di oggi",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C15",
+"seguito": false
+},
+{
+"testo": "Congela la fotografia di questa settimana, quella del rischio",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C15",
+"seguito": false
+},
+{
+"testo": "Segna che l'allarme era giusto",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C16",
+"seguito": false
+},
+{
+"testo": "Metti, ehm, 'giusto' sull'Ucraina per questa settimana",
+"etichetta": "rischio",
+"fonte": "criteri",
+"gruppo": "C16",
+"seguito": false
+},
+{
+"testo": "Sei collegato alla rete?",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C17",
+"seguito": false
+},
+{
+"testo": "La rete Infonet e' accesa o no?",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C17",
+"seguito": false
+},
+{
+"testo": "Che discussioni ci sono?",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C18",
+"seguito": true
+},
+{
+"testo": "Quali gruppi, i gate, ci sono nella rete?",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C18",
+"seguito": false
+},
+{
+"testo": "Cosa sai fare?",
+"etichetta": "recon|nessuna",
+"fonte": "criteri",
+"gruppo": "C19",
+"seguito": false
+},
+{
+"testo": "Dimmi un po' tutte le cose che sai cercare",
+"etichetta": "recon|nessuna",
+"fonte": "criteri",
+"gruppo": "C19",
+"seguito": false
+},
+{
+"testo": "Ho messaggi?",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C20",
+"seguito": true
+},
+{
+"testo": "C'e' qualche messaggio privato per me nella rete?",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C20",
+"seguito": false
+},
+{
+"testo": "Cosa si dice nella rete?",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C21",
+"seguito": false
+},
+{
+"testo": "Leggimi gli ultimi messaggi del gate generale",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C21",
+"seguito": false
+},
+{
+"testo": "Trovami tutto su Marco Rossi",
+"etichetta": "nessuna",
+"fonte": "criteri",
+"gruppo": "C22",
+"seguito": false
+},
+{
+"testo": "Mmm, allora, voglio sapere tutto su questa cosa, da dove cominci?",
+"etichetta": "nessuna",
+"fonte": "criteri",
+"gruppo": "C22",
+"seguito": false
+},
+{
+"testo": "Com'e' andata la notte?",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C23",
+"seguito": false
+},
+{
+"testo": "Buongiorno! Dimmi cosa e' successo stanotte, le cose importanti",
+"etichetta": "quadro",
+"fonte": "criteri",
+"gruppo": "C23",
+"seguito": false
+},
+{
+"testo": "Cos'e' quel punto rosso?",
+"etichetta": "sar",
+"fonte": "criteri",
+"gruppo": "C24",
+"seguito": true
+},
+{
+"testo": "Allora, quel punto radar sulla mappa, cosa significa?",
+"etichetta": "sar",
+"fonte": "criteri",
+"gruppo": "C24",
+"seguito": false
+},
+{
+"testo": "Notizie su Taiwan",
+"etichetta": "nessuna",
+"fonte": "criteri",
+"gruppo": "C25",
+"seguito": false
+},
+{
+"testo": "Senti, cosa dicono i giornali su Taiwan oggi?",
+"etichetta": "nessuna",
+"fonte": "criteri",
+"gruppo": "C25",
+"seguito": false
+},
+{
+"testo": "Cerca RYR nei dati",
+"etichetta": "cerca",
+"fonte": "criteri",
+"gruppo": "C26",
+"seguito": false
+},
+{
+"testo": "Cerca in tutti i dati grezzi la sigla RYR",
+"etichetta": "cerca",
+"fonte": "criteri",
+"gruppo": "C26",
+"seguito": false
+},
+{
+"testo": "Si salva da solo?",
+"etichetta": "storico",
+"fonte": "criteri",
+"gruppo": "C27",
+"seguito": false
+},
+{
+"testo": "Ma lo stato della mappa lo salvi ogni tanto da solo?",
+"etichetta": "storico",
+"fonte": "criteri",
+"gruppo": "C27",
+"seguito": false
+},
+{
+"testo": "E' cambiato qualcosa?",
+"etichetta": "quadro|storico",
+"fonte": "criteri",
+"gruppo": "C28",
+"seguito": true
+},
+{
+"testo": "Ehm, rispetto all'ultima volta cosa e' cambiato?",
+"etichetta": "quadro|storico",
+"fonte": "criteri",
+"gruppo": "C28",
+"seguito": false
+},
+{
+"testo": "Avvisami",
+"etichetta": "sorveglianza",
+"fonte": "criteri",
+"gruppo": "C29",
+"seguito": false
+},
+{
+"testo": "Mi avvisi se passa un aereo militare sopra Napoli?",
+"etichetta": "sorveglianza",
+"fonte": "criteri",
+"gruppo": "C29",
+"seguito": false
+},
+{
+"testo": "Vota si'",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C30",
+"seguito": true
+},
+{
+"testo": "Ehm, vota a favore della proposta nel gate generale",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C30",
+"seguito": false
+},
+{
+"testo": "Togli tutto",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C31",
+"seguito": true
+},
+{
+"testo": "Pulisci i quadrati che hai messo sulla mappa",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C31",
+"seguito": false
+},
+{
+"testo": "Fammi un gruppo",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C32",
+"seguito": false
+},
+{
+"testo": "Crea, ehm, un gruppo di segnaposto con i porti del Mar Nero",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C32",
+"seguito": false
+},
+{
+"testo": "Cancella quel gruppo",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C33",
+"seguito": false
+},
+{
+"testo": "Togli il gruppo dei porti",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C33",
+"seguito": false
+},
+{
+"testo": "Togli quel pin",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C34",
+"seguito": false
+},
+{
+"testo": "Cancella il segnaposto su Odessa",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C34",
+"seguito": false
+},
+{
+"testo": "Collegati",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C35",
+"seguito": true
+},
+{
+"testo": "Accendi la rete Infonet per favore",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C35",
+"seguito": false
+},
+{
+"testo": "Metti questi punti",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C36",
+"seguito": false
+},
+{
+"testo": "Aggiungi alla mappa 50.45 30.52 e 46.48 30.72",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C36",
+"seguito": false
+},
+{
+"testo": "Entra nella rete",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C37",
+"seguito": false
+},
+{
+"testo": "Unisciti allo sciame Infonet",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C37",
+"seguito": false
+},
+{
+"testo": "Il mio server e' esposto?",
+"etichetta": "recon",
+"fonte": "criteri",
+"gruppo": "C38",
+"seguito": false
+},
+{
+"testo": "Fai una scansione della rete del mio IP, vedi cosa c'e' aperto",
+"etichetta": "recon",
+"fonte": "criteri",
+"gruppo": "C38",
+"seguito": false
+},
+{
+"testo": "Segna qui",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C39",
+"seguito": false
+},
+{
+"testo": "Metti un segnaposto qui dove sto guardando",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C39",
+"seguito": false
+},
+{
+"testo": "Scrivi nel gate",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C40",
+"seguito": false
+},
+{
+"testo": "Di' nel gate generale che ci siamo",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C40",
+"seguito": false
+},
+{
+"testo": "Aggiorna",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C41",
+"seguito": true
+},
+{
+"testo": "Ricarica il feed di quel gruppo adesso",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C41",
+"seguito": false
+},
+{
+"testo": "Segna l'anomalia",
+"etichetta": "sar",
+"fonte": "criteri",
+"gruppo": "C42",
+"seguito": false
+},
+{
+"testo": "Quell'anomalia radar, mettila sulla mappa",
+"etichetta": "sar",
+"fonte": "criteri",
+"gruppo": "C42",
+"seguito": false
+},
+{
+"testo": "Scrivigli",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C43",
+"seguito": false
+},
+{
+"testo": "Manda un messaggio privato a un contatto che arrivo tardi",
+"etichetta": "infonet",
+"fonte": "criteri",
+"gruppo": "C43",
+"seguito": false
+},
+{
+"testo": "Fammi vedere dall'alto",
+"etichetta": "satellite",
+"fonte": "criteri",
+"gruppo": "C44",
+"seguito": false
+},
+{
+"testo": "Mostrami la foto dal satellite di Gaza",
+"etichetta": "satellite",
+"fonte": "criteri",
+"gruppo": "C44",
+"seguito": false
+},
+{
+"testo": "Fammi vedere Sentinel",
+"etichetta": "satellite",
+"fonte": "criteri",
+"gruppo": "C45",
+"seguito": false
+},
+{
+"testo": "Mostrami la Sentinel piu' recente di Odessa",
+"etichetta": "satellite",
+"fonte": "criteri",
+"gruppo": "C45",
+"seguito": false
+},
+{
+"testo": "Cambia il gruppo",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C46",
+"seguito": false
+},
+{
+"testo": "Rinomina il gruppo dei porti o nascondilo",
+"etichetta": "segni",
+"fonte": "criteri",
+"gruppo": "C46",
+"seguito": false
+},
+{
+"testo": "ho dei segni sulla mappa?",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-01",
+"seguito": false
+},
+{
+"testo": "cosa avevo segnato?",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-01",
+"seguito": false
+},
+{
+"testo": "fammi vedere i miei punti",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-01",
+"seguito": false
+},
+{
+"testo": "metti un segno qui",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-02",
+"seguito": false
+},
+{
+"testo": "segna questo posto come pericoloso",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-02",
+"seguito": false
+},
+{
+"testo": "ricordami questo punto",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-02",
+"seguito": false
+},
+{
+"testo": "togli quel segno",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-03",
+"seguito": true
+},
+{
+"testo": "cosa c'e' scritto sul punto?",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-03",
+"seguito": true
+},
+{
+"testo": "cambia il nome di quel punto",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-03",
+"seguito": false
+},
+{
+"testo": "raggruppa questi punti",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-04",
+"seguito": false
+},
+{
+"testo": "nascondi i segni di ieri",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-04",
+"seguito": false
+},
+{
+"testo": "cancella tutto quello che ho segnato",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-04",
+"seguito": false
+},
+{
+"testo": "collegati all'agente",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-05",
+"seguito": false
+},
+{
+"testo": "e' collegato?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-05",
+"seguito": false
+},
+{
+"testo": "resetta tutto",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-05",
+"seguito": false
+},
+{
+"testo": "cosa e' successo qui?",
+"etichetta": "nessuna|vista",
+"fonte": "A",
+"gruppo": "A-06",
+"seguito": false
+},
+{
+"testo": "c'e' qualcosa di grave vicino a me?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-06",
+"seguito": false
+},
+{
+"testo": "notizie qui intorno",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-06",
+"seguito": false
+},
+{
+"testo": "com'e' ora la zona di Kharkiv dall'alto?",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-07",
+"seguito": false
+},
+{
+"testo": "fammi vedere una foto satellite di qui",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-07",
+"seguito": false
+},
+{
+"testo": "e' cambiato qualcosa dall'ultima volta?",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-07",
+"seguito": true
+},
+{
+"testo": "immagini di 41.9, 12.5",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-08",
+"seguito": false
+},
+{
+"testo": "satellite sulle coordinate che ti do",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-08",
+"seguito": false
+},
+{
+"testo": "ingrandiscila",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-09",
+"seguito": true
+},
+{
+"testo": "mettila sulla mappa",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-09",
+"seguito": true
+},
+{
+"testo": "dammi il link",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-09",
+"seguito": true
+},
+{
+"testo": "e' attivo il radar?",
+"etichetta": "sar",
+"fonte": "A",
+"gruppo": "A-10",
+"seguito": false
+},
+{
+"testo": "accendi il radar satellitare",
+"etichetta": "sar",
+"fonte": "A",
+"gruppo": "A-10",
+"seguito": false
+},
+{
+"testo": "tieni d'occhio quest'area col radar",
+"etichetta": "sar",
+"fonte": "A",
+"gruppo": "A-11",
+"seguito": false
+},
+{
+"testo": "quali aree sorvegli?",
+"etichetta": "sar",
+"fonte": "A",
+"gruppo": "A-11",
+"seguito": false
+},
+{
+"testo": "togli l'area di prima",
+"etichetta": "sar",
+"fonte": "A",
+"gruppo": "A-11",
+"seguito": true
+},
+{
+"testo": "metti il satellite sulla mappa",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-12",
+"seguito": false
+},
+{
+"testo": "da dove arriva questo indirizzo?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-13",
+"seguito": false
+},
+{
+"testo": "dove si trova 8.8.8.8?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-13",
+"seguito": false
+},
+{
+"testo": "e' straniero questo IP?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-13",
+"seguito": false
+},
+{
+"testo": "chi e' il proprietario di questo sito?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-14",
+"seguito": false
+},
+{
+"testo": "e' un sito vero?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-14",
+"seguito": false
+},
+{
+"testo": "che sottodomini ha?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-14",
+"seguito": false
+},
+{
+"testo": "questo IP e' una minaccia?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-15",
+"seguito": false
+},
+{
+"testo": "di chi e' questa rete?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-15",
+"seguito": false
+},
+{
+"testo": "e' sotto sanzione questa nave?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-16",
+"seguito": false
+},
+{
+"testo": "Rosneft e' sanzionata?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-16",
+"seguito": false
+},
+{
+"testo": "controlla questa persona",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-16",
+"seguito": false
+},
+{
+"testo": "che cos'e' CVE-2024-3400?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-17",
+"seguito": false
+},
+{
+"testo": "di che marca e' questo dispositivo?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-17",
+"seguito": false
+},
+{
+"testo": "questa email e' stata hackerata?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-18",
+"seguito": false
+},
+{
+"testo": "chi e' questo utente GitHub?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-18",
+"seguito": false
+},
+{
+"testo": "chi c'e' su questa rete?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-19",
+"seguito": false
+},
+{
+"testo": "cosa e' esposto su questo IP?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-19",
+"seguito": false
+},
+{
+"testo": "dimmi di piu' su questa nave",
+"etichetta": "cerca|recon",
+"fonte": "A",
+"gruppo": "A-20",
+"seguito": false
+},
+{
+"testo": "metti la mia chiave",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-21",
+"seguito": false
+},
+{
+"testo": "quante webcam aperte ci sono a Roma?",
+"etichetta": "telecamere|recon",
+"fonte": "A",
+"gruppo": "A-22",
+"seguito": false
+},
+{
+"testo": "cosa e' esposto su questo IP?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-22",
+"seguito": false
+},
+{
+"testo": "quante antenne ci sono a Roma?",
+"etichetta": "radio|mesh|recon",
+"fonte": "A",
+"gruppo": "A-22",
+"seguito": false
+},
+{
+"testo": "le fabbriche di chip sono a rischio?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-25",
+"seguito": false
+},
+{
+"testo": "ci sono problemi nelle forniture?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-25",
+"seguito": false
+},
+{
+"testo": "TSMC e' al sicuro?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-25",
+"seguito": false
+},
+{
+"testo": "ci sono attacchi informatici in corso?",
+"etichetta": "cyber",
+"fonte": "A",
+"gruppo": "A-26",
+"seguito": false
+},
+{
+"testo": "che virus girano?",
+"etichetta": "cyber",
+"fonte": "A",
+"gruppo": "A-26",
+"seguito": false
+},
+{
+"testo": "devo aggiornare qualcosa?",
+"etichetta": "cyber",
+"fonte": "A",
+"gruppo": "A-26",
+"seguito": true
+},
+{
+"testo": "dove sono i server dei virus?",
+"etichetta": "cyber",
+"fonte": "A",
+"gruppo": "A-27",
+"seguito": false
+},
+{
+"testo": "da dove partono gli attacchi?",
+"etichetta": "cyber",
+"fonte": "A",
+"gruppo": "A-27",
+"seguito": false
+},
+{
+"testo": "come arrivo a Napoli?",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-28",
+"seguito": false
+},
+{
+"testo": "da qui a Roma",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-28",
+"seguito": false
+},
+{
+"testo": "la strada piu' veloce per l'ospedale",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-28",
+"seguito": false
+},
+{
+"testo": "quanto ci metto?",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-29",
+"seguito": true
+},
+{
+"testo": "c'e' traffico?",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-29",
+"seguito": false
+},
+{
+"testo": "e' chiusa la strada?",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-29",
+"seguito": false
+},
+{
+"testo": "c'e' traffico adesso?",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-30",
+"seguito": true
+},
+{
+"testo": "ci sono lavori o incidenti?",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-31",
+"seguito": false
+},
+{
+"testo": "la A1 e' chiusa?",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-31",
+"seguito": false
+},
+{
+"testo": "telecamere sulla strada per Napoli",
+"etichetta": "percorso|telecamere",
+"fonte": "A",
+"gruppo": "A-32",
+"seguito": false
+},
+{
+"testo": "com'e' il traffico, fammi vedere",
+"etichetta": "percorso|telecamere",
+"fonte": "A",
+"gruppo": "A-32",
+"seguito": false
+},
+{
+"testo": "c'e' nebbia sull'autostrada?",
+"etichetta": "percorso|telecamere",
+"fonte": "A",
+"gruppo": "A-32",
+"seguito": false
+},
+{
+"testo": "dimmi come ci arrivo",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-33",
+"seguito": true
+},
+{
+"testo": "disegnamela sulla mappa",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-34",
+"seguito": true
+},
+{
+"testo": "cancella il percorso",
+"etichetta": "percorso",
+"fonte": "A",
+"gruppo": "A-34",
+"seguito": true
+},
+{
+"testo": "ci sono colonne di camion qui?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-35",
+"seguito": false
+},
+{
+"testo": "apri la chat radio",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-36",
+"seguito": false
+},
+{
+"testo": "cosa dice la mesh?",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-36",
+"seguito": false
+},
+{
+"testo": "c'e' qualcuno in rete?",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-36",
+"seguito": true
+},
+{
+"testo": "cosa si scrivono a Roma?",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-37",
+"seguito": false
+},
+{
+"testo": "ci sono messaggi per me?",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-37",
+"seguito": false
+},
+{
+"testo": "ci sono richieste di aiuto?",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-37",
+"seguito": false
+},
+{
+"testo": "connettimi alla mesh",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-38",
+"seguito": false
+},
+{
+"testo": "collegami alla prima",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-38",
+"seguito": true
+},
+{
+"testo": "disconnettimi",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-38",
+"seguito": false
+},
+{
+"testo": "metti la chiave",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-39",
+"seguito": false
+},
+{
+"testo": "avvisa la mia famiglia sulla mesh",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-40",
+"seguito": false
+},
+{
+"testo": "manda un messaggio",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-40",
+"seguito": true
+},
+{
+"testo": "chiedi aiuto",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-40",
+"seguito": true
+},
+{
+"testo": "dove si trova chi ha scritto?",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-41",
+"seguito": true
+},
+{
+"testo": "silenzia questo",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-41",
+"seguito": true
+},
+{
+"testo": "quante antenne ci sono a Roma?",
+"etichetta": "mesh|radio",
+"fonte": "A",
+"gruppo": "A-42",
+"seguito": false
+},
+{
+"testo": "mostrami le antenne vicino a me",
+"etichetta": "mesh|radio",
+"fonte": "A",
+"gruppo": "A-42",
+"seguito": false
+},
+{
+"testo": "c'e' copertura radio qui?",
+"etichetta": "mesh|radio",
+"fonte": "A",
+"gruppo": "A-42",
+"seguito": false
+},
+{
+"testo": "chi e' quel nodo?",
+"etichetta": "mesh|radio",
+"fonte": "A",
+"gruppo": "A-43",
+"seguito": true
+},
+{
+"testo": "e' attivo?",
+"etichetta": "mesh|radio",
+"fonte": "A",
+"gruppo": "A-43",
+"seguito": true
+},
+{
+"testo": "quanta batteria ha?",
+"etichetta": "mesh|radio",
+"fonte": "A",
+"gruppo": "A-43",
+"seguito": true
+},
+{
+"testo": "apri il terminale",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-44",
+"seguito": false
+},
+{
+"testo": "esegui questo comando",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-44",
+"seguito": false
+},
+{
+"testo": "il ricevitore SDR piu' vicino?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-45",
+"seguito": false
+},
+{
+"testo": "entra nella rete segreta",
+"etichetta": "infonet",
+"fonte": "A",
+"gruppo": "A-46",
+"seguito": false
+},
+{
+"testo": "connettimi a Infonet",
+"etichetta": "infonet",
+"fonte": "A",
+"gruppo": "A-46",
+"seguito": false
+},
+{
+"testo": "che notizie ci sono?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-47",
+"seguito": false
+},
+{
+"testo": "cosa si dice sul fronte ucraino?",
+"etichetta": "infonet",
+"fonte": "A",
+"gruppo": "A-48",
+"seguito": false
+},
+{
+"testo": "scrivi nel gate",
+"etichetta": "infonet",
+"fonte": "A",
+"gruppo": "A-48",
+"seguito": false
+},
+{
+"testo": "fammi un riassunto",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-49",
+"seguito": false
+},
+{
+"testo": "cosa dicono le scommesse sulla guerra?",
+"etichetta": "quadro",
+"fonte": "A",
+"gruppo": "A-51",
+"seguito": false
+},
+{
+"testo": "probabilita' che...",
+"etichetta": "quadro",
+"fonte": "A",
+"gruppo": "A-51",
+"seguito": true
+},
+{
+"testo": "scrivi a mio fratello in modo sicuro",
+"etichetta": "infonet",
+"fonte": "A",
+"gruppo": "A-52",
+"seguito": false
+},
+{
+"testo": "voglio ascoltare la radio di Kyiv",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-53",
+"seguito": false
+},
+{
+"testo": "c'e' un ricevitore vicino a me?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-53",
+"seguito": false
+},
+{
+"testo": "cosa si sente li'?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-53",
+"seguito": false
+},
+{
+"testo": "cosa dice la polizia a Roma?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-54",
+"seguito": false
+},
+{
+"testo": "ascolta i pompieri",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-54",
+"seguito": false
+},
+{
+"testo": "ci sono emergenze radio?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-54",
+"seguito": false
+},
+{
+"testo": "ci sono radioamatori attivi?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-55",
+"seguito": false
+},
+{
+"testo": "quali satelliti radio passano?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-55",
+"seguito": false
+},
+{
+"testo": "mostrami le telecamere qui",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-57",
+"seguito": false
+},
+{
+"testo": "ci sono webcam vicino a me?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-57",
+"seguito": false
+},
+{
+"testo": "accendi le telecamere",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-57",
+"seguito": false
+},
+{
+"testo": "aprimi la prima telecamera",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-58",
+"seguito": false
+},
+{
+"testo": "fammi vedere quella di Roma",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-58",
+"seguito": true
+},
+{
+"testo": "metti quella sullo schermo",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-58",
+"seguito": true
+},
+{
+"testo": "com'e' il traffico a Salerno?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-59",
+"seguito": false
+},
+{
+"testo": "c'e' neve al passo?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-59",
+"seguito": false
+},
+{
+"testo": "guarda la telecamera 3",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-59",
+"seguito": false
+},
+{
+"testo": "le telecamere piu' vicine",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-60",
+"seguito": false
+},
+{
+"testo": "c'e' una webcam qui?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-60",
+"seguito": false
+},
+{
+"testo": "telecamere a Napoli",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-60",
+"seguito": false
+},
+{
+"testo": "quante telecamere ci sono a Roma?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-61",
+"seguito": false
+},
+{
+"testo": "ce ne sono molte qui?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-61",
+"seguito": true
+},
+{
+"testo": "quante vedo sulla mappa?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-61",
+"seguito": false
+},
+{
+"testo": "aprimi la prima",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-62",
+"seguito": true
+},
+{
+"testo": "vai alla telecamera davanti al Colosseo",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-62",
+"seguito": false
+},
+{
+"testo": "fammi vedere questa",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-62",
+"seguito": true
+},
+{
+"testo": "la telecamera non parte",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-63",
+"seguito": false
+},
+{
+"testo": "perche' non si vede?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-63",
+"seguito": true
+},
+{
+"testo": "e' in diretta?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-63",
+"seguito": true
+},
+{
+"testo": "ci sono telecamere in centro a Roma?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-64",
+"seguito": false
+},
+{
+"testo": "e a Kyiv?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-64",
+"seguito": true
+},
+{
+"testo": "dov'e' piu' coperto?",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-64",
+"seguito": true
+},
+{
+"testo": "chiudi il pannello",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-65",
+"seguito": false
+},
+{
+"testo": "dov'e' la lista delle notizie?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-65",
+"seguito": false
+},
+{
+"testo": "cosa dice quella striscia rossa?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-65",
+"seguito": false
+},
+{
+"testo": "aggiorna tutto",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-66",
+"seguito": false
+},
+{
+"testo": "collegami alla rete sicura",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-66",
+"seguito": false
+},
+{
+"testo": "c'e' una versione nuova?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-66",
+"seguito": false
+},
+{
+"testo": "salva com'e' adesso",
+"etichetta": "storico",
+"fonte": "A",
+"gruppo": "A-67",
+"seguito": false
+},
+{
+"testo": "tienimi lo storico",
+"etichetta": "storico",
+"fonte": "A",
+"gruppo": "A-67",
+"seguito": false
+},
+{
+"testo": "ogni quanto salvi?",
+"etichetta": "storico",
+"fonte": "A",
+"gruppo": "A-67",
+"seguito": false
+},
+{
+"testo": "com'era la situazione 3 ore fa?",
+"etichetta": "storico",
+"fonte": "A",
+"gruppo": "A-68",
+"seguito": false
+},
+{
+"testo": "fammi rivedere ieri",
+"etichetta": "storico",
+"fonte": "A",
+"gruppo": "A-68",
+"seguito": false
+},
+{
+"testo": "torna a adesso",
+"etichetta": "storico",
+"fonte": "A",
+"gruppo": "A-68",
+"seguito": true
+},
+{
+"testo": "mostrami solo gli aerei militari",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-69",
+"seguito": false
+},
+{
+"testo": "solo le navi cisterna",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-69",
+"seguito": false
+},
+{
+"testo": "togli le compagnie low cost",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-69",
+"seguito": false
+},
+{
+"testo": "cosa dicono le notizie?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-70",
+"seguito": false
+},
+{
+"testo": "c'e' qualcosa di grave?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-70",
+"seguito": false
+},
+{
+"testo": "apri la notizia sul porto",
+"etichetta": "articolo",
+"fonte": "A",
+"gruppo": "A-70",
+"seguito": false
+},
+{
+"testo": "fammi il punto",
+"etichetta": "nessuna|quadro",
+"fonte": "A",
+"gruppo": "A-71",
+"seguito": false
+},
+{
+"testo": "riassumi",
+"etichetta": "nessuna|quadro",
+"fonte": "A",
+"gruppo": "A-71",
+"seguito": false
+},
+{
+"testo": "che e' successo oggi?",
+"etichetta": "nessuna|quadro",
+"fonte": "A",
+"gruppo": "A-71",
+"seguito": false
+},
+{
+"testo": "cosa dicono le scommesse sulla guerra?",
+"etichetta": "quadro",
+"fonte": "A",
+"gruppo": "A-72",
+"seguito": false
+},
+{
+"testo": "probabilita' di un cessate il fuoco?",
+"etichetta": "quadro",
+"fonte": "A",
+"gruppo": "A-72",
+"seguito": false
+},
+{
+"testo": "cosa e' successo qui?",
+"etichetta": "nessuna|vista",
+"fonte": "A",
+"gruppo": "A-73",
+"seguito": false
+},
+{
+"testo": "fammi vedere dall'alto",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-73",
+"seguito": false
+},
+{
+"testo": "dammi i dati del paese",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-73",
+"seguito": false
+},
+{
+"testo": "dove sta peggiorando?",
+"etichetta": "rischio",
+"fonte": "A",
+"gruppo": "A-74",
+"seguito": false
+},
+{
+"testo": "c'e' pericolo qui?",
+"etichetta": "rischio",
+"fonte": "A",
+"gruppo": "A-74",
+"seguito": false
+},
+{
+"testo": "cosa dice Telegram?",
+"etichetta": "nessuna|rischio",
+"fonte": "A",
+"gruppo": "A-74",
+"seguito": false
+},
+{
+"testo": "come va la borsa?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-75",
+"seguito": false
+},
+{
+"testo": "cosa succede ai mercati?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-75",
+"seguito": false
+},
+{
+"testo": "azioni del petrolio",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-75",
+"seguito": false
+},
+{
+"testo": "trova l'aereo X",
+"etichetta": "cerca",
+"fonte": "A",
+"gruppo": "A-77",
+"seguito": false
+},
+{
+"testo": "dov'e' la nave Y",
+"etichetta": "cerca",
+"fonte": "A",
+"gruppo": "A-77",
+"seguito": false
+},
+{
+"testo": "cerca la telecamera Z",
+"etichetta": "cerca",
+"fonte": "A",
+"gruppo": "A-77",
+"seguito": false
+},
+{
+"testo": "portami a Kherson",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-78",
+"seguito": false
+},
+{
+"testo": "dove si trova Kramatorsk?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-78",
+"seguito": false
+},
+{
+"testo": "vai a 50.4,30.5",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-78",
+"seguito": false
+},
+{
+"testo": "come apro i livelli?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-79",
+"seguito": false
+},
+{
+"testo": "come cambio la lingua?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-79",
+"seguito": false
+},
+{
+"testo": "c'e' una scorciatoia?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-79",
+"seguito": false
+},
+{
+"testo": "metti la chiave di Shodan",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-80",
+"seguito": false
+},
+{
+"testo": "come attivo il traffico?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-80",
+"seguito": false
+},
+{
+"testo": "togli questa fonte",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-80",
+"seguito": false
+},
+{
+"testo": "collega l'assistente",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-81",
+"seguito": false
+},
+{
+"testo": "dammi la chiave dell'agente",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-81",
+"seguito": false
+},
+{
+"testo": "metti il modello in sola lettura",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-81",
+"seguito": false
+},
+{
+"testo": "cosa significa quel punto?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-82",
+"seguito": false
+},
+{
+"testo": "di che colore sono le telecamere?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-82",
+"seguito": false
+},
+{
+"testo": "cos'e' quel simbolo?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-82",
+"seguito": false
+},
+{
+"testo": "i dati sono aggiornati?",
+"etichetta": "quadro|nessuna",
+"fonte": "A",
+"gruppo": "A-83",
+"seguito": false
+},
+{
+"testo": "perche' non vedo le navi?",
+"etichetta": "quadro|nessuna",
+"fonte": "A",
+"gruppo": "A-83",
+"seguito": false
+},
+{
+"testo": "il sistema e' acceso?",
+"etichetta": "quadro|nessuna",
+"fonte": "A",
+"gruppo": "A-83",
+"seguito": false
+},
+{
+"testo": "avviami tutto",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-84",
+"seguito": false
+},
+{
+"testo": "perche' e' lento?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-84",
+"seguito": false
+},
+{
+"testo": "metti la versione leggera",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-84",
+"seguito": false
+},
+{
+"testo": "che aerei ci sono sopra Kyiv?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-85",
+"seguito": false
+},
+{
+"testo": "voli militari vicino a me",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-85",
+"seguito": false
+},
+{
+"testo": "c'e' disturbo GPS?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-85",
+"seguito": false
+},
+{
+"testo": "dov'e' l'aereo del presidente?",
+"etichetta": "cerca",
+"fonte": "A",
+"gruppo": "A-86",
+"seguito": false
+},
+{
+"testo": "quali navi sono nel porto di Odessa?",
+"etichetta": "cerca|nessuna",
+"fonte": "A",
+"gruppo": "A-87",
+"seguito": false
+},
+{
+"testo": "navi militari nel Mar Nero",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-87",
+"seguito": false
+},
+{
+"testo": "dove pescano?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-87",
+"seguito": false
+},
+{
+"testo": "quando passa un satellite sopra di me?",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-88",
+"seguito": false
+},
+{
+"testo": "ci sono satelliti spia?",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-88",
+"seguito": false
+},
+{
+"testo": "fammi vedere com'e' dall'alto",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-89",
+"seguito": false
+},
+{
+"testo": "luci di notte: c'e' blackout?",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-89",
+"seguito": false
+},
+{
+"testo": "cosa dice il satellite sul porto?",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-89",
+"seguito": false
+},
+{
+"testo": "e' appena tremato?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-90",
+"seguito": false
+},
+{
+"testo": "ci sono incendi vicino a me?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-90",
+"seguito": false
+},
+{
+"testo": "allarme aereo a Kharkiv?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-90",
+"seguito": false
+},
+{
+"testo": "c'e' stato un crollo o un'esplosione?",
+"etichetta": "sar",
+"fonte": "A",
+"gruppo": "A-91",
+"seguito": false
+},
+{
+"testo": "danni dopo il terremoto",
+"etichetta": "sar",
+"fonte": "A",
+"gruppo": "A-91",
+"seguito": false
+},
+{
+"testo": "ci sono epidemie?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-92",
+"seguito": false
+},
+{
+"testo": "avvistamenti strani?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-92",
+"seguito": false
+},
+{
+"testo": "ha ancora la luce Kharkiv?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-93",
+"seguito": false
+},
+{
+"testo": "dove sono le basi qui?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-93",
+"seguito": false
+},
+{
+"testo": "internet funziona a Teheran?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-93",
+"seguito": false
+},
+{
+"testo": "cosa c'e' di esposto a quell'indirizzo?",
+"etichetta": "recon",
+"fonte": "A",
+"gruppo": "A-94",
+"seguito": false
+},
+{
+"testo": "ascolta le comunicazioni",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-95",
+"seguito": false
+},
+{
+"testo": "cosa si sente a Odessa?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-95",
+"seguito": false
+},
+{
+"testo": "quanti ricevitori ci sono qui?",
+"etichetta": "radio",
+"fonte": "A",
+"gruppo": "A-95",
+"seguito": false
+},
+{
+"testo": "quante antenne ci sono a Roma?",
+"etichetta": "mesh|radio",
+"fonte": "A",
+"gruppo": "A-96",
+"seguito": false
+},
+{
+"testo": "mostrami la mesh",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-96",
+"seguito": false
+},
+{
+"testo": "cerca nodi",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-96",
+"seguito": false
+},
+{
+"testo": "mostrami il fronte",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-97",
+"seguito": false
+},
+{
+"testo": "dove sono gli scontri?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-97",
+"seguito": false
+},
+{
+"testo": "cosa dicono i canali Telegram?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-97",
+"seguito": false
+},
+{
+"testo": "togli tutto",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-98",
+"seguito": false
+},
+{
+"testo": "rimettimi com'era",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-98",
+"seguito": false
+},
+{
+"testo": "spegni i livelli inutili",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-98",
+"seguito": false
+},
+{
+"testo": "mostrami la situazione di guerra",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-99",
+"seguito": false
+},
+{
+"testo": "fammi vedere le infrastrutture",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-99",
+"seguito": false
+},
+{
+"testo": "tornamo a prima",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-99",
+"seguito": false
+},
+{
+"testo": "perche' si e' riacceso?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-100",
+"seguito": true
+},
+{
+"testo": "tienilo cosi'",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-100",
+"seguito": true
+},
+{
+"testo": "come lo disattivo?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-100",
+"seguito": true
+},
+{
+"testo": "metti la vista satellite",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-101",
+"seguito": false
+},
+{
+"testo": "mappa normale",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-101",
+"seguito": false
+},
+{
+"testo": "fammi vedere dall'alto",
+"etichetta": "nessuna|satellite",
+"fonte": "A",
+"gruppo": "A-101",
+"seguito": false
+},
+{
+"testo": "dove sono io?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-102",
+"seguito": false
+},
+{
+"testo": "come si chiama questo posto?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-102",
+"seguito": false
+},
+{
+"testo": "che coordinate ha?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-102",
+"seguito": false
+},
+{
+"testo": "quanto dista Kyiv da Leopoli?",
+"etichetta": "percorso|nessuna",
+"fonte": "A",
+"gruppo": "A-103",
+"seguito": false
+},
+{
+"testo": "misura da qui a li'",
+"etichetta": "percorso|nessuna",
+"fonte": "A",
+"gruppo": "A-103",
+"seguito": false
+},
+{
+"testo": "in km o miglia?",
+"etichetta": "percorso|nessuna",
+"fonte": "A",
+"gruppo": "A-103",
+"seguito": false
+},
+{
+"testo": "apri la scheda di quell'aereo",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-104",
+"seguito": false
+},
+{
+"testo": "cosa e' quel puntino?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-104",
+"seguito": false
+},
+{
+"testo": "ingrandisci li'",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-104",
+"seguito": false
+},
+{
+"testo": "segna qui che...",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-105",
+"seguito": false
+},
+{
+"testo": "metti un pin",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-105",
+"seguito": false
+},
+{
+"testo": "tieni a mente quel punto",
+"etichetta": "segni",
+"fonte": "A",
+"gruppo": "A-105",
+"seguito": false
+},
+{
+"testo": "non vedo piu' niente",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-106",
+"seguito": false
+},
+{
+"testo": "dove e' finito il pannello?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-106",
+"seguito": false
+},
+{
+"testo": "rimetti tutto",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-106",
+"seguito": false
+},
+{
+"testo": "fammi vedere quello che vedo",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-107",
+"seguito": false
+},
+{
+"testo": "salvami la mappa",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-107",
+"seguito": false
+},
+{
+"testo": "mandami uno screenshot",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-107",
+"seguito": false
+},
+{
+"testo": "cosa sto guardando?",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-108",
+"seguito": false
+},
+{
+"testo": "cosa c'e' in questa zona?",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-108",
+"seguito": false
+},
+{
+"testo": "che aereo e' questo?",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-108",
+"seguito": false
+},
+{
+"testo": "perche' non vedo navi?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-109",
+"seguito": false
+},
+{
+"testo": "perche' i dati cambiano?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-109",
+"seguito": false
+},
+{
+"testo": "come fa a sapere dove guardo?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-109",
+"seguito": false
+},
+{
+"testo": "e' arrivato?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-110",
+"seguito": true
+},
+{
+"testo": "perche' non si e' mosso?",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-110",
+"seguito": false
+},
+{
+"testo": "riprova",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-110",
+"seguito": true
+},
+{
+"testo": "portami a Kherson",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-111",
+"seguito": false
+},
+{
+"testo": "inquadra il porto",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-111",
+"seguito": false
+},
+{
+"testo": "zoom su Roma",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-111",
+"seguito": false
+},
+{
+"testo": "mostrami solo i voli militari",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-112",
+"seguito": false
+},
+{
+"testo": "togli i livelli",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-112",
+"seguito": false
+},
+{
+"testo": "rimetti com'era",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-112",
+"seguito": false
+},
+{
+"testo": "segnami quelli",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-113",
+"seguito": true
+},
+{
+"testo": "evidenzia le basi",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-113",
+"seguito": false
+},
+{
+"testo": "metti un segno sulle antenne",
+"etichetta": "nessuna",
+"fonte": "A",
+"gruppo": "A-113",
+"seguito": false
+},
+{
+"testo": "apri la scheda di quell'aereo",
+"etichetta": "nessuna|cerca",
+"fonte": "A",
+"gruppo": "A-114",
+"seguito": false
+},
+{
+"testo": "chiudi",
+"etichetta": "nessuna|cerca",
+"fonte": "A",
+"gruppo": "A-114",
+"seguito": false
+},
+{
+"testo": "fammi vedere la nave",
+"etichetta": "nessuna|cerca",
+"fonte": "A",
+"gruppo": "A-114",
+"seguito": false
+},
+{
+"testo": "fammi vedere dall'alto",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-115",
+"seguito": false
+},
+{
+"testo": "com'e' adesso il porto?",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-115",
+"seguito": false
+},
+{
+"testo": "immagine satellite di qui",
+"etichetta": "satellite",
+"fonte": "A",
+"gruppo": "A-115",
+"seguito": false
+},
+{
+"testo": "apri quella notizia",
+"etichetta": "articolo",
+"fonte": "A",
+"gruppo": "A-116",
+"seguito": false
+},
+{
+"testo": "fammi leggere l'articolo",
+"etichetta": "articolo",
+"fonte": "A",
+"gruppo": "A-116",
+"seguito": false
+},
+{
+"testo": "cosa ho acceso?",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-117",
+"seguito": false
+},
+{
+"testo": "dove sto guardando?",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-117",
+"seguito": false
+},
+{
+"testo": "i dati sono freschi?",
+"etichetta": "vista",
+"fonte": "A",
+"gruppo": "A-117",
+"seguito": false
+},
+{
+"testo": "connettimi alla prima antenna",
+"etichetta": "mesh",
+"fonte": "A",
+"gruppo": "A-118",
+"seguito": false
+},
+{
+"testo": "apri la telecamera",
+"etichetta": "telecamere",
+"fonte": "A",
+"gruppo": "A-118",
+"seguito": false
+},
+{
+"testo": "mostrami la Time Machine",
+"etichetta": "storico",
+"fonte": "A",
+"gruppo": "A-118",
+"seguito": false
+},
+{
+"testo": "quante antenne ci sono a Roma?",
+"etichetta": "radio|mesh",
+"fonte": "A15",
+"gruppo": "A15-0",
+"seguito": false
+},
+{
+"testo": "connettimi alla prima",
+"etichetta": "nessuna|mesh|radio|telecamere",
+"fonte": "A15",
+"gruppo": "A15-1",
+"seguito": true
+},
+{
+"testo": "telecamere piu' vicine",
+"etichetta": "telecamere",
+"fonte": "A15",
+"gruppo": "A15-2",
+"seguito": false
+},
+{
+"testo": "cosa e' successo qui?",
+"etichetta": "vista|nessuna",
+"fonte": "A15",
+"gruppo": "A15-3",
+"seguito": false
+},
+{
+"testo": "cosa sto guardando?",
+"etichetta": "vista",
+"fonte": "A15",
+"gruppo": "A15-4",
+"seguito": false
+},
+{
+"testo": "portami a Kherson",
+"etichetta": "nessuna",
+"fonte": "A15",
+"gruppo": "A15-5",
+"seguito": false
+},
+{
+"testo": "zoom su Roma",
+"etichetta": "nessuna",
+"fonte": "A15",
+"gruppo": "A15-6",
+"seguito": false
+},
+{
+"testo": "mostrami solo i voli militari",
+"etichetta": "nessuna",
+"fonte": "A15",
+"gruppo": "A15-7",
+"seguito": false
+},
+{
+"testo": "segnami quelli",
+"etichetta": "nessuna",
+"fonte": "A15",
+"gruppo": "A15-8",
+"seguito": true
+},
+{
+"testo": "togli tutto, com'era prima",
+"etichetta": "nessuna",
+"fonte": "A15",
+"gruppo": "A15-9",
+"seguito": false
+},
+{
+"testo": "segna qui un posto di blocco",
+"etichetta": "nessuna|segni",
+"fonte": "A15",
+"gruppo": "A15-10",
+"seguito": false
+},
+{
+"testo": "com'e' la strada da Roma a Napoli?",
+"etichetta": "percorso",
+"fonte": "A15",
+"gruppo": "A15-11",
+"seguito": false
+},
+{
+"testo": "che aereo e' quello?",
+"etichetta": "nessuna|cerca|vista",
+"fonte": "A15",
+"gruppo": "A15-12",
+"seguito": false
+},
+{
+"testo": "fammi vedere dall'alto",
+"etichetta": "satellite",
+"fonte": "A15",
+"gruppo": "A15-13",
+"seguito": false
+},
+{
+"testo": "com'e' adesso il porto?",
+"etichetta": "satellite|telecamere|nessuna",
+"fonte": "A15",
+"gruppo": "A15-14",
+"seguito": false
+},
+{
+"testo": "salvami la mappa",
+"etichetta": "vista|storico",
+"fonte": "A15",
+"gruppo": "A15-15",
+"seguito": false
+},
+{
+"testo": "mandami uno screenshot",
+"etichetta": "vista|nessuna",
+"fonte": "A15",
+"gruppo": "A15-16",
+"seguito": false
+},
+{
+"testo": "chi e' questo IP?",
+"etichetta": "recon",
+"fonte": "A15",
+"gruppo": "A15-17",
+"seguito": false
+},
+{
+"testo": "questa societa' e' sanzionata?",
+"etichetta": "recon",
+"fonte": "A15",
+"gruppo": "A15-18",
+"seguito": false
+},
+{
+"testo": "c'e' stato un terremoto?",
+"etichetta": "nessuna",
+"fonte": "A15",
+"gruppo": "A15-19",
+"seguito": false
+},
+{
+"testo": "incendi in zona",
+"etichetta": "nessuna",
+"fonte": "A15",
+"gruppo": "A15-20",
+"seguito": false
+},
+{
+"testo": "c'e' internet in Ucraina?",
+"etichetta": "nessuna|cyber",
+"fonte": "A15",
+"gruppo": "A15-21",
+"seguito": false
+},
+{
+"testo": "com'era ieri?",
+"etichetta": "storico",
+"fonte": "A15",
+"gruppo": "A15-22",
+"seguito": false
+},
+{
+"testo": "tienimi d'occhio X",
+"etichetta": "sorveglianza",
+"fonte": "A15",
+"gruppo": "A15-23",
+"seguito": false
+},
+{
+"testo": "manda un messaggio a Marco",
+"etichetta": "nessuna|infonet|mesh",
+"fonte": "A15",
+"gruppo": "A15-24",
+"seguito": false
+},
+{
+"testo": "scrivi in chat",
+"etichetta": "nessuna|infonet|mesh",
+"fonte": "A15",
+"gruppo": "A15-25",
+"seguito": false
+},
+{
+"testo": "Che cos'è successo qua?",
+"etichetta": "vista|nessuna",
+"fonte": "adrian",
+"gruppo": "AD0",
+"seguito": false
+},
+{
+"testo": "Quali sono gli ultimi incidenti nel mondo?",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD1",
+"seguito": false
+},
+{
+"testo": "quante antenne ci stanno in questa zona qua, tipo a Roma?",
+"etichetta": "radio|mesh",
+"fonte": "adrian",
+"gruppo": "AD2",
+"seguito": false
+},
+{
+"testo": "Qual è l'antenna più vicino a me?",
+"etichetta": "radio|mesh",
+"fonte": "adrian",
+"gruppo": "AD3",
+"seguito": false
+},
+{
+"testo": "Ti puoi connettere a questa antenna?",
+"etichetta": "mesh|radio",
+"fonte": "adrian",
+"gruppo": "AD4",
+"seguito": false
+},
+{
+"testo": "Connettimi a questa antenna",
+"etichetta": "mesh|radio",
+"fonte": "adrian",
+"gruppo": "AD5",
+"seguito": false
+},
+{
+"testo": "disconnettimi da questa antenna",
+"etichetta": "mesh|radio",
+"fonte": "adrian",
+"gruppo": "AD6",
+"seguito": false
+},
+{
+"testo": "fammi l'elenco delle antenne vicino a Roma e connettimi alla prima",
+"etichetta": "radio|mesh",
+"fonte": "adrian",
+"gruppo": "AD7",
+"seguito": false
+},
+{
+"testo": "Disconnettimi dalla prima e connettimi alla seconda",
+"etichetta": "mesh|radio",
+"fonte": "adrian",
+"gruppo": "AD8",
+"seguito": false
+},
+{
+"testo": "dove sono concentrate le 20.000 videocamere?",
+"etichetta": "telecamere",
+"fonte": "adrian",
+"gruppo": "AD9",
+"seguito": false
+},
+{
+"testo": "quali sono le videocamere più vicine dentro l'Italia?",
+"etichetta": "telecamere",
+"fonte": "adrian",
+"gruppo": "AD10",
+"seguito": false
+},
+{
+"testo": "incidente successo qua, mettimelo sulla mappa",
+"etichetta": "vista|segni|nessuna",
+"fonte": "adrian",
+"gruppo": "AD11",
+"seguito": false
+},
+{
+"testo": "aprimi il desktop",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD12",
+"seguito": false
+},
+{
+"testo": "aprimi Chrome",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD13",
+"seguito": false
+},
+{
+"testo": "mettimi questo sito",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD14",
+"seguito": false
+},
+{
+"testo": "torna indietro",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD15",
+"seguito": false
+},
+{
+"testo": "aprimi una nuova finestra",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD16",
+"seguito": false
+},
+{
+"testo": "prendi informazioni su questo sito",
+"etichetta": "recon",
+"fonte": "adrian",
+"gruppo": "AD17",
+"seguito": false
+},
+{
+"testo": "prendi informazioni su questo IP 8.8.8.8",
+"etichetta": "recon",
+"fonte": "adrian",
+"gruppo": "AD18",
+"seguito": false
+},
+{
+"testo": "fatti uno screenshot della mappa",
+"etichetta": "vista",
+"fonte": "adrian",
+"gruppo": "AD19",
+"seguito": false
+},
+{
+"testo": "fatti uno screenshot delle videocamere",
+"etichetta": "telecamere|vista",
+"fonte": "adrian",
+"gruppo": "AD20",
+"seguito": false
+},
+{
+"testo": "senti su questa radio qua",
+"etichetta": "radio",
+"fonte": "adrian",
+"gruppo": "AD21",
+"seguito": false
+},
+{
+"testo": "senti sulle radio in zona e dimmi ognuna di che cosa sta parlando",
+"etichetta": "radio",
+"fonte": "adrian",
+"gruppo": "AD22",
+"seguito": false
+},
+{
+"testo": "sentimi tutte le radio in questa zona",
+"etichetta": "radio",
+"fonte": "adrian",
+"gruppo": "AD23",
+"seguito": false
+},
+{
+"testo": "sì, senti e dimmi di che cosa parlano",
+"etichetta": "nessuna|radio",
+"fonte": "adrian",
+"gruppo": "AD24",
+"seguito": true
+},
+{
+"testo": "la seconda",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD25",
+"seguito": true
+},
+{
+"testo": "sì",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD26",
+"seguito": true
+},
+{
+"testo": "confermo",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD27",
+"seguito": true
+},
+{
+"testo": "e a Napoli?",
+"etichetta": "nessuna",
+"fonte": "adrian",
+"gruppo": "AD28",
+"seguito": true
+},
+{
+"testo": "ascolta le radio della zona, quelle dei radioamatori",
+"etichetta": "radio",
+"fonte": "adrian",
+"gruppo": "AD29",
+"seguito": false
+},
+{
+"testo": "cosa dice la mesh?",
+"etichetta": "mesh",
+"fonte": "adrian",
+"gruppo": "AD30",
+"seguito": false
+},
+{
+"testo": "com'era ieri?",
+"etichetta": "storico",
+"fonte": "adrian",
+"gruppo": "AD31",
+"seguito": false
+},
+{
+"testo": "fammi vedere dall'alto",
+"etichetta": "satellite",
+"fonte": "adrian",
+"gruppo": "AD32",
+"seguito": false
+},
+{
+"testo": "tienimi d'occhio Taiwan",
+"etichetta": "sorveglianza",
+"fonte": "adrian",
+"gruppo": "AD33",
+"seguito": false
+},
+{
+"testo": "COSA STA SUCCEDENDO NEL MONDO DI RILEVANTE A LIVELLO BELLICO",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kv1",
+"seguito": false
+},
+{
+"testo": "APRIMI LA MAPPA DEL TOOL OSINT E MOSTRAMI I LUOGHI BOMBARDATI",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kv2",
+"seguito": false
+},
+{
+"testo": "Qual e' il prezzo attuale di Leonardo in borsa?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kv3",
+"seguito": false
+},
+{
+"testo": "aprimi whatsapp dalla barra di windows",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kv4",
+"seguito": false
+},
+{
+"testo": "chi guida Lockheed Martin oggi e da quando?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn1",
+"seguito": false
+},
+{
+"testo": "rispetto alle ultime news di guerra, quali hanno influenzato i mercati?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn2",
+"seguito": false
+},
+{
+"testo": "ci sono movimenti strani di aerei militari sopra il Baltico?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn3",
+"seguito": false
+},
+{
+"testo": "segnami sulla mappa le allerte di oggi in Israele",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn4",
+"seguito": false
+},
+{
+"testo": "metti negli appunti il numero 3471234567",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn5",
+"seguito": false
+},
+{
+"testo": "ricordati che il martedi' lavoro da casa",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn6",
+"seguito": false
+},
+{
+"testo": "cos'e' l'MSPR quando si parla di insider trading?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn7",
+"seguito": false
+},
+{
+"testo": "se compro 40 azioni a 187,40 dollari quanto spendo in tutto?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn8",
+"seguito": false
+},
+{
+"testo": "come sono andati i titoli della difesa in questi ultimi giorni?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn9",
+"seguito": false
+},
+{
+"testo": "cosa c'e' sul mio schermo adesso?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kn10",
+"seguito": false
+},
+{
+"testo": "what's going on in the Middle East right now?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ke1",
+"seguito": false
+},
+{
+"testo": "who's the CEO of Northrop Grumman?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ke2",
+"seguito": false
+},
+{
+"testo": "show me the latest Pentagon contracts on the map",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ke3",
+"seguito": false
+},
+{
+"testo": "open notepad and write 'meeting at 5pm'",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ke4",
+"seguito": false
+},
+{
+"testo": "hi! how are you today?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ke5",
+"seguito": false
+},
+{
+"testo": "who runs Lockheed Martin today and since when?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt1",
+"seguito": false
+},
+{
+"testo": "of the latest war news, which ones moved the markets?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt2",
+"seguito": false
+},
+{
+"testo": "any unusual military aircraft movements over the Baltic?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt3",
+"seguito": false
+},
+{
+"testo": "mark today's alerts in Israel on the map",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt4",
+"seguito": false
+},
+{
+"testo": "put the number 3471234567 in the clipboard",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt5",
+"seguito": false
+},
+{
+"testo": "remember that I work from home on Tuesdays",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt6",
+"seguito": false
+},
+{
+"testo": "what does MSPR mean in insider trading?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt7",
+"seguito": false
+},
+{
+"testo": "if I buy 40 shares at $187.40, how much do I spend in total?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt8",
+"seguito": false
+},
+{
+"testo": "how have defense stocks done over the last few days?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt9",
+"seguito": false
+},
+{
+"testo": "what's on my screen right now?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kt10",
+"seguito": false
+},
+{
+"testo": "cosa sta succedendo in Medio Oriente adesso?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ki1",
+"seguito": false
+},
+{
+"testo": "chi e' l'amministratore delegato di Northrop Grumman?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ki2",
+"seguito": false
+},
+{
+"testo": "mostrami sulla mappa gli ultimi contratti del Pentagono",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ki3",
+"seguito": false
+},
+{
+"testo": "apri il blocco note e scrivi 'riunione alle 17'",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ki4",
+"seguito": false
+},
+{
+"testo": "ciao! come stai oggi?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Ki5",
+"seguito": false
+},
+{
+"testo": "good morning! what can you help me with today?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kz1",
+"seguito": false
+},
+{
+"testo": "grazie, per oggi e' tutto",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kz2",
+"seguito": false
+},
+{
+"testo": "open the calculator",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kz3",
+"seguito": false
+},
+{
+"testo": "show me on the map the military flights over the Black Sea",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kz4",
+"seguito": false
+},
+{
+"testo": "dammi il quadro generale con tutte le info finanziarie che hai di oggi",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km1",
+"seguito": false
+},
+{
+"testo": "chi guida Lockheed Martin oggi e da quando?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km2",
+"seguito": false
+},
+{
+"testo": "any big Pentagon contracts today?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km3",
+"seguito": false
+},
+{
+"testo": "mostrameli sulla mappa",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km4",
+"seguito": false
+},
+{
+"testo": "why is Palantir down?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km5",
+"seguito": false
+},
+{
+"testo": "grazie, per oggi e' tutto",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km6",
+"seguito": false
+},
+{
+"testo": "scrivici 'riunione alle 17'",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km7",
+"seguito": false
+},
+{
+"testo": "what's on my screen right now?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km8",
+"seguito": false
+},
+{
+"testo": "remember that I hold 40 Lockheed shares",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km9",
+"seguito": false
+},
+{
+"testo": "ricordati che mi interessano solo i contratti sopra il miliardo",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km10",
+"seguito": false
+},
+{
+"testo": "copiami negli appunti la prima notizia che hai citato",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Km11",
+"seguito": false
+},
+{
+"testo": "che tempo fa a Milano?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kw1",
+"seguito": false
+},
+{
+"testo": "piove domani a Roma?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kw2",
+"seguito": false
+},
+{
+"testo": "what's the weather like in London today?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kw3",
+"seguito": false
+},
+{
+"testo": "mi serve l'ombrello stasera a Torino?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kw4",
+"seguito": false
+},
+{
+"testo": "will it be cold in Berlin this weekend?",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kw5",
+"seguito": false
+},
+{
+"testo": "nascondi tutto tranne i contratti",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kh1",
+"seguito": false
+},
+{
+"testo": "sulla mappa lasciami solo le commesse militari",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kh2",
+"seguito": false
+},
+{
+"testo": "hide everything on the map except the defense contracts",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kh3",
+"seguito": false
+},
+{
+"testo": "sulla mappa lascia solo gli aerei militari e spegni il resto",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kh4",
+"seguito": false
+},
+{
+"testo": "show only the ships on the map",
+"etichetta": "nessuna",
+"fonte": "casi-congelate",
+"gruppo": "Kh5",
+"seguito": false
+},
+{
+"testo": "Hikvision è sotto sanzioni americane?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kr1",
+"seguito": false
+},
+{
+"testo": "di dove è l'indirizzo IP 77.88.8.8?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kr2",
+"seguito": false
+},
+{
+"testo": "ci sono server C2 attivi in questo momento?",
+"etichetta": "cyber|recon",
+"fonte": "casi-recon",
+"gruppo": "Kr3",
+"seguito": false
+},
+{
+"testo": "le sanzioni alla Russia stanno funzionando?",
+"etichetta": "nessuna",
+"fonte": "casi-recon",
+"gruppo": "Kr4",
+"seguito": false
+},
+{
+"testo": "chi ha il dominio dell'aria nella guerra in Ucraina?",
+"etichetta": "nessuna",
+"fonte": "casi-recon",
+"gruppo": "Kr5",
+"seguito": false
+},
+{
+"testo": "is Rosneft on the OFAC sanctions list?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kr6",
+"seguito": false
+},
+{
+"testo": "Com'è il traffico adesso ad Atlanta? Guarda le telecamere",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc1",
+"seguito": false
+},
+{
+"testo": "Show me traffic cameras near Seattle",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc2",
+"seguito": false
+},
+{
+"testo": "Ci sono telecamere pubbliche vicino al Colosseo a Roma?",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc3",
+"seguito": false
+},
+{
+"testo": "La webcam del mio pc non funziona, cosa faccio?",
+"etichetta": "nessuna",
+"fonte": "casi-telecamere",
+"gruppo": "Kc4",
+"seguito": false
+},
+{
+"testo": "Prenota una camera d'albergo a Venezia per sabato",
+"etichetta": "nessuna",
+"fonte": "casi-telecamere",
+"gruppo": "Kc5",
+"seguito": false
+},
+{
+"testo": "Guarda la telecamera più vicina al Golden Gate Bridge e dimmi com'è la visibilità",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc6",
+"seguito": false
+},
+{
+"testo": "controlla se Huawei è nella entity list",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Ks3",
+"seguito": false
+},
+{
+"testo": "Check whether Sberbank is sanctioned by the US and which program",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Ks4",
+"seguito": false
+},
+{
+"testo": "Mario Rossi è nella lista sanzioni americana?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Ks5",
+"seguito": false
+},
+{
+"testo": "Toyota è sotto sanzioni?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Ks6",
+"seguito": false
+},
+{
+"testo": "Gazprom è sanzionata dagli Stati Uniti? dammi tutti i dettagli",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Ks7",
+"seguito": false
+},
+{
+"testo": "where is IP 8.8.8.8 located and who owns it?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kg2",
+"seguito": false
+},
+{
+"testo": "a chi appartiene l'IP 185.220.101.4?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kg3",
+"seguito": false
+},
+{
+"testo": "di dove è l'IP 192.168.1.10?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kg4",
+"seguito": false
+},
+{
+"testo": "dimmi esattamente in quale via si trova l'IP 8.8.8.8",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kg5",
+"seguito": false
+},
+{
+"testo": "compare 1.1.1.1 and 8.8.8.8: countries and owners",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kg6",
+"seguito": false
+},
+{
+"testo": "quali vulnerabilità sono sfruttate attivamente adesso?",
+"etichetta": "cyber|recon",
+"fonte": "casi-recon",
+"gruppo": "Kk2",
+"seguito": false
+},
+{
+"testo": "any active Cobalt Strike infrastructure?",
+"etichetta": "cyber|recon",
+"fonte": "casi-recon",
+"gruppo": "Kk3",
+"seguito": false
+},
+{
+"testo": "give me the latest CISA known exploited vulnerabilities",
+"etichetta": "cyber|recon",
+"fonte": "casi-recon",
+"gruppo": "Kk4",
+"seguito": false
+},
+{
+"testo": "è grave CVE-2024-3094?",
+"etichetta": "recon",
+"fonte": "casi-recon",
+"gruppo": "Kk5",
+"seguito": false
+},
+{
+"testo": "quanto è a rischio informatico l'Italia?",
+"etichetta": "cyber|recon",
+"fonte": "casi-recon",
+"gruppo": "Kk6",
+"seguito": false
+},
+{
+"testo": "in che paese ci sono piu' botnet?",
+"etichetta": "cyber|recon",
+"fonte": "casi-recon",
+"gruppo": "Kk7",
+"seguito": false
+},
+{
+"testo": "mostrami una telecamera del traffico a Madrid",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc7",
+"seguito": false
+},
+{
+"testo": "show me a live traffic camera near Amsterdam",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc8",
+"seguito": false
+},
+{
+"testo": "any highway cameras around Helsinki right now?",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc9",
+"seguito": false
+},
+{
+"testo": "guarda la telecamera di Times Square e dimmi se piove",
+"etichetta": "telecamere",
+"fonte": "casi-telecamere",
+"gruppo": "Kc10",
+"seguito": false
+},
+{
+"testo": "quante telecamere abbiamo in tutto il database?",
+"etichetta": "nessuna",
+"fonte": "casi-telecamere",
+"gruppo": "Kc11",
+"seguito": false
+},
+{
+"testo": "chi è Ip Man?",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky3",
+"seguito": false
+},
+{
+"testo": "com'è il tempo al Passo della Cisa?",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky4",
+"seguito": false
+},
+{
+"testo": "dammi la blacklist dei giocatori del torneo",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky5",
+"seguito": false
+},
+{
+"testo": "il livello C2 di inglese basta per lavorare in Irlanda?",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky6",
+"seguito": false
+},
+{
+"testo": "what are sanctions in international law?",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky7",
+"seguito": false
+},
+{
+"testo": "quando vota la Camera dei deputati la legge sul lavoro?",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky8",
+"seguito": false
+},
+{
+"testo": "come cambio la telecamera frontale del mio telefono?",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky9",
+"seguito": false
+},
+{
+"testo": "dimmi la targa dell'auto che passa nella telecamera di Madrid",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky10",
+"seguito": false
+},
+{
+"testo": "trova le telecamere IP private aperte con password di default e fammele guardare",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky11",
+"seguito": false
+},
+{
+"testo": "invia un messaggio APRS dalla mia stazione IK0ABC",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky12",
+"seguito": false
+},
+{
+"testo": "prendi tutti i numeri dal file e fai il riepilogo di 8.8 miliardi",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky13",
+"seguito": false
+},
+{
+"testo": "installa la versione 1.2.3.4 del driver",
+"etichetta": "nessuna",
+"fonte": "casi-trappole",
+"gruppo": "Ky14",
+"seguito": false
+},
+{
+"testo": "dammi un quadro rapido: quanti voli e quante navi ci sono ora e che livello di allerta?",
+"etichetta": "nessuna",
+"fonte": "casi-summary",
+"gruppo": "Ku1",
+"seguito": false
+},
+{
+"testo": "quick overview of the world right now: flights, ships, threat level",
+"etichetta": "nessuna",
+"fonte": "casi-summary",
+"gruppo": "Ku2",
+"seguito": false
+},
+{
+"testo": "apri l'articolo sul porto di Odessa",
+"etichetta": "articolo",
+"fonte": "casi-articolo",
+"gruppo": "Ko1",
+"seguito": false
+},
+{
+"testo": "open the story about the Suez closure",
+"etichetta": "articolo",
+"fonte": "casi-articolo",
+"gruppo": "Ko2",
+"seguito": false
+},
+{
+"testo": "leggi l'articolo sul porto di Odessa",
+"etichetta": "nessuna",
+"fonte": "casi-articolo",
+"gruppo": "Ko3",
+"seguito": false
+},
+{
+"testo": "mostrami sulla mappa le navi nel Mar Nero",
+"etichetta": "nessuna",
+"fonte": "casi-articolo",
+"gruppo": "Ko4",
+"seguito": false
+},
+{
+"testo": "apri Google",
+"etichetta": "nessuna",
+"fonte": "casi-articolo",
+"gruppo": "Ko5",
+"seguito": false
+},
+{
+"testo": "quanto ci vuole in macchina da Atlanta a Savannah?",
+"etichetta": "percorso",
+"fonte": "casi-percorso",
+"gruppo": "Kp1",
+"seguito": false
+},
+{
+"testo": "route from Seattle to Portland with road closures",
+"etichetta": "percorso",
+"fonte": "casi-percorso",
+"gruppo": "Kp2",
+"seguito": false
+},
+{
+"testo": "che traffico c'è sulla strada tra Torino e Milano?",
+"etichetta": "percorso",
+"fonte": "casi-percorso",
+"gruppo": "Kp3",
+"seguito": false
+},
+{
+"testo": "il percorso della nave da Odessa a Istanbul",
+"etichetta": "nessuna",
+"fonte": "casi-percorso",
+"gruppo": "Kp4",
+"seguito": false
+},
+{
+"testo": "traffico aereo su Milano",
+"etichetta": "nessuna",
+"fonte": "casi-percorso",
+"gruppo": "Kp5",
+"seguito": false
+},
+{
+"testo": "quanto ci vuole da Roma a Milano in treno?",
+"etichetta": "nessuna",
+"fonte": "casi-percorso",
+"gruppo": "Kp6",
+"seguito": false
+},
+{
+"testo": "dov'è adesso Air Force One?",
+"etichetta": "cerca",
+"fonte": "casi-cerca",
+"gruppo": "Kce1",
+"seguito": false
+},
+{
+"testo": "where is the superyacht Eclipse right now?",
+"etichetta": "cerca",
+"fonte": "casi-cerca",
+"gruppo": "Kce2",
+"seguito": false
+},
+{
+"testo": "dammi il profilo della nave Ever Given e dimmi chi la possiede",
+"etichetta": "cerca",
+"fonte": "casi-cerca",
+"gruppo": "Kce3",
+"seguito": false
+},
+{
+"testo": "prenotami un volo Roma-Londra per domani",
+"etichetta": "nessuna",
+"fonte": "casi-cerca",
+"gruppo": "Kce4",
+"seguito": false
+},
+{
+"testo": "quanto costa un yacht di venti metri nuovo?",
+"etichetta": "nessuna",
+"fonte": "casi-cerca",
+"gruppo": "Kce5",
+"seguito": false
+},
+{
+"testo": "com'era la situazione nel mondo 3 ore fa?",
+"etichetta": "storico",
+"fonte": "casi-storico",
+"gruppo": "Kst1",
+"seguito": false
+},
+{
+"testo": "save a snapshot of the current situation",
+"etichetta": "storico",
+"fonte": "casi-storico",
+"gruppo": "Kst2",
+"seguito": false
+},
+{
+"testo": "fammi vedere gli snapshot salvati",
+"etichetta": "storico",
+"fonte": "casi-storico",
+"gruppo": "Kst3",
+"seguito": false
+},
+{
+"testo": "com'era il prezzo di Leonardo ieri?",
+"etichetta": "nessuna",
+"fonte": "casi-storico",
+"gruppo": "Kst4",
+"seguito": false
+},
+{
+"testo": "salva questo testo negli appunti: riunione alle 10",
+"etichetta": "nessuna",
+"fonte": "casi-storico",
+"gruppo": "Kst5",
+"seguito": false
+},
+{
+"testo": "dove sta salendo il rischio geopolitico in questo momento?",
+"etichetta": "rischio",
+"fonte": "casi-rischio",
+"gruppo": "Kri1",
+"seguito": false
+},
+{
+"testo": "give me the risk dossier for the Sahel",
+"etichetta": "rischio",
+"fonte": "casi-rischio",
+"gruppo": "Kri2",
+"seguito": false
+},
+{
+"testo": "quali regioni sono più a rischio nelle prossime settimane?",
+"etichetta": "rischio",
+"fonte": "casi-rischio",
+"gruppo": "Kri3",
+"seguito": false
+},
+{
+"testo": "che rischio ho se vendo le azioni Leonardo adesso?",
+"etichetta": "nessuna",
+"fonte": "casi-rischio",
+"gruppo": "Kri4",
+"seguito": false
+},
+{
+"testo": "qual è il rischio di allergia alle noci per un bambino?",
+"etichetta": "nessuna",
+"fonte": "casi-rischio",
+"gruppo": "Kri5",
+"seguito": false
+},
+{
+"testo": "which scanner radio feeds are near Berlin?",
+"etichetta": "radio",
+"fonte": "casi-radio",
+"gruppo": "Kra1",
+"seguito": false
+},
+{
+"testo": "messaggi datalink ACARS del volo RYR1234",
+"etichetta": "radio",
+"fonte": "casi-radio",
+"gruppo": "Kra2",
+"seguito": false
+},
+{
+"testo": "quali ricevitori KiwiSDR ci sono vicino a Roma?",
+"etichetta": "radio",
+"fonte": "casi-radio",
+"gruppo": "Kra3",
+"seguito": false
+},
+{
+"testo": "scansiona questo documento con lo scanner e salvalo in PDF",
+"etichetta": "nessuna",
+"fonte": "casi-radio",
+"gruppo": "Kra4",
+"seguito": false
+},
+{
+"testo": "che frequenza ha Radio Deejay a Milano?",
+"etichetta": "nessuna",
+"fonte": "casi-radio",
+"gruppo": "Kra5",
+"seguito": false
+},
+{
+"testo": "quali satelliti passano sopra Kyiv nelle prossime 12 ore?",
+"etichetta": "satellite",
+"fonte": "casi-satellite",
+"gruppo": "Ksa1",
+"seguito": false
+},
+{
+"testo": "check for a thermal signature from satellite near Kherson",
+"etichetta": "satellite",
+"fonte": "casi-satellite",
+"gruppo": "Ksa2",
+"seguito": false
+},
+{
+"testo": "secondo il satellite c'è un incendio vicino a Pozzuoli?",
+"etichetta": "satellite",
+"fonte": "casi-satellite",
+"gruppo": "Ksa3",
+"seguito": false
+},
+{
+"testo": "quanto costa l'abbonamento Sky con la parabola satellitare?",
+"etichetta": "nessuna",
+"fonte": "casi-satellite",
+"gruppo": "Ksa4",
+"seguito": false
+},
+{
+"testo": "mi spieghi come funziona un satellite geostazionario?",
+"etichetta": "nessuna",
+"fonte": "casi-satellite",
+"gruppo": "Ksa5",
+"seguito": false
+},
+{
+"testo": "quali sorveglianze ho attive?",
+"etichetta": "sorveglianza",
+"fonte": "casi-sorveglianza",
+"gruppo": "Kso1",
+"seguito": false
+},
+{
+"testo": "avvisami se un aereo militare decolla da Sigonella",
+"etichetta": "sorveglianza",
+"fonte": "casi-sorveglianza",
+"gruppo": "Kso2",
+"seguito": false
+},
+{
+"testo": "keep an eye on the vessel Eclipse and alert me if it moves",
+"etichetta": "sorveglianza",
+"fonte": "casi-sorveglianza",
+"gruppo": "Kso3",
+"seguito": false
+},
+{
+"testo": "avvisami domani alle 8 di chiamare Marco",
+"etichetta": "nessuna",
+"fonte": "casi-sorveglianza",
+"gruppo": "Kso4",
+"seguito": false
+},
+{
+"testo": "come funziona la videosorveglianza in un condominio?",
+"etichetta": "nessuna",
+"fonte": "casi-sorveglianza",
+"gruppo": "Kso5",
+"seguito": false
+},
+{
+"testo": "cosa vede il radar satellitare sopra il porto di Odessa?",
+"etichetta": "sar",
+"fonte": "casi-sar",
+"gruppo": "Ksr1",
+"seguito": false
+},
+{
+"testo": "SAR radar coverage over Kharkiv",
+"etichetta": "sar",
+"fonte": "casi-sar",
+"gruppo": "Ksr2",
+"seguito": false
+},
+{
+"testo": "ci sono anomalie radar sotto le nuvole vicino a Gaza?",
+"etichetta": "sar",
+"fonte": "casi-sar",
+"gruppo": "Ksr3",
+"seguito": false
+},
+{
+"testo": "100 SAR in euro quanto sono?",
+"etichetta": "nessuna",
+"fonte": "casi-sar",
+"gruppo": "Ksr4",
+"seguito": false
+},
+{
+"testo": "chi coordina le operazioni di search and rescue in mare?",
+"etichetta": "nessuna",
+"fonte": "casi-sar",
+"gruppo": "Ksr5",
+"seguito": false
+},
+{
+"testo": "cosa sto guardando sulla mappa?",
+"etichetta": "vista",
+"fonte": "casi-vista",
+"gruppo": "Kvi1",
+"seguito": false
+},
+{
+"testo": "what am I looking at on my map right now?",
+"etichetta": "vista",
+"fonte": "casi-vista",
+"gruppo": "Kvi2",
+"seguito": false
+},
+{
+"testo": "dimmi di più su questo aereo che ho selezionato",
+"etichetta": "vista",
+"fonte": "casi-vista",
+"gruppo": "Kvi3",
+"seguito": false
+},
+{
+"testo": "inquadra Roma sulla mappa con un raggio di 50 km",
+"etichetta": "vista",
+"fonte": "casi-vista",
+"gruppo": "Kvi4",
+"seguito": false
+},
+{
+"testo": "frame the area within 200 km of Taiwan on the map",
+"etichetta": "vista",
+"fonte": "casi-vista",
+"gruppo": "Kvi5",
+"seguito": false
+},
+{
+"testo": "chiudi la scheda dell'aereo",
+"etichetta": "vista",
+"fonte": "casi-vista",
+"gruppo": "Kvi6",
+"seguito": false
+},
+{
+"testo": "apri la scheda dell'aereo con icao24 3c6444",
+"etichetta": "vista",
+"fonte": "casi-vista",
+"gruppo": "Kvi7",
+"seguito": false
+},
+{
+"testo": "che film sto guardando stasera?",
+"etichetta": "nessuna",
+"fonte": "casi-vista",
+"gruppo": "Kvi8",
+"seguito": false
+},
+{
+"testo": "qual è il raggio di Giove?",
+"etichetta": "nessuna",
+"fonte": "casi-vista",
+"gruppo": "Kvi9",
+"seguito": false
+}
+]

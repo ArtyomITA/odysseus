@@ -567,6 +567,102 @@ def schemi_4b(domanda: str, fl=None, messaggi=None) -> list:
     return [copy.deepcopy(per_nome[n]) for n in voluti if n in per_nome]
 
 
+# "instrada2" (8 dic, T30, S1 di FABLE-VERIFICA): le regex di coda capiscono il 14% delle frasi comuni (banco U, criteri,
+# PARTE A). Tre stadi: (1) ordini secchi da tabella (comandi del PC o "la seconda": niente strumenti di coda, li tratta S2);
+# (2) classificatore piccolo su CPU, n-grammi di caratteri + testa lineare (harness_v7_instrada2.npz, scripts/instrada2/
+# allena.py), le prime 2 famiglie sopra soglia; (3) cintura: le regex di oggi restano (un si' forza), il _NO di una famiglia
+# 4b la vieta. Entra solo uno strumento che esiste in OSINT_TOOL_SCHEMAS e ha il suo flag acceso.
+_FILE_INSTRADA2 = Path(__file__).with_name("harness_v7_instrada2.npz")
+_I2 = None
+_ORDINI = ((re.compile(r"(?i)\b(?:connett\w*|colleg\w*|disconnett\w*|stacc\w*)\b.*\b(?:mesh|meshtastic)\b"), "mesh"),
+           (re.compile(r"(?i)\b(?:connett\w*|colleg\w*|disconnett\w*|stacc\w*|entra\w*)\b.*\binfonet\b"), "infonet"),
+           (re.compile(r"(?i)^\W*(?:apri|aprimi|avvia|lancia|open|launch)\s+(?:il\s+|la\s+|lo\s+|l['’]\s*)?"
+                       r"(?:chrome|firefox|edge|browser|desktop|esplora\s+risorse|explorer|blocco\s+note|notepad|calcolatrice"
+                       r"|calculator|word|excel|terminale|terminal)\W*$"), None),
+           (re.compile(r"(?i)^\W*(?:torna\s+indietro|indietro|vai\s+indietro|go\s+back|back|nuova\s+(?:finestra|scheda)"
+                       r"|new\s+(?:window|tab)|apri\s+(?:una\s+)?nuova\s+(?:finestra|scheda))\W*$"), None),
+           (re.compile(r"(?i)^\W*(?:apri|aprimi|mostrami|scegli|prendi|open)?\s*(?:la|il|lo|l['’]|the)\s*(?:prima|primo|seconda"
+                       r"|secondo|terza|terzo|ultima|ultimo|first|second|third|last)(?:\s+(?:one|della\s+lista))?\W*$"), None))
+_VETO_I2 = {f: no for f, _n, _si, no, _r in _FAMIGLIE_4B}  # _CAM_NO e _PERC_NO interi no: al classificatore toglievano colpi giusti
+# solo le parti di _CAM_NO, _PERC_NO e della ricetta articolo che nel banco vero tolgono aggiunte sbagliate (y9, y11, p5, p6, o3, ri4)
+_VETO_I2.update({
+    "telecamere": re.compile(r"(?i)\b(?:frontal\w*|posterior\w*|selfie|telefon\w*|cellulare|smartphone|iphone|android"
+                             r"|password|private?)\b"),
+    "percorso": re.compile(r"(?i)\b(?:nav\w*|ship\w*|aere\w*|volo|voli|flight\w*|treno|treni|train\w*|bus|autobus"
+                           r"|a\s+piedi|walking)\b"),
+    "articolo": re.compile(r"(?i)^(?!.*\b(?:apri\w*|mostra\w*|open|show)\b).*\b(?:leggi\w*|riassum\w*|read|summari\w*)\b"),
+    "rischio": re.compile(_RISCHIO_NO.pattern + r"|(?i:\b(?:azion[ei]|borsa|trading|titol[oi]|stock\w*)\b)")})
+_MAPPA_I2 = re.compile(r"(?i)\b(?:mapp\w*|maps?|cruscotto|dashboard)\b")
+
+
+def _vietata_i2(fam: str, t: str) -> bool:
+    """Stadio 3: il _NO della famiglia 4b; per vista anche le parole del PC senza la mappa ("cosa c'e' sul mio schermo")."""
+    if fam == "vista" and _PC_ESPLICITO.search(t) and not _MAPPA_I2.search(t):
+        return True
+    no = _VETO_I2.get(fam)
+    return bool(no and no.search(t))
+
+
+def _ngrammi_i2(t: str) -> list:
+    """Come TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5)) di scikit-learn."""
+    out = []
+    for w in t.split():
+        w = f" {w} "
+        for n in range(2, 6):
+            k = 0
+            out.append(w[:n])
+            while k + n < len(w):
+                k += 1
+                out.append(w[k:k + n])
+            if k == 0:
+                break
+    return out
+
+
+def _prob_instrada2(t: str):
+    """(classi, probabilita') per un testo gia' pulito e minuscolo."""
+    global _I2
+    import numpy as np
+    if _I2 is None:
+        z = np.load(_FILE_INSTRADA2, allow_pickle=False)
+        _I2 = (z["classi"].tolist(), {g: i for i, g in enumerate(z["vocab"].tolist())}, z["idf"],
+               z["W"].astype(np.float32), z["b"], float(z["tau"]))
+    classi, voc, idf, W, b, _tau = _I2
+    conta = {}
+    for g in _ngrammi_i2(t):
+        i = voc.get(g)
+        if i is not None:
+            conta[i] = conta.get(i, 0) + 1
+    s = b.copy()
+    if conta:
+        idx = np.fromiter(conta, dtype=np.int64)
+        x = (1.0 + np.log(np.fromiter(conta.values(), dtype=np.float32))) * idf[idx]
+        s = s + (x / np.linalg.norm(x)) @ W[idx]
+    p = np.exp(s - s.max())
+    return classi, p / p.sum()
+
+
+def famiglie_instrada2(domanda: str) -> list:
+    """Stadi 1-3 senza le regex che forzano: famiglie (nomi corti) proposte per la domanda, al massimo 2."""
+    t = h.pulisci(domanda)
+    for rx, fam in _ORDINI:
+        if rx.search(t):
+            return [fam] if fam else []
+    classi, p = _prob_instrada2(t.lower())
+    tau = _I2[5]
+    scelte = [classi[j] for j in p.argsort()[::-1] if classi[j] != "nessuna" and p[j] >= tau][:2]
+    return [f for f in scelte if not _vietata_i2(f, t)]
+
+
+def schemi_instrada2(domanda: str, fl=None, gia=()) -> list:
+    """Copie degli schemi osint_<famiglia> proposti da instrada2, col loro flag acceso e non gia' nella lista."""
+    fl = flag() if fl is None else fl
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    per_nome = {_nome(s): s for s in OSINT_TOOL_SCHEMAS}
+    nomi = [f"osint_{f}" for f in famiglie_instrada2(domanda) if ("recon" if f == "cyber" else f) in fl]
+    return [copy.deepcopy(per_nome[n]) for n in nomi if n in per_nome and n not in set(gia)]
+
+
 def ricette_4b(offerti, fl=None) -> list:
     """Le ricette dei soli strumenti 4b che stanno nella lista del turno (con il loro flag acceso)."""
     fl = flag() if fl is None else fl
@@ -874,6 +970,8 @@ def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
     if "percorso" in flag():  # solo sulle domande di strada fra due luoghi (T10)
         lista += [s for s in schemi_percorso(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     lista += [s for s in schemi_4b(domanda, None, messaggi) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
+    if "instrada2" in flag():  # T30: dopo le regex (che restano), al massimo 2 famiglie dal classificatore
+        lista += [s for s in schemi_instrada2(domanda, flag(), {_nome(t) for t in lista}) if _nome(s) not in via]
     lista = con_bus_mappa(lista)
     if "intenti" in flag() and not vista_inquadra(domanda, flag()):
         lista.append(copy.deepcopy(INTENTO_MAPPA))
