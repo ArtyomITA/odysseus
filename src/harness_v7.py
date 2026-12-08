@@ -709,8 +709,29 @@ RICETTA_SEGNI = ("- Map PINS and pin GROUPS of the assistant: osint_segni(azione
                  "from osint_vista/osint_geocode, or luogo='qui' for the view center; max 10); togli_segno = by id, after "
                  "asking 'cancello il pin X?'; livelli/livello = groups; togli_livello and cancella_zone remove for good: say "
                  "what goes away and wait for a written yes. Analysis zones (notes) are osint_mappa, not pins.")
+# D1 MACRO (T38, LEAD #947/#957): la domanda vaga di chi e' in emergenza o in guerra ("che succede qui", "e' sicuro andare a
+# Kherson", "c'e' pericolo vicino a me"). Il codice fa la catena (osint_intorno: un giro, una lista), il modello sceglie.
+# Solo "a <Citta'>": "in" porta paesi e regioni ("in Medio Oriente", "in Ucraina"), troppo larghi per un raggio di 50 km.
+_INTORNO = re.compile(
+    r"(?i)\b(?:che|cosa|cos['’])\s*(?:sta\s+)?succe(?:de|dendo)\s+(?:qui|qua|intorno|attorno|vicino|li|l[aà]|da\s+queste\s+parti"
+    r"|nella\s+(?:mia\s+)?zona|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
+    r"|\b(?:c['’]\s*(?:e['’]|[eè])|ci\s+sono?)\s+(?:\w+\s+){0,2}(?:pericol\w*|minacc\w*|allarm\w*|attacch\w*|bombardament\w*|scontr\w*)"
+    r"\s+(?:qui|qua|intorno|attorno|vicino|nella\s+(?:mia\s+)?zona|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
+    r"|\b(?:[eè]|e['’])\s+(?:sicuro|pericoloso|rischioso)\s+(?:andare|restare|stare|uscire|viaggiare|tornare|passare|guidare)\b"
+    r"|\bsono\s+in\s+pericolo\b|\bcom['’]\s*(?:e['’]|[eè])\s+la\s+situazione\s+(?:qui|qua|(?:a|ad)\s+(?-i:[A-ZÀ-Ý]))"
+    r"|\bis\s+it\s+(?:safe|dangerous)\s+to\s+(?:go|travel|stay|drive)\b"
+    r"|\bwhat['’]?s?\s+(?:is\s+)?(?:happening|going\s+on)\s+(?:here|around\s+(?:me|here)|near\s+me)\b"
+    r"|\bany\s+danger\s+(?:here|near\s+me|around\s+(?:me|here))\b")
+_INTORNO_NO = re.compile(r"(?i)\b(?:pc|computer|codice|file|server|sito|link|email|mail|password|app|programma|software"
+                         r"|investi\w*|borsa|azion[ei]|cripto\w*|bitcoin|serie|film|episodio|libro|partita|gioco|game"
+                         r"|vaccin\w*|farmac\w*|medicin\w*|gravidanza)\b")
+RICETTA_INTORNO = ("- Vague question about a place or 'here' (che succede qui, e' sicuro andare a X, c'e' pericolo vicino a me): "
+                   "ONE call to osint_intorno(luogo), no luogo for the map view. Show its numbered list as it is (label, source, "
+                   "time), say what is missing, ask which number to look at, then osint_mappa(azione='evidenzia', id) for that "
+                   "one. Never say a place is safe: the decision stays with the person. No position: ask the city.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
-_FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
+_FAMIGLIE_4B = (("intorno", "osint_intorno", _INTORNO, _INTORNO_NO, RICETTA_INTORNO),
+                ("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),
                 ("sorveglianza", "osint_sorveglianza", _SORV, _SORV_NO, RICETTA_SORV),
                 ("storico", "osint_storico", _STORICO, _STORICO_NO, RICETTA_STORICO),
