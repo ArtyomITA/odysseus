@@ -41,8 +41,8 @@ ATTESI = {
           "near_summary", "osint_lookup", "osint_tools", "read_gate_messages", "route_query", "route_report",
           "run_playbook", "sar_anomalies_near", "sar_anomalies_recent", "sar_aoi_list", "sar_coverage_for_aoi",
           "sar_pin_click", "sar_scene_search", "sar_status", "search_news", "search_telemetry", "select_entity",
-          "set_layers", "show_article", "timemachine_config", "timemachine_list", "timemachine_playback",
-          "what_changed"],
+          "radio_receivers_near", "set_layers", "show_article", "timemachine_config", "timemachine_list",
+          "timemachine_playback", "what_changed"],
 }
 TUTTI = [(c, cl) for cl, nomi in ATTESI.items() for c in nomi]
 SB_CANALE = Path("D:/assistenteeee/shadowbroker/backend/services/openclaw_channel.py")
@@ -55,8 +55,8 @@ def _interruttore_spento(monkeypatch):
 
 def test_la_tabella_e_quella_attesa():
     assert {c: cl for c, cl in TUTTI} == dict(CLASSE)
-    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 58}
-    assert len(CLASSE) == 93 and len(set(c for c, _ in TUTTI)) == 93
+    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 59}
+    assert len(CLASSE) == 94 and len(set(c for c, _ in TUTTI)) == 94
 
 
 def test_la_tabella_non_si_scrive():

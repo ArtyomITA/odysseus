@@ -3,7 +3,7 @@
 Foglia: non importa niente del resto di Odysseus, cosi' la importano sia `shadowbroker/client.py` (terza serratura) sia
 `tool_capabilities.py` (cancello) e `tool_execution.py` (approvazione esatta) senza giri.
 
-Classi (una riga per ognuno dei 93 comandi che il canale dichiara in `openclaw_channel.py`):
+Classi (una riga per ognuno dei 94 comandi che il canale dichiara in `openclaw_channel.py`):
   L   lettura o vista: parte da sola.
   R   scrittura reversibile sul cruscotto o sulle sorveglianze (segna, livello, zona, watch): parte da sola solo per le azioni
       che lo strumento elenca una per una; non e' mai "lo strumento intero".
@@ -124,6 +124,8 @@ CLASSE = MappingProxyType({
     "show_article": "L",
     "select_entity": "L",
     "clear_selection": "L",
+    # radio (SB tappa 1): solo ricezione, nessuna trasmissione, nessuna connessione aperta
+    "radio_receivers_near": "L",
 })
 
 # I comandi che mandano qualcosa a terzi o entrano in una rete: oltre alla scheda serve l'interruttore, spento di serie.
