@@ -1474,8 +1474,10 @@ class ArticoloTool(_Base):
             r = get_client().comando("show_article", args, timeout=15)
         except Exception as e:
             if "not found" in str(e):
-                return _errore("osint_articolo: that news item is not in the current feed. Call osint_notizie first "
-                               "and pass the exact url of a result (or words of its title).")
+                return _errore("osint_articolo: that news item is not in the current feed (GDELT headlines are not on the "
+                               "dashboard: only items under notizie_rss can be opened). Call osint_notizie first "
+                               "and pass the exact url of a notizie_rss result (or words of its title). If there is none, "
+                               "tell the user the dossier was NOT opened; do not pretend it was.")
             return _errore(f"osint_articolo: {str(e)[:180]}")
         art = (r or {}).get("article") or {}
         return _consegna({"richiesto": art.get("query") or query, "url": art.get("url") or url,

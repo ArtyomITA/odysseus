@@ -258,8 +258,10 @@ _ARTICOLO = re.compile(
     r"|dossier(?!\s+(?:su|sul|sull\w*|sui|sugli|sulle|di|del|dell\w*|dello|della|dei|degli|delle|on|about|for|per)\b)"
     r"|article|story|news\s+item)\b|\bdossier\s+della\s+notizia\b")
 RICETTA_ARTICOLO = ("- To SHOW a news item to the user on the dashboard: osint_articolo(url) with the exact url of an "
-                    "osint_notizie / osint_dettaglio result; with no url, call osint_notizie first. It only requests the "
-                    "display: say 'requested', never 'opened'. To READ an article, use osint_notizie with its url.")
+                    "osint_notizie / osint_dettaglio result (an item under notizie_rss: GDELT headlines cannot be opened); "
+                    "with no url, call osint_notizie first. It only requests the "
+                    "display: say 'requested', never 'opened'; if the call fails, say the dossier was NOT opened. "
+                    "To READ an article, use osint_notizie with its url.")
 _NOME_ARTICOLO = "osint_articolo"
 
 

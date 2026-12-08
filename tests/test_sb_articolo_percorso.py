@@ -56,6 +56,14 @@ def test_articolo_non_nel_feed_manda_a_osint_notizie(con_cliente):
     con_cliente(errore="ShadowBroker 'show_article': article not found in current news")
     r, _ = _esegui(T.ArticoloTool(), {"query": "xyz"})
     assert r["exit_code"] == 1 and "Call osint_notizie first" in r["error"]
+    # Q12 di VERIFICA (8 dic): il 2B taceva che il dossier non si era aperto
+    assert "NOT opened" in r["error"] and "notizie_rss" in r["error"]
+
+
+def test_descrizione_articolo_dice_che_gdelt_non_si_apre():
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    d = next(s for s in OSINT_TOOL_SCHEMAS if s["function"]["name"] == "osint_articolo")["function"]["description"]
+    assert "notizie_rss" in d and "GDELT" in d
 
 
 RAPPORTO = {

@@ -510,8 +510,10 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                 "Open, on the user's dashboard, the dossier of a news item that "
                 "is already in the news feed. It SHOWS, it does not read: to "
                 "read an article use osint_notizie with its url. Pass the exact "
-                "`url` from an earlier osint_notizie or osint_dettaglio result, "
-                "or words of the title. It only queues the request: the user "
+                "`url` of an item under notizie_rss from an earlier osint_notizie "
+                "or osint_dettaglio result, or words of the title: GDELT headlines are not on the "
+                "dashboard feed and cannot be opened (if so, say it was not "
+                "opened). It only queues the request: the user "
                 "sees it if the dashboard is open, so say 'requested', never "
                 "'opened'."
             ),
