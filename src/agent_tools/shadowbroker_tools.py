@@ -596,6 +596,9 @@ class MappaTool(_Base):
                 "Any clock or time zone inside `esito` belongs to the dashboard "
                 "that is watching, not to this place."
             )
+            if bounds is not None or raggio is not None:  # vi5 dal vivo (8 dic): "la mappa ora mostra", ma e' una richiesta
+                fuori["leggi_cosi"] += (" The framing is dispatched to the user's dashboard: say you asked the map to frame "
+                                        "it, never describe what is drawn there.")
             return _consegna(fuori)
 
         if azione in ("seleziona", "select", "apri_scheda", "deseleziona", "deselect", "chiudi_scheda"):

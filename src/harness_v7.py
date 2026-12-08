@@ -461,9 +461,10 @@ _VISTA_NO = re.compile(
     r"|modellin\w*|telecomand\w*|videogioc\w*|ricetta|foto|screenshot|webcam|netflix|youtube|televisione|streaming|browser|chrome|firefox)\b|\bschermo\s+del\s+(?:pc|computer)\b")
 RICETTA_VISTA = ("- What the user has on the map: osint_vista() reads the dashboard's view (visible box, centre, zoom, selected aircraft "
                  "or ship, items in view). Then osint_zona(luogo='lat,lng', raggio_km) for what is in that area, or osint_cerca "
-                 "for the selected item. To frame an area: osint_mappa(azione='centra', raggio_km=N) or bounds=[w,s,e,n]; "
-                 "azione='seleziona' (id or query) asks for an aircraft/ship card, 'deseleziona' closes it. Say 'requested', not "
-                 "'opened'. No dashboard open = say so, do not guess.")
+                 "for the selected item. To CHANGE the map call osint_mappa straight away, no reading first: frame or zoom an "
+                 "area ('inquadra', a radius around a place) = azione='centra', luogo=..., raggio_km=N (or bounds=[w,s,e,n]), "
+                 "never 'evidenzia'; open an aircraft/ship card = azione='seleziona' (id or query); close the card = "
+                 "azione='deseleziona'. Say 'requested', not 'opened'. No dashboard open = say so, do not guess.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
                 ("cerca", "osint_cerca", _CERCA, _CERCA_NO, RICETTA_CERCA),

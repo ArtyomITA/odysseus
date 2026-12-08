@@ -39,8 +39,9 @@ def _esegui(tool, a):
 
 def test_centra_senza_raggio_resta_come_prima(con_cliente):
     c = con_cliente()
-    _esegui(T.MappaTool(), {"azione": "centra", "lat": 50.45, "lng": 30.52, "zoom": 8})
+    _, d = _esegui(T.MappaTool(), {"azione": "centra", "lat": 50.45, "lng": 30.52, "zoom": 8})
     assert c.chiamate == [("map_focus", {"lat": 50.45, "lng": 30.52, "zoom": 8.0}, 15)]
+    assert "asked the map" not in d["leggi_cosi"]  # il testo di prima non cambia
 
 
 def test_centra_con_raggio_manda_radius_km_senza_zoom(con_cliente):
@@ -48,6 +49,7 @@ def test_centra_con_raggio_manda_radius_km_senza_zoom(con_cliente):
     _, d = _esegui(T.MappaTool(), {"azione": "centra", "lat": 41.9, "lng": 12.5, "raggio_km": 80})
     assert c.chiamate == [("map_focus", {"lat": 41.9, "lng": 12.5, "radius_km": 80.0}, 15)]
     assert d["raggio_km"] == 80.0
+    assert "asked the map to frame it" in d["leggi_cosi"]  # richiesta, non "la mappa ora mostra" (vi5)
 
 
 def test_raggio_fuori_scala_e_tagliato(con_cliente):
