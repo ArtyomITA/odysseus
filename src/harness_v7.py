@@ -746,8 +746,10 @@ def _risolutore_ordinali(storia):
             return lambda n: (max(voci) if n == 0 else n, voci.get(max(voci) if n == 0 else n, ""))
         liste = liste_json(storia[k].get("content"))
         if liste:
-            serie = next((s for s in (_serie_numerata(y.get("content")) for y in reversed(storia[k + 1:])
-                                      if y.get("role") == "assistant") if s), {})
+            # il PRIMO messaggio dell'assistente con testo dopo l'esito (quello che lo racconta): un elenco di un turno dopo, di
+            # un altro argomento, non vale: col ripiego sulla posizione darebbe un id sbagliato
+            testi = [y.get("content") for y in storia[k + 1:] if y.get("role") == "assistant" and str(y.get("content") or "").strip()]
+            serie = _serie_numerata(testi[0]) if testi else {}
             return lambda n: (max(serie) if (n == 0 and serie) else n, risolvi_json(liste, serie, n))
     return lambda n: (n, "")
 

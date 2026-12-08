@@ -174,6 +174,22 @@ def test_l_elenco_dell_assistente_si_cerca_dopo_l_esito_non_prima():
     assert _id(_turno(s, "la terza"), "la terza") == "ASPI-268"  # l'elenco "Vecchia" non conta: sta prima dell'esito
 
 
+def test_vale_l_elenco_che_racconta_l_esito_non_uno_di_un_turno_dopo_con_lo_stesso_numero_di_voci():
+    """REVISORE su 8a812cad: un elenco dopo, di un altro argomento e di cinque voci come l'esito, col ripiego per posizione
+    dava l'id sbagliato. Vale il primo messaggio con testo dopo l'esito."""
+    riordinato = ("1. Cormano itinere ovest\n2. Bivio Fiorenza\n3. Fiorenza itinere ovest\n4. Certosa itinere nord\n"
+                  "5. Portale 1E")
+    s = _storia("osint_telecamere", esito("telecamere_milano"), riordinato) + [
+        {"role": "user", "content": "dammi cinque consigli per la serata"},
+        {"role": "assistant", "content": "1. Cena\n2. Cinema\n3. Passeggiata\n4. Concerto\n5. Libro"}]
+    assert _id(_turno(s, "la prima"), "la prima") == "ASPI-36"  # Cormano, la prima dell'elenco che racconta l'esito
+    assert _id(_turno(s, "la seconda"), "la seconda") == "ASPI-268"
+    # un messaggio con le sole chiamate (senza testo) in mezzo non conta come "primo messaggio"
+    s2 = _storia("osint_telecamere", esito("telecamere_milano"), riordinato)
+    s2.insert(4, {"role": "assistant", "content": "", "tool_calls": []})
+    assert _id(_turno(s2, "la prima"), "la prima") == "ASPI-36"
+
+
 def test_un_esito_senza_voci_dopo_non_nasconde_quello_con_le_voci():
     s = _storia("osint_telecamere", esito("telecamere_milano"), ELENCHI["numerato con i nomi"]) + [
         {"role": "user", "content": "mostrala sulla mappa"}, _chiama("osint_mappa", 2),
