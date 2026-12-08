@@ -79,14 +79,15 @@ FL = {"luogo", "rischio"}
 
 @pytest.mark.parametrize("domanda", ["parlami di questo posto", "che posto è Kherson?", "dammi il dossier di Tartus",
                                      "in che paese è Goma?", "che lingua si parla a Goma?",
-                                     "tell me about this place", "country profile of Niger"])
+                                     "tell me about this place", "country profile of Niger", "Scheda di Roma"])
 def test_lessico_si(domanda):
     assert "osint_luogo" in v7.nomi_4b(domanda, fl=FL), domanda
 
 
 @pytest.mark.parametrize("domanda", ["dossier di rischio del Sahel", "dammi il profilo LinkedIn di Mario Rossi",
                                      "parlami di questo progetto", "che posto è questo ristorante?", "ciao",
-                                     "cosa succede a Kherson?"])
+                                     "cosa succede a Kherson?", "apri la scheda di quell'aereo",
+                                     "apri la scheda della nave", "scheda tecnica del drone"])
 def test_lessico_no(domanda):
     assert "osint_luogo" not in v7.nomi_4b(domanda, fl=FL), domanda
 

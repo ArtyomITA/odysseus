@@ -2374,7 +2374,7 @@ class QuadroTool(_Base):
             nuovi = [e for i, e in con_id if i not in visti]
             _QUADRO_VISTO[layer] = (versioni.get(layer, 0), visti | {i for i, _e in con_id})
             if layer in prima and nuovi:
-                cambi.append({"livello": layer, "nuovi": len(nuovi), "altri_non_mandati": tagliati.get(layer, 0),
+                cambi.append({"livello": layer, "non_visti_prima": len(nuovi), "altri_non_mandati": tagliati.get(layer, 0),
                               "voci": _lista_livello(layer, nuovi, 5)})
         if not prima:
             return {"azione": "cambiato", "prima_volta": True, "livelli": livelli, "leggi_cosi": (
@@ -2383,8 +2383,10 @@ class QuadroTool(_Base):
                 "new.")}
         return {"azione": "cambiato", "cambi": cambi,
                 "invariati": [k for k in livelli if all(x["livello"] != k for x in cambi)], "leggi_cosi": (
-                    "Changes since the previous osint_quadro check in this session, layer by layer: 'nuovi' items "
-                    "appeared, 'invariati' layers have nothing new. It is not a clock time: if the user asked 'since 8 "
+                    "Since the previous osint_quadro check (kept until Odysseus restarts), layer by layer: "
+                    "'non_visti_prima' = items not among those seen at that check; only the first 25 per layer are "
+                    "compared, so on big or reordered layers an old item can come back: say 'not seen before', never "
+                    "'just happened'. 'invariati' layers have nothing new. It is not a clock time: if the user asked 'since 8 "
                     "o'clock', say it is since the last check. Cite items by number.")}
 
     @staticmethod

@@ -71,7 +71,7 @@ def test_cambiato_prima_volta_onesto_poi_solo_i_nuovi(quadro):
 
     d2 = _dati(t.run({"azione": "cambiato", "livelli": "news, earthquakes"}, {}))
     assert c.chiamate[1][1]["since_layer_versions"] == {"news": 1, "earthquakes": 4}
-    assert [x["livello"] for x in d2["cambi"]] == ["news"] and d2["cambi"][0]["nuovi"] == 1
+    assert [x["livello"] for x in d2["cambi"]] == ["news"] and d2["cambi"][0]["non_visti_prima"] == 1
     voce = d2["cambi"][0]["voci"][0]
     assert voce["n"] == 1 and voce["etichetta"] == "c" and voce["id"].startswith("news:")
     assert d2["invariati"] == ["earthquakes"] and "since the last check" in d2["leggi_cosi"]
@@ -145,7 +145,12 @@ def test_lessico_si(domanda):
 
 
 @pytest.mark.parametrize("domanda", ["cosa è cambiato nel prezzo del bitcoin?", "ci sono anomalie radar su Odessa?",
-                                     "cosa sta succedendo nel mondo?", "ciao", "cosa c'è di nuovo nel meteo?"])
+                                     "cosa sta succedendo nel mondo?", "ciao", "cosa c'è di nuovo nel meteo?",
+                                     # VERIFICA #853: fuori dominio e con un luogo (quello e' osint_storico)
+                                     "Cosa è cambiato nel mio codice dalla scorsa settimana?",
+                                     "What changed in the Python 3.13 release?", "what's new in the markets",
+                                     "ci sono anomalie nei dati del mio foglio excel?", "Cos'è cambiato a Kherson?",
+                                     "Cosa è cambiato nel Mar Nero dalla mattina?"])
 def test_lessico_no(domanda):
     assert v7.nomi_4b(domanda, fl=FL) == [], domanda
 

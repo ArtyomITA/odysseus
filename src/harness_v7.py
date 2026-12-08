@@ -574,7 +574,11 @@ _QUADRO = re.compile(
     r"|(?:dati|feed|fonti)\s+(?:sono\s+)?(?:aggiornat\w*|fresch\w*|vecch\w*|ferm\w*|stale|up\s+to\s+date)"
     r"|(?:feed|fonti)\s+(?:in\s+errore|che\s+non\s+funzionano|rott\w*)|(?:stale|broken)\s+feeds?)(?=\W|$)")
 _QUADRO_NO = re.compile(r"(?i)\b(?:radar|sar|termic\w*|thermal|satellit\w*|borsa|azion[ei]|titol[oi]|stock\w*|prezz\w*"
-                        r"|mercat\w*|cripto\w*|bitcoin|meteo|sangue|esami|analisi\s+del)\b")
+                        r"|mercat\w*|markets?|cripto\w*|bitcoin|meteo|sangue|esami|analisi\s+del|codice|software|release|versione|legge"
+                        r"|foglio|excel|python"
+                        # con un luogo ("cos'e' cambiato a Kherson") e' osint_storico: il quadro non ha luogo (VERIFICA #853)
+                        r"|cambiat\w*\s+(?:a|ad|in|nel|nella|nello|sul|sulla|su)\s+(?-i:[A-ZÀ-Ý])\w*"
+                        r"|changed\s+(?:in|at|around)\s+(?-i:[A-Z])\w*)\b")
 RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambiato' = what is new since the previous check "
                   "(the first call has no 'before': say so, never call current items new); 'buongiorno' = morning digest; "
                   "'caldo' = hot items now; 'controllo' = are the feeds up; 'anomalie' = automatic correlation cells "
@@ -583,11 +587,11 @@ RICETTA_QUADRO = ("- The big picture with no place: osint_quadro(azione). 'cambi
 _LUOGO = re.compile(
     r"(?i)\b(?:parlami\s+(?:di\s+)?(?:questo|quel)\s+(?:posto|luogo|paese)|tell\s+me\s+about\s+this\s+(?:place|town|city)"
     r"|che\s+(?:posto|luogo)\s+(?:[eè]|e['’])|cos['’]\s*[eè]\s+(?:questo|quel)\s+posto"
-    r"|(?:dossier|scheda)\s+(?:di|del|della|dello|dell['’]|su|sul|sulla)\s*(?:paese|citt[aà]|regione|posto|luogo)?\s*[A-ZÀ-Ý]"
+    r"|(?:dossier|scheda)\s+(?:di|del|della|dello|dell['’]|su|sul|sulla)\s*(?:paese|citt[aà]|regione|posto|luogo)?\s*(?-i:[A-ZÀ-Ý])"
     r"|(?:region|country|place)\s+(?:dossier|profile|card)|in\s+che\s+(?:paese|stato|regione)\s+(?:[eè]|si\s+trova)"
     r"|che\s+lingua\s+si\s+parla\s+(?:a|in)\b|what\s+language\s+do\s+they\s+speak\s+in|which\s+country\s+is\s+\w+\s+in)")
 _LUOGO_NO = re.compile(r"(?i)\b(?:rischi\w*|risk\w*|linkedin|azienda|aziend\w+|company|progetto|repository|file|cliente|"
-                       r"paziente|persona|candidat\w*|ristorante|hotel|albergo|appartamento|casa\s+mia)\b")
+                       r"paziente|persona|candidat\w*|ristorante|hotel|albergo|appartamento|casa\s+mia|aere\w*|nav[ei]|vol[oi]|tecnic\w*)\b")
 RICETTA_LUOGO = ("- Background of a place (country, languages, currency, short description): osint_luogo(luogo). Population "
                  "and area are of the whole country, not the town; a missing field is no data. Live events there: osint_zona.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
