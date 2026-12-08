@@ -761,6 +761,11 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
     }, ("azione='probabilita' = Polymarket/Kalshi quotes, not forecasts, and they may be switched off ('cosa quotano "
         "i mercati di previsione?'); azione='fornitori' = the fixed Tier 1/2 supplier list with risk level ('i "
         "fornitori di chip sono a rischio?').")),
+    "rischio2": ("osint_rischio", (), {
+        "da": {"type": "integer",
+               "description": "For 'classifica': skip the first N regions, to read the rest of the ranking (same order); "
+                              "the answer says how many are left out"},
+    }, ("The ranking shows the top regions; when it says some are left out, offer the next ones with da.")),
     "sorv2": ("osint_sorveglianza", (), {
         "tipo": {"type": "string", "enum": ["parola", "telegram", "mercato", "callsign", "matricola"],
                  "description": "For 'aggiungi' with bersaglio: parola = news/GDELT/Telegram mentioning a word; "

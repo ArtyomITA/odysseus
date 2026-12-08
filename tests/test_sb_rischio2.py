@@ -216,3 +216,46 @@ def test_congela_chiede_la_scheda_anche_con_il_varco_aperto_e_mappa_no(monkeypat
     assert ToolEffect.EXTERNAL_SIDE_EFFECT in cap.effects
     letto = capabilities_for_action("osint_rischio", json.dumps({"azione": "mappa"}))
     assert ToolEffect.EXTERNAL_SIDE_EFFECT not in letto.effects and ToolEffect.BROKERED_NETWORK_READ in letto.effects
+
+
+# ── D3 (Adrian 15:45): la classifica taglia, il resto non si perde ───────────
+
+def test_classifica_dice_cosa_resta_fuori_e_come_averlo(monkeypatch):
+    primo = {"alerts": [{"region": "1.00,2.00", "risk": 0.4}], "offset": 0, "shown": 8, "left_out": 17,
+             "note": "17 more ranked region(s) are not shown: call again with offset=8."}
+    c = _con(monkeypatch, Finto({"gt_top_alerts": primo}))
+    d = _dati(T.RischioTool().run({"azione": "classifica", "quante": 8}, {}))
+    assert c.chiamate == [("gt_top_alerts", {"limit": 8})]  # senza `da` la chiamata e' quella di prima
+    assert "17 more ranked region(s) are NOT in this list" in d["leggi_cosi"] and "da=8" in d["leggi_cosi"]
+    assert d["top"]["left_out"] == 17  # il dato del canale arriva intero al modello
+
+
+def test_classifica_da_passa_l_offset_e_la_pagina_dopo_riparte_da_li(monkeypatch):
+    seconda = {"alerts": [{"region": "9.00,9.00", "risk": 0.2}], "offset": 8, "shown": 8, "left_out": 9}
+    c = _con(monkeypatch, Finto({"gt_top_alerts": seconda}))
+    d = _dati(T.RischioTool().run({"azione": "classifica", "quante": 8, "da": 8}, {}))
+    assert c.chiamate == [("gt_top_alerts", {"limit": 8, "offset": 8})]
+    assert "da=16" in d["leggi_cosi"]
+
+
+@pytest.mark.parametrize("da,atteso", [(None, None), (0, None), (-5, None), ("boh", None), (3.9, 3), (99999, 1000)])
+def test_classifica_da_ha_un_tetto_e_un_pavimento(monkeypatch, da, atteso):
+    c = _con(monkeypatch, Finto({"gt_top_alerts": {"alerts": [], "left_out": 0}}))
+    T.RischioTool().run({"azione": "classifica", "da": da}, {})
+    assert c.chiamate[0][1].get("offset") == atteso
+
+
+def test_classifica_completa_niente_frase_sul_resto(monkeypatch):
+    _con(monkeypatch, Finto({"gt_top_alerts": {"alerts": [], "offset": 0, "shown": 3, "left_out": 0}}))
+    d = _dati(T.RischioTool().run({"azione": "classifica"}, {}))
+    assert "NOT in this list" not in d["leggi_cosi"]
+
+
+def test_da_si_dichiara_solo_col_flag_rischio2():
+    from src import harness_v7 as v7
+    from src.shadowbroker import schemi
+    base = next(s for s in schemi.OSINT_TOOL_SCHEMAS if s["function"]["name"] == "osint_rischio")
+    assert "da" not in base["function"]["parameters"]["properties"]  # a flag spenti lo schema e' quello di prima
+    con = v7.con_v2([base], fl={"rischio2"})[0]
+    assert con["function"]["parameters"]["properties"]["da"]["type"] == "integer"
+    assert v7.con_v2([base], fl=set())[0] == base

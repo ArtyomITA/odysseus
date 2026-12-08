@@ -1278,12 +1278,20 @@ class RischioTool(_Base):
                 d = c.comando("gt_analyze", {}, timeout=60)
                 return _consegna({"azione": "ricalcola", "risultato": d})
             quante = int(_numero(a.get("quante"), 10, 3, 30))
-            d = c.comando("gt_top_alerts", {"limit": quante}, timeout=30)
+            args = {"limit": quante}
+            da = int(_numero(a.get("da"), 0, 0, 1000))  # D3: le altre regioni della classifica, stesso ordine (SB 6b1cfcf, offset)
+            if da:
+                args["offset"] = da
+            d = c.comando("gt_top_alerts", args, timeout=30)
             # Q19 di VERIFICA (8 dic): "sta salendo" con risk_delta null e punteggi tutti 0.15, e un paese inventato per le coordinate di Teheran.
-            return _consegna({"azione": "classifica", "top": d, "leggi_cosi": (
-                "Entries carry coordinates, not place names: name a region only by its lat,lng or by what the data says, never "
-                "guess a country. If risk_delta is null or the scores are all equal there is NO trend: say so, never 'rising' "
-                "or 'falling'.")})
+            leggi = ("Entries carry coordinates, not place names: name a region only by its lat,lng or by what the data says, never "
+                     "guess a country. If risk_delta is null or the scores are all equal there is NO trend: say so, never 'rising' "
+                     "or 'falling'.")
+            resto = d.get("left_out") if isinstance(d, dict) else None
+            if isinstance(resto, int) and resto > 0:  # D3: un taglio dice cosa resta fuori e come averlo (il "offset=K" della nota qui e' `da`)
+                leggi += (f" {resto} more ranked region(s) are NOT in this list: say so, and offer the next ones (call "
+                          f"osint_rischio again with da={d.get('offset', 0) + d.get('shown', 0)}, same order).")
+            return _consegna({"azione": "classifica", "top": d, "leggi_cosi": leggi})
         except ComandoNonConsentito:
             raise  # la serratura del client non e' un guasto del modello GT: lo dice execute() con le sue parole
         except Exception as e:
