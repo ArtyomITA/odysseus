@@ -700,7 +700,10 @@ _SEGNI = re.compile(
     r"(?i)\b(?:segnaposto|segnaposti|pin|pins|marker)\b"
     r"|\bsegna(?:mi|lo|la|li|le)?\s+(?:qui|qua|questo|questa|quest['’]|l[aio]\b|sulla\s+mappa|un\s+punto|dove)"
     r"|\b(?:cosa|che\s+cosa|quali\s+posti|che\s+posti)\s+(?:\w+\s+){0,3}(?:segnat\w*)"
-    r"|\bpulisci\s+(?:i|le)\s+(?:quadrat\w+|zone|aree)|\b(?:togli|cancella|rimuovi)\s+(?:tutte\s+)?le\s+zone\s+di\s+analisi"
+    r"|\bpulisci\s+(?:i|le)\s+(?:quadrat\w+|zone|aree)"
+    # U57: "togli tutti i quadrati dalla mappa" restava fuori; "le zone" da sole solo a fine frase o "dalla mappa" (e' la mappa, non un file)
+    r"|\b(?:pulisci|togli|cancella|rimuovi|elimina|svuota)\s+(?:tutt[eio]\s+)?(?:(?:i|le|gli)\s+)?(?:quadrat\w+|riquadr\w+|zone\s+di\s+analisi)"
+    r"|\b(?:togli|cancella|rimuovi|elimina|svuota)\s+(?:tutte\s+)?le\s+zone(?=\s*(?:[?.!]|$|dalla\s+mappa|dal\s+cruscotto))"
     r"|\b(?:ricarica|aggiorna)\s+(?:il\s+)?feed\s+(?:di|del)\s+(?:quel|questo)?\s*gruppo"
     r"|\bgrupp[oi]\s+di\s+(?:segnaposto|punti|pin)\b|\baggiungi\s+alla\s+mappa\s+-?\d"
     r"|\b(?:rinomina|nascondi|cancella|togli|elimina)\s+(?:il|quel)\s+gruppo\b"
@@ -718,7 +721,9 @@ _SEGNI_NO = re.compile(r"(?i)\b(?:fa(?:mmi|i|cciamo|re)|dimmi)\s+(?:il|un)\s+pun
 RICETTA_SEGNI = ("- Map PINS and pin GROUPS of the assistant: osint_segni(azione). segni = list; segna = place (punti 'lat,lng' "
                  "from osint_vista/osint_geocode, or luogo='qui' for the view center; max 10); togli_segno = by id, after "
                  "asking 'cancello il pin X?'; livelli/livello = groups; togli_livello and cancella_zone remove for good: say "
-                 "what goes away and wait for a written yes. Analysis zones (notes) are osint_mappa, not pins.")
+                 "what goes away and wait for a written yes. Analysis zones (notes, the dashed 'quadrati') are osint_mappa, not "
+                 "pins. To clear ALL the zones: osint_mappa azione='note' first to count them, say how many go away, wait "
+                 "for the written yes, only then osint_segni azione='cancella_zone'.")
 # D1 MACRO (T38, LEAD #947/#957): la domanda vaga di chi e' in emergenza o in guerra ("che succede qui", "e' sicuro andare a
 # Kherson", "c'e' pericolo vicino a me"). Il codice fa la catena (osint_intorno: un giro, una lista), il modello sceglie.
 # Solo "a <Citta'>": "in" porta paesi e regioni ("in Medio Oriente", "in Ucraina"), troppo larghi per un raggio di 50 km.

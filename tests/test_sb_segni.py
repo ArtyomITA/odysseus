@@ -156,6 +156,28 @@ async def test_azione_sconosciuta_e_tier(segni):
     assert "full" in (await _esegui("segni"))["error"]
 
 
+@pytest.mark.asyncio
+async def test_mappa_cancella_zone_non_esiste_nessun_comando_e_indica_segni(segni):
+    """U57: osint_mappa non ha 'togli tutto'; il modello lo chiama lo stesso. Nessun comando parte, l'esito indica la via giusta."""
+    c = segni({})
+    for az in ("cancella_zone", "togli_zone", "pulisci", "clear_zones"):
+        esito = await T.MappaTool().execute(json.dumps({"azione": az}), {})
+        assert "osint_segni" in esito["error"] and "written yes" in esito["error"] and "Nothing was removed" in esito["error"], az
+    assert c.chiamate == []
+    # cancella_nota (UNA zona per id) resta com'era; un'azione che non e' di rimozione dice ancora la lista
+    assert "azione ammessa" in (await T.MappaTool().execute(json.dumps({"azione": "vola_via"}), {}))["error"]
+
+
+def test_u57_quadrati_portano_a_segni_con_la_via_giusta():
+    for frase in ("Togli tutti i quadrati dalla mappa", "cancella i quadrati", "rimuovi tutte le zone di analisi",
+                  "svuota le zone dalla mappa", "togli le zone", "elimina i riquadri", "pulisci i quadrati che hai messo"):
+        assert "osint_segni" in v7.nomi_4b(frase, fl={"segni"}), frase
+    for frase in ("togli le zone rosse dalla lista", "cancella le zone dal foglio excel", "togli le note dal calendario"):
+        assert "osint_segni" not in v7.nomi_4b(frase, fl={"segni"}), frase
+    r = " ".join(v7.ricette_4b(["osint_segni"], fl={"segni"}))
+    assert "osint_mappa azione='note' first to count them" in r and "written yes" in r
+
+
 def test_schema_flag_e_lista_standard(monkeypatch):
     from src.tool_schemas import FUNCTION_TOOL_SCHEMAS
     nomi = [(s.get("function") or {}).get("name") for s in FUNCTION_TOOL_SCHEMAS]

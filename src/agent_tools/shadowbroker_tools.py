@@ -953,6 +953,13 @@ class MappaTool(_Base):
             return _consegna({"azione": "nota", "lat": punto[0], "lng": punto[1],
                               "categoria": categoria, "esito": r})
 
+        # U57 (VERIFICA, 9 dic): "togli tutti i quadrati" ha chiamato osint_mappa cancella_zone, che qui non esiste (vive in
+        # osint_segni, RD con scheda). Nessun comando parte; si indica la strada giusta invece di far rinunciare il modello.
+        if any(p in azione for p in ("cancella", "togli", "rimuov", "elimin", "pulisc", "svuot", "clear", "delete", "remove")):
+            return _errore("osint_mappa removes ONE note (azione='cancella_nota' with its id from azione='note'); it has no "
+                           "'remove all'. To clear the analysis zones ('quadrati'): call osint_mappa azione='note' to count "
+                           "them, tell the user how many will go away and wait for a written yes, then call osint_segni "
+                           "azione='cancella_zone' (the app shows an approval card). Nothing was removed.")
         return _errore("osint_mappa: azione ammessa fra centra, livelli, evidenzia, "
                        "preset, ripristina, nota, note, cancella_nota, seleziona, deseleziona")
 
