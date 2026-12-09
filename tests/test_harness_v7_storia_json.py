@@ -185,7 +185,11 @@ def test_un_elenco_piu_nuovo_di_un_altro_argomento_vince_e_non_da_nessun_id():
         {"role": "assistant", "content": "1. Cena\n2. Cinema\n3. Passeggiata\n4. Concerto\n5. Libro"}]
     for q in ("la prima", "la seconda", "il terzo", "l'ultima"):
         assert _id(_turno(s, q), q) == ""
-        assert not v7.righe_storia(_turno(s, q), q)
+        # nessun id dall'esito vecchio; l'ordinale (solo, senza altre parole) rimanda alla lista dell'ULTIMA risposta, che l'utente ha
+        # sotto gli occhi, senza nominare niente (D1 q2, 9 dic)
+        righe = v7.righe_storia(_turno(s, q), q)
+        assert not any("ASPI" in r or "Use that id" in r or "last numbered list shown" in r for r in righe), righe
+        assert len(righe) == 1 and "numbered list in your last message" in righe[0]
     # e con la riga di prima nel messaggio: nemmeno il testo della domanda cambia, resta com'e'
     assert "do not ask" not in _giro(_turno(s, "la seconda"), "la seconda")
     # un messaggio con le sole chiamate (senza testo) in mezzo non conta come elenco

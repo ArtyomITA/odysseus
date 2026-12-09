@@ -1010,7 +1010,9 @@ _ORDINALE = re.compile(
     + r"|\bthe\s+(?P<en>first|second|third|fourth|fifth|sixth|seventh|eighth|last)\b" + _NO_ORD_EN
     + r"(?:\s+(?:one|item|result|entry|option|link|story|article)\b)?"
     + r"|\b(?:numero|numer|n\.|n°|nº|number|no\.|voce|riga|item|punto|opzione|option|risultato|result)\s*(?P<n1>\d{1,2})\b"
-    + r"|#\s*(?P<n2>\d{1,2})\b)")
+    + r"|#\s*(?P<n2>\d{1,2})\b"
+    # il messaggio intero e' un numero ("la 2", "2", "the 2"): la risposta a un elenco (D1 q2, 9 dic)
+    + r"|^\s*(?:(?:la|il|the)\s+)?(?P<n3>\d{1,2})\s*[.)!?]*\s*$)")
 _NUM_ORD = {"prim": 1, "first": 1, "second": 2, "terz": 3, "third": 3, "quart": 4, "fourth": 4, "quint": 5, "fifth": 5,
             "sest": 6, "sixth": 6, "settim": 7, "seventh": 7, "ottav": 8, "eighth": 8}
 _VOCE = re.compile(r"(?m)^[ \t]*(\d{1,2})[.)][ \t]+(.+?)[ \t\r]*$")
@@ -1030,7 +1032,7 @@ def ordinali_domanda(dom: str, massimo: int = 3) -> list:
         if parola:
             n = 0 if parola in ("ultim", "last") else _NUM_ORD.get(parola, -1)
         else:
-            n = int(m["n1"] or m["n2"]) or -1  # "numero 0" non e' una voce
+            n = int(m["n1"] or m["n2"] or m["n3"]) or -1  # "numero 0" non e' una voce
         frase = re.sub(r"[\"'`\r\n]+", " ", " ".join(m[0].split()))[:40].strip()
         if n >= 0 and all(n != x[1] for x in out):
             out.append((frase, n))
@@ -1187,6 +1189,31 @@ def _risolutore_ordinali(storia):
     return lambda n: (n, "")
 
 
+def _serie_ultima_risposta(storia) -> dict:
+    """L'elenco numerato scritto nell'ULTIMA risposta dell'assistente ({numero: riga}), vuoto se non c'e'."""
+    ass = [str(x.get("content") or "") for x in storia if x.get("role") == "assistant" and str(x.get("content") or "").strip()]
+    return _serie_numerata(ass[-1]) if ass else {}
+
+
+def _riga_ordinale_senza_id(storia, dom: str, frase: str, n: int) -> str:
+    """Un messaggio fatto SOLO di un ordinale ("la 2", "la seconda") senza un id da dare. Se l'ultima risposta dell'assistente ha
+    un elenco numerato con quella voce, e' la scelta dell'utente (nessun nome nei suggerimenti: la voce la rilegge lui). Se il
+    messaggio e' solo un numero ("la 2", "2") e l'elenco non c'e', non si risponde a memoria (D1 q2: "la 2" senza elenco
+    diventava "l'AD di Unicredit"). Altrimenti niente riga: un ordinale dentro una frase, o detto a voce su una scelta
+    scritta in prosa, resta com'era."""
+    pulito = lambda t: " ".join(re.sub(r"[\W_]+", " ", str(t or "").lower()).split())
+    if not pulito(frase) or pulito(dom) != pulito(frase):
+        return ""
+    serie = _serie_ultima_risposta(storia)
+    if serie and (n == 0 or n in serie):
+        return (f"- The user's \"{frase}\" is item {max(serie) if n == 0 else n} of the numbered list in your last message: it is "
+                "their choice, act on that item. Do not answer from memory.")
+    if re.fullmatch(r"(?:(?:la|il|the) )?\d{1,2}", pulito(frase)):
+        return (f"- The user's \"{frase}\" points at an item of a list. If the last messages hold no list with that item, say you do "
+                "not see it and ask which one they mean. Never answer it from memory.")
+    return ""
+
+
 def righe_storia(messaggi, dom: str) -> list:
     """Righe per i suggerimenti del turno ("storia"): ordinali risolti dall'ultima lista (numerata dal gestore o scritta
     dall'assistente sopra un esito JSON) e risposta breve alla domanda dell'assistente. Solo dalla storia prima del turno in
@@ -1199,9 +1226,13 @@ def righe_storia(messaggi, dom: str) -> list:
             risolvi = _risolutore_ordinali(storia)
             for frase, n in ordinali:
                 i, id_ = risolvi(n)
+                if re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", frase) and not _serie_ultima_risposta(storia):
+                    continue  # un "2" solo, senza un elenco appena scritto, e' piu' spesso una quantita' che una scelta
                 if id_:
                     righe.append(f"- The user's \"{frase}\" is item {i} of the last numbered list shown: id {id_}. "
                                  "Use that id, do not ask which one.")
+                elif riga := _riga_ordinale_senza_id(storia, dom, frase, n):  # il messaggio e' solo l'ordinale ("la 2")
+                    righe.append(riga)
         if _BREVE.match(str(dom or "")):
             for x in reversed(storia):
                 ruolo, c = x.get("role"), str(x.get("content") or "").strip("⁣ \t\r\n")
@@ -1668,7 +1699,14 @@ def deittico_senza_appoggio(domanda: str, messaggi=None, fl=None) -> bool:
         fl = flag() if fl is None else fl
         t = h.pulisci(domanda)
         qui, questi = bool(_DEITTICO_QUI.search(t)), bool(_DEITTICO_QUESTI.search(t))
-        if not (qui or questi) or _LUOGO_NOMINATO.search(t) or "osint_vista" in nomi_4b(domanda, fl):
+        if not (qui or questi) or _LUOGO_NOMINATO.search(t):
+            return False
+        voluti = nomi_4b(domanda, fl)
+        if "osint_vista" in voluti:
+            return False
+        # "che succede qui" con osint_intorno offerto: senza luogo lo strumento legge la vista della mappa, o dice lui di chiedere
+        # la citta' (D1 q1, 9 dic: la ricetta "chiedi" vinceva e il modello non lo chiamava mai, mappa aperta su Kherson)
+        if qui and not questi and "osint_intorno" in voluti:
             return False
         return qui or not _elenco_mostrato(messaggi)
     except Exception:  # un aiuto: mai rompere il giro per un messaggio strano
