@@ -96,6 +96,64 @@ async def test_explicit_small_budget_still_honoured_when_the_window_is_proven(mo
     assert MARKER not in request
 
 
+async def _long_chat_request(monkeypatch, tmp_path, probes):
+    """A ~12000-token chat through the real stream_agent_loop with the REAL budget_context_for_model; only the
+    probe of the endpoint is scripted (the P10 wiring: failed probe -> last proven window -> 85% budget)."""
+    import inspect
+    import json
+
+    import src.agent_loop as al
+    from tests.test_agent_runtime_context import _patch_fake_skills
+
+    _patch_fake_skills(monkeypatch)
+    monkeypatch.setattr(al, "estimate_tokens", mc.estimate_tokens, raising=False)
+    monkeypatch.setattr("src.tool_index.get_tool_index", lambda: None)
+    seq = list(probes)
+    monkeypatch.setattr(mc, "_query_context_length", lambda url, model: seq.pop(0))
+    seen = []
+
+    async def provider(candidates, messages, **kwargs):
+        url, model, headers = candidates[0][:3]
+        request = kwargs["candidate_request_factory"](0, url, model, headers)
+        if inspect.isawaitable(request):
+            request = await request
+        seen.append((request or {}).get("messages", messages))
+        yield 'data: ' + json.dumps({"delta": "ok"}) + '\n\n'
+        yield "data: [DONE]\n\n"
+
+    monkeypatch.setattr(al, "stream_llm_with_fallback", provider)
+    registry = "".join(
+        f"## Project-{n}\nOwner: team {n}. Status: active. Notes: routine maintenance and quarterly review "
+        "scheduled for every workstream in this registry.\n\n" for n in range(300)
+    ) + f"## Project-Alpha\nAlias: {MARKER}\n"
+    history = [
+        {"role": "user", "content": "Keep this registry for later:\n\n" + registry},
+        {"role": "assistant", "content": "Saved."},
+        {"role": "user", "content": "What is the alias of Project-Alpha?"},
+    ]
+    async for _ in al.stream_agent_loop(LOCAL, "lfm", history, max_rounds=1, workspace=str(tmp_path)):
+        pass
+    assert seen, "the provider was never called"
+    return json.dumps(seen[0])
+
+
+@pytest.mark.asyncio
+async def test_long_chat_survives_a_failed_probe_after_a_proven_window(monkeypatch, tmp_path):
+    # first the endpoint proves 98304; then llama-swap swaps the model and the probe fails: the long chat keeps
+    # its context (budget from the proven window), it is not cut to the 6000 of an unknown window
+    mc._last_proven[(LOCAL, "lfm")] = (98304, mc._now())
+    request = await _long_chat_request(monkeypatch, tmp_path, [(mc.DEFAULT_CONTEXT, False)] * 8)
+    assert MARKER in request
+
+
+@pytest.mark.asyncio
+async def test_long_chat_is_cut_to_the_default_when_no_window_was_ever_proven(monkeypatch, tmp_path):
+    # the other half: with nothing proven the same chat is cut to the conservative 6000 (not to ~1200, not whole);
+    # without this the test above would pass for any budget
+    request = await _long_chat_request(monkeypatch, tmp_path, [(mc.DEFAULT_CONTEXT, False)] * 8)
+    assert MARKER not in request
+
+
 @pytest.mark.asyncio
 async def test_a_cut_logs_the_inputs_that_decided_it(monkeypatch, tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="src.agent_loop")
