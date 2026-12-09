@@ -1,0 +1,79 @@
+{
+ "center": [
+  44.4949,
+  11.3426
+ ],
+ "radius_km": 15.0,
+ "networks": [
+  {
+   "id": "radioid:983:430.61250",
+   "name": "DMR repeater IR4UCO",
+   "kind": "dmr_repeater",
+   "category": "amateur",
+   "rete": "pubblica",
+   "system": "DMR",
+   "digital": true,
+   "encrypted": null,
+   "frequency_mhz": 430.6125,
+   "offset_mhz": "+5.000",
+   "color_code": 1,
+   "network": "BM",
+   "listing_status": "on-air",
+   "where": "Bologna, Emilia-Romagna",
+   "sites": 1,
+   "source": "radioid",
+   "source_url": "https://radioid.net/",
+   "works_now": null
+  },
+  {
+   "id": "radioid:1107:430.65000",
+   "name": "DMR repeater IR4UCA",
+   "kind": "dmr_repeater",
+   "category": "amateur",
+   "rete": "pubblica",
+   "system": "DMR",
+   "digital": true,
+   "encrypted": null,
+   "frequency_mhz": 430.65,
+   "offset_mhz": "+5.000",
+   "color_code": 1,
+   "network": "BM",
+   "listing_status": "on-air",
+   "where": "Bologna, Emilia-Romagna",
+   "sites": 1,
+   "source": "radioid",
+   "source_url": "https://radioid.net/",
+   "works_now": null
+  }
+ ],
+ "count": 2,
+ "shown": 2,
+ "omitted": 0,
+ "total_before_filters": 2,
+ "sources": [
+  {
+   "name": "osm",
+   "ok": false,
+   "reason": "busy",
+   "note": "osm is at capacity (HTTP 502)"
+  },
+  {
+   "name": "radioid",
+   "ok": true,
+   "provider": "RadioID.net DMR repeater list",
+   "licence": "not stated: the terms page was behind a browser check and was not read",
+   "data_date": null,
+   "retrieved_at": "2026-12-09T22:38:16Z",
+   "queried_cities": [
+    "Bologna"
+   ],
+   "elements": 2,
+   "note": "listed by city name: a repeater in a nearby town is not here"
+  }
+ ],
+ "complete": false,
+ "rows_note": "each row groups the sites of one kind and one operator, so `count` is rows, not distinct networks: the same real network can span several rows (for example one railway network under three operator spellings)",
+ "works_now_note": "works_now is null for every network here: a live check exists only through radio_smeter on a KiwiSDR below 30 MHz, and these networks are VHF/UHF; listing_status is what the source says, not a measurement",
+ "not_covered": "not in these sources: national licence registers (FCC ULS, Ofcom, ISED: big files, not loaded) and scanner feeds (OpenMHz, RadioReference: key or block); a network missing here may still exist. Public frequencies (CB, broadcast, amateur bands) are in radio_band_plan",
+ "note": "INCOMPLETE: osm did not answer (busy: osm is at capacity (HTTP 502)). An empty list here is NOT an empty zone: try again later"
+}

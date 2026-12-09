@@ -180,6 +180,22 @@ def test_reti_fonti_licenza_e_data_restano(monkeypatch, r3):
     assert "righe_nota" in d and "group of sites" in d["righe_nota"] and "Ofcom" in d["non_coperto"]
 
 
+def test_reti_risposta_vera_di_sb_bologna_osm_occupata_radioid_due_righe(monkeypatch, r3):
+    """Risposta vera di SB (sb-t42, 9 dic 23:38, sola lettura): OSM 502 'busy', RadioID 2 ponti DMR per citta', senza km."""
+    from pathlib import Path
+    vera = json.loads((Path(__file__).parent / "fixtures" / "radio_networks_near_bologna_reale.json").read_text(encoding="utf-8"))
+    _con(monkeypatch, Finto({"radio_networks_near": vera}))
+    d = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))
+    assert d["completo"] is False and d["trovate"] == 2 and "INCOMPLETE" in d["nota"] and "NOT an empty zone" in d["nota"]
+    assert [f["ok"] for f in d["fonti"]] == [False, True] and d["fonti"][0]["motivo"] == "busy"
+    assert d["fonti"][1]["citta"] == ["Bologna"] and "not stated" in d["fonti"][1]["licenza"]
+    v = d["reti"][0]
+    assert v["tipo"] == "dmr_repeater" and v["rete"] == "pubblica" and v["digitale"] is True and v["cifrata"] == "non dichiarato"
+    assert v["km"] is None and v["frequenza_mhz"] == 430.6125 and v["stato_elenco"] == "on-air" and v["dove"] == "Bologna, Emilia-Romagna"
+    assert "not a measurement" in d["in_funzione_nota"] and "avviso_rete" not in d
+    assert "listed as on-air" in d["leggi_cosi"]
+
+
 def test_reti_una_fonte_tagliata_si_dice(monkeypatch, r3):
     _con(monkeypatch, Finto({"radio_networks_near": _reti(1, sources=[{"name": "osm", "ok": True, "cut": True}])}))
     assert _dati(_run({"azione": "reti", "luogo": BOLOGNA}))["fonti"][0]["tagliata"] is True
