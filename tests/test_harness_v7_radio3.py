@@ -168,9 +168,12 @@ def test_la_ricetta_dice_le_cose_che_non_si_possono_perdere():
     for parola in ("RECEIVE ONLY", "never transmits", "azione='ricevitori'", "azione='frequenze'", "azione='misura'",
                    "never what is on the air now", "never 'free'", "one reading of about 2 seconds", "never 'stable'",
                    "'altri N'", "`rete`", "`avviso_rete`", "never refuse", "non classificata", "30 MHz", "VHF/UHF",
-                   "never invent a reading", "Truckers", "Morse", "foreign stations", "radio amateurs", "azione='scanner'"):
+                   "never invent a reading", "Truckers", "Morse", "foreign stations", "radio amateurs", "azione='scanner'",
+                   "azione='sintonizza'", "azione='reti'"):
         assert parola in r, parola
-    assert "\n" not in r and len(r) < 2200
+    # tetto misurato (9 dic): 2672 car. con sintonizza e reti dentro; il tetto serve a non farla crescere senza accorgersene,
+    # non a tagliare dati (D3): chi la allunga misura e alza questo numero dicendo cosa e' entrato
+    assert "\n" not in r and len(r) < 3000
 
 
 def test_le_altre_famiglie_non_cambiano_col_flag():
