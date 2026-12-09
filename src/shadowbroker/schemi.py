@@ -803,7 +803,10 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "cosa": {"type": "string",
                  "description": "For 'ricevitori'/'frequenze': what the user wants to hear, in their own words "
                                 "('meteo per gli aerei', 'radioamatori', 'camionisti', 'morse')"},
-        "quanti": {"type": "integer", "description": "For 'ricevitori': how many receivers to list, 5 by default, up to 20"},
+        "quanti": {"type": "integer", "description": "For 'ricevitori': how many receivers to list, 5 by default, up to 20; "
+                                                     "for 'frequenze': entries per answer, 30 by default, up to 100"},
+        "da": {"type": "integer", "description": "For 'frequenze': skip the first N entries (the answer says 'come_averli' "
+                                                 "when more match than it shows)"},
         "freq_khz": {"type": "number",
                      "description": "Frequency in kHz (7100 = 7.1 MHz): 'ricevitori' = only receivers whose band covers it; "
                                     "'frequenze' = the plan entries that cover it"},
