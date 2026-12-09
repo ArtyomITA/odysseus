@@ -773,20 +773,21 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                 "callsign = an aircraft callsign; matricola = an aircraft registration"},
     }, ("Watches fire only when checked: the alerts show up with azione='avvisi' or in the situation, never pushed. "
         "Every answer lists the active watches.")),
-    # LOTTO 2 (9 dic): osint_radio con i ricevitori KiwiSDR pubblici e il piano delle bande PUBBLICHE; lo scanner di pubblica
-    # sicurezza esce dallo schema (ritocco in _RITOCCHI_V2). Il gestore lo rifiuta comunque, con garbo, se il modello lo chiama.
+    # LOTTO 2 (9 dic): osint_radio con i ricevitori KiwiSDR pubblici, il piano delle bande (ognuna con la sua rete, pubblica o
+    # privata) e una lettura del livello. Solo ricezione. Dal 9 dic 20:20 polizia e soccorso si possono ascoltare (a responsabilita'
+    # dell'utente, lo dice il dato `rete`): niente rifiuto, l'azione 'scanner' resta (ritocco in _RITOCCHI_V2).
     "radio3": ("osint_radio", ("ricevitori", "frequenze", "misura"), {
         "cosa": {"type": "string",
                  "description": "For 'ricevitori'/'frequenze': what the user wants to hear, in their own words "
-                                "('meteo per gli aerei', 'radioamatori'); police, fire, rescue and emergency radio is not offered"},
+                                "('meteo per gli aerei', 'radioamatori', 'camionisti', 'morse')"},
         "quanti": {"type": "integer", "description": "For 'ricevitori': how many receivers to list, 5 by default, up to 20"},
         "freq_khz": {"type": "number",
                      "description": "Frequency in kHz (7100 = 7.1 MHz): 'ricevitori' = only receivers whose band covers it; "
                                     "'frequenze' = the plan entries that cover it"},
         "categoria": {"type": "string",
-                      "enum": ["broadcast", "amateur", "beacon", "time_signal", "aero_weather", "maritime_weather"],
-                      "description": "For 'frequenze': one group of the public band plan (aero_weather = VOLMET aviation "
-                                     "weather, maritime_weather = ship weather, time_signal = time stations); omit for the whole plan"},
+                      "description": "For 'frequenze': one group of the band plan, e.g. broadcast, amateur, beacon, time_signal, "
+                                     "aero_weather (VOLMET), maritime_weather; the answer's 'categorie' lists every group; "
+                                     "omit for the whole plan"},
         "anche_occupati": {"type": "boolean",
                            "description": "For 'ricevitori': true = also the receivers with no free slot (default: only free ones)"},
         "ricevitore": {"type": "string",
@@ -795,34 +796,36 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "modo": {"type": "string", "enum": ["am", "amn", "sam", "usb", "lsb", "cw", "cwn", "nbfm"],
                  "description": "For 'misura': the demodulation mode; omit to use the one of the band plan entry"},
     }, ("azione='ricevitori' lists the public KiwiSDR receivers near a place, nearest first, with free slots and band "
-        "('c'e' un ricevitore radio vicino a Bologna?'); azione='frequenze' lists the PUBLIC band plan by categoria or freq_khz "
-        "('su che frequenza sento il meteo per gli aerei?'); azione='misura' takes ONE 2-second reading of the signal level of "
-        "a plan frequency (freq_khz) on ONE receiver of that list (ricevitore) ('si sente la stazione dell'ora esatta da Roma?'). "
-        "Receive-only: it never transmits.")),
+        "('c'e' un ricevitore radio vicino a Bologna?'); azione='frequenze' lists the band plan by categoria or freq_khz, each "
+        "entry with its rete, pubblica or privata ('su che frequenza sento il meteo per gli aerei?'); azione='misura' takes ONE "
+        "2-second reading of the signal level of a plan frequency (freq_khz) on ONE receiver of that list (ricevitore) ('si "
+        "sente la stazione dell'ora esatta da Roma?'). Receive-only: it never transmits.")),
 }
 
 
 def _ritocco_radio3(f: Dict[str, Any]) -> None:
-    """osint_radio con radio3: niente scanner di pubblica sicurezza ne' 'kiwisdr' (e' 'ricevitori'); descrizione senza polizia."""
+    """osint_radio con radio3: 'kiwisdr' e' 'ricevitori'; lo scanner di servizio resta; descrizione con la rete pubblica/privata."""
     pr = (f.get("parameters") or {}).setdefault("properties", {})
     az = pr.get("azione")
     if isinstance(az, dict):
-        az["enum"] = ["ricevitori", "frequenze", "misura", "acars", "totali"]
-        az["description"] = ("ricevitori=public KiwiSDR receivers near a place; frequenze=the plan of public radio bands; "
+        az["enum"] = ["ricevitori", "frequenze", "misura", "scanner", "acars", "totali"]
+        az["description"] = ("ricevitori=KiwiSDR receivers near a place; frequenze=the band plan (public and private networks); "
                              "misura=one 2-second signal level reading of a plan frequency on one receiver of that list; "
+                             "scanner=feeds of public-service scanners (police, fire, rescue) near a place; "
                              "acars=datalink messages of an aircraft; totali=counts by type around a place (no place = world totals)")
     if isinstance(pr.get("luogo"), dict):
-        pr["luogo"]["description"] = "Place name or 'lat,lng' (for ricevitori/totali)"
+        pr["luogo"]["description"] = "Place name or 'lat,lng' (for ricevitori/scanner/totali)"
     if isinstance(pr.get("raggio_km"), dict):
         pr["raggio_km"]["description"] = ("Radius in km around the place: 'ricevitori' 300 by default (1-5000), 'totali' 50 by "
                                           "default (1-500)")
     f["description"] = (
-        "Public radio: the public KiwiSDR receivers nearest to a point, the plan of PUBLIC radio bands (broadcast, amateur, "
-        "beacons, time signals, aviation and maritime weather), one short reading of how strongly a plan frequency arrives on "
-        "a receiver, the ACARS/HFDL cockpit datalink messages of an aircraft, and "
-        "counts by type of receivers, mesh nodes and amateur stations around a place. Use for 'c'e' un ricevitore radio vicino a "
-        "X', 'su che frequenza sento il meteo per gli aerei', 'messaggi datalink del volo Y', 'quante antenne ci sono a Roma'. "
-        "Police, fire, rescue and emergency radio is not offered.")
+        "Radio, receive only (it never transmits): the KiwiSDR receivers nearest to a point, the plan of radio bands (broadcast, "
+        "amateur, beacons, time signals, aviation and maritime weather, and service networks), each marked as public or "
+        "private network, one short reading of how strongly a plan frequency arrives on a receiver, the scanner feeds near a "
+        "place, the ACARS/HFDL cockpit datalink messages of an aircraft, and counts by type of receivers, mesh nodes and amateur "
+        "stations around a place. Use for 'c'e' un ricevitore radio vicino a X', 'su che frequenza sento il meteo per gli "
+        "aerei', 'ascolta i soccorsi a Y', 'messaggi datalink del volo Z', 'quante antenne ci sono a Roma'. Police, fire and "
+        "rescue radio can be listened to: it is a private service network, so the listening is at the user's own responsibility.")
 
 
 _RITOCCHI_V2: Dict[str, Any] = {"radio3": _ritocco_radio3}  # variante -> funzione che ritocca la function (togliere, non solo aggiungere)

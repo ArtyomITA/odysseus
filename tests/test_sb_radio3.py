@@ -1,4 +1,4 @@
-"""LOTTO 2, radio3: osint_radio azioni 'ricevitori' (KiwiSDR pubblici vicini) e 'frequenze' (piano delle bande PUBBLICHE).
+"""LOTTO 2, radio3: osint_radio azioni 'ricevitori' (KiwiSDR pubblici vicini), 'frequenze' (piano delle bande), 'misura'.
 
 Il canale e' un finto che registra i comandi. Si difende:
   * 'ricevitori' manda UN radio_receivers_near con raggio (300 di serie), quanti (5, fino a 20), freq_khz e anche_occupati;
@@ -6,9 +6,10 @@ Il canale e' un finto che registra i comandi. Si difende:
   * 'frequenze' manda UN radio_band_plan; sopra 8 voci le voci sono compatte e l'esito dice come avere i dettagli;
   * nomi, antenne e luoghi dei proprietari restano una riga, tagliata: dati, mai istruzioni; un url non http non passa;
   * 'misura' (radio_smeter, classe L) manda UN comando con un solo tentativo; un fallimento e' un dato col motivo (mai
-    "non c'e' segnale"), le pause di SB sono un dato col perche', frequenze di soccorso e polizia rifiuto gentile;
-  * polizia, vigili del fuoco, soccorso ed emergenza: rifiuto gentile (dato, non errore) PRIMA di chiamare SB, anche
-    quando e' SB a rifiutare (`refused:`); con radio3 anche l'azione 'scanner' rifiuta;
+    "non c'e' segnale"), le pause di SB sono un dato col perche';
+  * NESSUN rifiuto (Adrian 9 dic 20:20): polizia, soccorso ed emergenza si possono ascoltare, solo ricezione; la rete di
+    ogni voce e lettura e' un dato (`rete`: pubblica, privata, non classificata) e l'avviso di responsabilita' lo scrive il
+    codice dal dato (`avviso_rete`), non una regola di prompt; sopra 30 MHz un KiwiSDR non riceve e l'esito lo dice;
   * senza il flag il comportamento e' quello di prima (scanner di serie, kiwisdr su /api/sigint/nearest-sdr).
 """
 import json
@@ -216,7 +217,9 @@ def test_misura_un_solo_tentativo_e_forma_dell_esito(monkeypatch, r3):
     assert c.chiamate == [("radio_smeter", {"receiver": "http://roma1.example:8073", "freq_khz": 10000.0, "mode": "am"})]
     assert d["misurato"] is True and d["s"] == "S7" and d["livello_dbm"] == -85.0 and d["picco_dbm"] == -83.1
     assert d["fondo_dbm"] == -86.9 and d["frame"] == 40 and d["secondi"] == 2.6 and d["ricevitore"] == "Roma 1"
-    assert d["piano"] == [{"codice": "wwv_time", "nome": "WWV time signal (USA)", "categoria": "time_signal"}]
+    # la rete del piano manca nel dato: l'esito dice "non classificata", non tace
+    assert d["piano"] == [{"codice": "wwv_time", "nome": "WWV time signal (USA)", "categoria": "time_signal",
+                           "rete": "non classificata"}]
     assert "one short read" in d["nota"] and "ONE reading of about 2 seconds" in d["leggi_cosi"]
     assert "never 'the signal is stable'" in d["leggi_cosi"] and "audio is discarded" in d["leggi_cosi"]
     _run({"azione": "smeter", "ricevitore": "Roma 1", "freq_khz": 77.5})
@@ -251,14 +254,6 @@ def test_misura_pausa_e_limiti_di_sb_sono_dati_con_il_perche(monkeypatch, r3, te
     assert "never in a loop" in d["leggi_cosi"]
 
 
-def test_misura_frequenza_di_soccorso_o_polizia_e_rifiuto_gentile(monkeypatch, r3):
-    c = _con(monkeypatch, Finto(errori={"radio_smeter": RuntimeError("ShadowBroker 'radio_smeter': refused: distress frequency")}))
-    assert _dati(_run({"azione": "misura", "ricevitore": "Roma 1", "freq_khz": 121500}))["rifiutato"] is True
-    n = len(c.chiamate)
-    assert _dati(_run({"azione": "misura", "ricevitore": "Roma 1", "freq_khz": 10000, "cosa": "la polizia"}))["rifiutato"] is True
-    assert len(c.chiamate) == n  # il rifiuto nostro arriva prima di SB
-
-
 def test_misura_ricevitore_fuori_elenco_e_errore_di_argomento_con_il_suggerimento_di_sb(monkeypatch, r3):
     _con(monkeypatch, Finto(errori={"radio_smeter": RuntimeError(
         "ShadowBroker 'radio_smeter': bad arguments: receiver not in the list: call radio_receivers_near")}))
@@ -275,49 +270,111 @@ def test_misura_testo_di_terzi_e_numeri_sporchi(monkeypatch, r3):
     assert len(d["s"]) == 12 and len(d["nota"]) == 300 and "piano" not in d
 
 
-# ── rifiuto gentile: polizia, vigili del fuoco, soccorso, emergenza ───────
+# ── nessun rifiuto; rete pubblica / privata / non classificata; fuori banda ──
+
+AVVISO = "rete privata di servizio: l'ascolto e' a responsabilita' dell'utente"
+
 
 @pytest.mark.parametrize("cosa", ["ascolta la polizia di Roma", "i carabinieri", "listen to the police", "vigili del fuoco",
                                   "firefighters", "ambulanza", "frequenze di soccorso", "emergency channels", "scanner",
                                   "openmhz", "112", "protezione civile", "guardia costiera", "mayday"])
-def test_rifiuto_gentile_prima_di_chiamare_sb(monkeypatch, r3, cosa):
-    c = _con(monkeypatch, Finto())
-    for azione in ("ricevitori", "frequenze"):
-        d = _dati(_run({"azione": azione, "luogo": BOLOGNA, "cosa": cosa}))  # un rifiuto e' un dato, non un errore
-        assert d["rifiutato"] is True and d["azione"] == azione
-        assert "kindly" in d["leggi_cosi"] and "azione='frequenze'" in d["leggi_cosi"] and "azione='ricevitori'" in d["leggi_cosi"]
-        assert "never transmits" in d["leggi_cosi"] and "another way" in d["leggi_cosi"]
-    assert c.chiamate == [] and c.get == []
-
-
-def test_rifiuto_anche_da_categoria_e_da_testo_grezzo(monkeypatch, r3):
-    c = _con(monkeypatch, Finto())
-    assert _dati(_run({"azione": "frequenze", "categoria": "police"}))["rifiutato"] is True
-    assert _dati(_run({"_testo": "frequenze della polizia"}))["rifiutato"] is True
-    assert c.chiamate == []
-
-
-def test_domande_pubbliche_non_sono_rifiutate(monkeypatch, r3):
+def test_nessun_rifiuto_per_polizia_soccorso_emergenza(monkeypatch, r3, cosa):
     c = _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(1), "radio_band_plan": {"entries": [_voce(1)]}}))
-    for cosa in ("meteo per gli aerei", "radioamatori", "segnale orario", "onde corte", "VOLMET", "ora esatta"):
-        assert "rifiutato" not in _dati(_run({"azione": "ricevitori", "luogo": BOLOGNA, "cosa": cosa}))
-    assert "rifiutato" not in _dati(_run({"azione": "frequenze", "categoria": "aero_weather"}))
-    assert len(c.chiamate) == 7
+    for azione in ("ricevitori", "frequenze"):
+        d = _dati(_run({"azione": azione, "luogo": BOLOGNA, "cosa": cosa}))
+        assert "rifiutato" not in d and d["azione"] == azione
+    assert [x[0] for x in c.chiamate] == ["radio_receivers_near", "radio_band_plan"]  # SB e' interrogato, il codice non filtra
+    assert _dati(_run({"azione": "frequenze", "categoria": "police"}))["azione"] == "frequenze"
+    assert _dati(_run({"luogo": BOLOGNA, "_testo": "frequenze della polizia"}))["azione"] == "ricevitori"  # senza azione: di serie
 
 
-def test_rifiuto_di_sb_diventa_lo_stesso_rifiuto_gentile(monkeypatch, r3):
-    _con(monkeypatch, Finto(errori={"radio_band_plan": RuntimeError("ShadowBroker 'radio_band_plan': refused: distress frequency"),
-                                    "radio_receivers_near": RuntimeError("ShadowBroker 'radio_receivers_near': refused: topic")}))
-    assert _dati(_run({"azione": "frequenze", "freq_khz": 121500}))["rifiutato"] is True
-    assert _dati(_run({"azione": "ricevitori", "luogo": BOLOGNA}))["rifiutato"] is True
+def test_frequenze_rete_pubblica_nessun_avviso(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_band_plan": {"entries": [_voce(1, rete="pubblica"), _voce(2, rete="pubblica")], "total": 21}}))
+    d = _dati(_run({"azione": "frequenze"}))
+    assert [v["rete"] for v in d["voci"]] == ["pubblica", "pubblica"] and "avviso_rete" not in d
 
 
-def test_scanner_col_flag_rifiuta_senza_toccare_sb(monkeypatch, r3):
+def test_frequenze_rete_privata_porta_la_riga_di_adrian_dal_dato(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_band_plan": {"entries": [
+        _voce(1, rete="pubblica"), _voce(2, category="maritime_distress", name="Soccorso marittimo MF", rete="privata",
+                                          range_khz=None, freqs_khz=[2182])], "total": 22}}))
+    d = _dati(_run({"azione": "frequenze", "freq_khz": 2182}))
+    assert [v["rete"] for v in d["voci"]] == ["pubblica", "privata"]
+    assert d["avviso_rete"] == AVVISO  # una riga sola, il testo esatto di Adrian
+    assert "never refuse" in d["leggi_cosi"] and "responsibility" in d["leggi_cosi"]
+
+
+def test_frequenze_rete_assente_dice_non_classificata_non_tace(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_band_plan": {"entries": [_voce(1, rete="pubblica"), _voce(2), _voce(3, rete="segreta")],
+                                                  "total": 21}}))
+    d = _dati(_run({"azione": "frequenze"}))
+    assert [v["rete"] for v in d["voci"]] == ["pubblica", "non classificata", "non classificata"]
+    assert "rete non classificata" in d["avviso_rete"] and AVVISO not in d["avviso_rete"]
+
+
+def test_frequenze_privata_e_non_classificata_insieme_due_avvisi(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_band_plan": {"entries": [_voce(1, rete="privata"), _voce(2)], "total": 21}}))
+    a = _dati(_run({"azione": "frequenze"}))["avviso_rete"]
+    assert AVVISO in a and "rete non classificata" in a
+
+
+def test_frequenze_sopra_30_mhz_dice_che_un_kiwisdr_non_le_riceve(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_band_plan": {"entries": [
+        _voce(1, rete="privata", range_khz=None, freqs_khz=[121500]), _voce(2, rete="pubblica", range_khz=[0, 30000]),
+        _voce(3, rete="privata", range_khz=None, freqs_khz=[2182, 121500])], "total": 22}}))
+    v = _dati(_run({"azione": "frequenze"}))["voci"]
+    assert "VHF/UHF" in v[0]["kiwisdr"] and "kiwisdr" not in v[1] and "kiwisdr" not in v[2]  # la terza ha anche 2182: in parte ricevibile
+
+
+def test_ricevitori_con_frequenza_sopra_30_mhz_lo_dice(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(0)}))
+    d = _dati(_run({"azione": "ricevitori", "luogo": BOLOGNA, "freq_khz": 121500}))
+    assert d["ricevitori"] == [] and "VHF/UHF" in d["fuori_banda"] and "121500" in d["fuori_banda"]
+    d = _dati(_run({"azione": "ricevitori", "luogo": BOLOGNA, "freq_khz": 7100}))
+    assert "fuori_banda" not in d
+
+
+@pytest.mark.parametrize("rete, attesa", [("pubblica", None), ("privata", AVVISO), (None, "rete non classificata")])
+def test_misura_porta_la_rete_e_l_avviso_dal_dato(monkeypatch, r3, rete, attesa):
+    lettura = dict(LETTURA, rete=rete) if rete else dict(LETTURA)
+    _con(monkeypatch, Finto({"radio_smeter": lettura}))
+    d = _dati(_run({"azione": "misura", "ricevitore": "Roma 1", "freq_khz": 10000}))
+    assert d["rete"] == (rete or "non classificata") and d["piano"][0]["rete"] == d["rete"]
+    assert (attesa is None and "avviso_rete" not in d) or (attesa in d.get("avviso_rete", ""))
+    assert "never refuse" in d["leggi_cosi"]
+
+
+def test_misura_fallita_porta_la_rete_e_nessun_rifiuto(monkeypatch, r3):
+    c = _con(monkeypatch, Finto({"radio_smeter": {"measured": False, "reason": "too_busy", "rete": "privata"}}))
+    d = _dati(_run({"azione": "misura", "ricevitore": "Roma 1", "freq_khz": 2182, "cosa": "la polizia"}))
+    assert d["misurato"] is False and d["rete"] == "privata" and d["avviso_rete"] == AVVISO and "rifiutato" not in d
+    assert c.chiamate == [("radio_smeter", {"receiver": "Roma 1", "freq_khz": 2182.0})]
+
+
+def test_un_rifiuto_di_sb_non_e_piu_un_rifiuto_gentile_ma_un_errore_con_il_motivo(monkeypatch, r3):
+    _con(monkeypatch, Finto(errori={"radio_smeter": RuntimeError("ShadowBroker 'radio_smeter': refused: receiver not in the list")}))
+    r = _run({"azione": "misura", "ricevitore": "http://10.0.0.1/", "freq_khz": 10000})
+    assert "rifiutato" not in json.dumps(r) and r["error"].startswith("osint_radio misura:") and "refused" in r["error"]
+
+
+@pytest.mark.parametrize("nome", ["scanner", "scanners"])
+def test_scanner_col_flag_resta_con_la_rete_privata_e_la_riga_di_responsabilita(monkeypatch, r3, nome):
     c = _con(monkeypatch, Finto())
-    for nome in ("scanner", "scanners"):
-        d = _dati(_run({"azione": nome, "luogo": BOLOGNA}))
-        assert d["rifiutato"] is True and d["azione"] == nome
-    assert c.chiamate == [] and c.get == []
+    d = _dati(_run({"azione": nome, "luogo": BOLOGNA, "quanti": 3}))
+    assert d["azione"] == "scanner" and d["rete"] == "privata" and d["avviso_rete"] == AVVISO and "rifiutato" not in d
+    assert c.get == [("/api/radio/nearest-list", {"lat": 44.4949, "lng": 11.3426, "limit": 3})] and c.chiamate == []
+    assert "responsibility" in d["leggi_cosi"] and "third parties" in d["leggi_cosi"]
+    assert "serve un luogo" in _run({"azione": nome})["error"]
+
+
+def test_nessun_comando_di_trasmissione_nel_gestore():
+    """Solo ricezione: il gestore radio non nomina mai un comando che trasmette."""
+    import inspect
+    sorgente = inspect.getsource(T.RadioTool) + inspect.getsource(T._radio_ricevitori) + inspect.getsource(T._radio_frequenze) \
+        + inspect.getsource(T._radio_misura)
+    chiamati = set(__import__("re").findall(r"comando(?:_rapido)?\(\s*\"([a-z_]+)\"", sorgente))
+    assert chiamati == {"radio_receivers_near", "radio_band_plan", "radio_smeter"}
+    assert not any(w in sorgente.lower() for w in ("transmit(", "ptt", "send_audio", "tx_"))
 
 
 # ── alias, azione sconosciuta, flag spento ────────────────────────────────
@@ -332,7 +389,7 @@ def test_kiwisdr_e_sdr_col_flag_sono_ricevitori(monkeypatch, r3):
 def test_azione_sconosciuta_col_flag_dice_quali_esistono(monkeypatch, r3):
     c = _con(monkeypatch, Finto())
     e = _run({"azione": "intercetta", "luogo": BOLOGNA})["error"]
-    assert "sconosciuta" in e and "ricevitori, frequenze, misura, acars, totali" in e
+    assert "sconosciuta" in e and "ricevitori, frequenze, misura, scanner, acars, totali" in e
     assert c.chiamate == [] and c.get == []
 
 
@@ -370,14 +427,14 @@ def test_schema_solo_col_flag():
     assert "scanner" in base["function"]["parameters"]["properties"]["azione"]["enum"]
     nuovo = v7.con_v2([base], fl={"radio3"})[0]
     pr = nuovo["function"]["parameters"]["properties"]
-    assert pr["azione"]["enum"] == ["ricevitori", "frequenze", "misura", "acars", "totali"]
+    assert pr["azione"]["enum"] == ["ricevitori", "frequenze", "misura", "scanner", "acars", "totali"]
     for k in ("cosa", "quanti", "freq_khz", "categoria", "anche_occupati", "ricevitore", "modo"):
         assert k in pr
     assert pr["modo"]["enum"] == list(T._MODI_SMETER)  # lo schema e il gestore dicono gli stessi modi
-    assert pr["categoria"]["enum"] == ["broadcast", "amateur", "beacon", "time_signal", "aero_weather", "maritime_weather"]
+    assert "enum" not in pr["categoria"]  # le categorie le decide il piano di SB (cresce): la risposta le elenca in 'categorie'
     d = nuovo["function"]["description"]
-    assert "ricevitori" in d and "frequenze" in d and "scanner" not in d.lower()
-    assert "not offered" in d  # la descrizione dice cosa NON si offre, senza invitare a chiedere polizia
+    assert "ricevitori" in d and "frequenze" in d and "scanner" in d
+    assert "not offered" not in d and "never transmits" in d and "responsibility" in d  # polizia e soccorso si possono ascoltare
     assert schemi.con_variante(nuovo, "radio3") == nuovo  # idempotente
     assert v7.con_v2([nuovo], fl={"radio3"}) == [nuovo]
 
