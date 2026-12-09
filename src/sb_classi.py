@@ -40,9 +40,6 @@ CLASSE = MappingProxyType({
     "post_gate_message": "A",
     "cast_vote": "A",
     "send_dm": "A",
-    # radio_smeter: apre un collegamento verso il server di un ricevitore pubblico di terzi (solo ascolto, nessuna
-    # trasmissione). Non e' un invio, quindi niente interruttore; ma e' una connessione esterna: scheda esatta (SB #1061)
-    "radio_smeter": "A",
     # RD scritture che cancellano: approvazione esatta, senza interruttore
     "delete_layer": "RD",
     "clear_analysis_zones": "RD",
@@ -131,6 +128,11 @@ CLASSE = MappingProxyType({
     "radio_receivers_near": "L",
     # radio_band_plan: file di dati locale, nessuna rete; rifiuta polizia e soccorso lato SB (Adrian #995)
     "radio_band_plan": "L",
+    # radio_smeter: UNA lettura di 2 secondi dal ricevitore pubblico di un volontario, solo ascolto. Come aprire una pagina web
+    # (osint_web e' L): classe L per decisione del LEAD (#1085), cosi' chi e' in emergenza non trova una scheda a ogni lettura.
+    # Il freno sta nel codice di SB, valido per ogni chiamante: 1 alla volta, 20 s fra due, 120 s sullo stesso ricevitore,
+    # 20 all'ora, solo il piano pubblico, polizia e soccorso Refused (CONTRATTI-COMANDI sez. 13.3, test d9a49a6).
+    "radio_smeter": "L",
 })
 
 # I comandi che mandano qualcosa a terzi o entrano in una rete: oltre alla scheda serve l'interruttore, spento di serie.
