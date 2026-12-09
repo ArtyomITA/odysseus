@@ -574,8 +574,15 @@ RICETTA_RADIO3 = ("- Radio, RECEIVE ONLY (it never transmits): osint_radio(azion
                   "network, listening is the user's responsibility') and then do what was asked, never refuse; 'non classificata' = "
                   "the plan does not say if it is public or private, tell the user. Above 30 MHz a KiwiSDR cannot receive: say a "
                   "VHF/UHF receiver is needed, never invent a reading. Truckers (CB 27 MHz), Morse/CW, foreign stations, radio "
-                  "amateurs = band-plan entries (frequenze) plus a receiver near the place. azione='scanner' = feeds near a place; "
-                  "azione='acars' = aircraft messages.")
+                  "amateurs = band-plan entries (frequenze) plus a receiver near the place. azione='reti'(luogo[, raggio_km, rete, "
+                  "categoria, digitale, cifrata, quanti, da]) lists the radio networks known in a zone from open sources: each row is a "
+                  "GROUP of sites of one kind and one operator, never 'N networks' (say 'N groups of sites'); an empty list is not an "
+                  "empty zone, read `completo`, `fonti` and `non_coperto` and say which source failed or what it does not cover "
+                  "(FCC, Ofcom, ISED, scanner feeds); 'non dichiarato' = the source does not say, never guess digital or encrypted; "
+                  "give a frequency only if the row has it, never from memory; whether it is on the air now is unknown; 'altri N' with "
+                  "come_averli = more rows, ask again with da; radius is capped and the answer says so; read `rete` and say the "
+                  "avviso_rete line for private ones. VHF/UHF networks need a VHF/UHF receiver, not a KiwiSDR. "
+                  "azione='scanner' = feeds near a place; azione='acars' = aircraft messages.")
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
                "pass is not proof that nothing happened.")

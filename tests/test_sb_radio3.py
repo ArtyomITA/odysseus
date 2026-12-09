@@ -451,9 +451,10 @@ def test_nessun_comando_di_trasmissione_nel_gestore():
     """Solo ricezione: il gestore radio non nomina mai un comando che trasmette."""
     import inspect
     sorgente = inspect.getsource(T.RadioTool) + inspect.getsource(T._radio_ricevitori) + inspect.getsource(T._radio_frequenze) \
-        + inspect.getsource(T._radio_misura) + inspect.getsource(T._radio_sintonizza)
+        + inspect.getsource(T._radio_misura) + inspect.getsource(T._radio_sintonizza) + inspect.getsource(T._radio_reti)
     chiamati = set(__import__("re").findall(r"comando(?:_rapido)?\(\s*\"([a-z_]+)\"", sorgente))
-    assert chiamati == {"radio_receivers_near", "radio_band_plan", "radio_smeter", "tune_sdr"}  # tune_sdr: sintonia richiesta, mai ascolto
+    # tune_sdr: sintonia richiesta, mai ascolto; radio_networks_near: solo lettura di fonti aperte
+    assert chiamati == {"radio_receivers_near", "radio_band_plan", "radio_smeter", "tune_sdr", "radio_networks_near"}
     assert not any(w in sorgente.lower() for w in ("transmit(", "ptt", "send_audio", "tx_"))
 
 
@@ -469,7 +470,7 @@ def test_kiwisdr_e_sdr_col_flag_sono_ricevitori(monkeypatch, r3):
 def test_azione_sconosciuta_col_flag_dice_quali_esistono(monkeypatch, r3):
     c = _con(monkeypatch, Finto())
     e = _run({"azione": "intercetta", "luogo": BOLOGNA})["error"]
-    assert "sconosciuta" in e and "ricevitori, frequenze, misura, sintonizza, scanner, acars, totali" in e
+    assert "sconosciuta" in e and "ricevitori, frequenze, reti, misura, sintonizza, scanner, acars, totali" in e
     assert c.chiamate == [] and c.get == []
 
 
@@ -507,8 +508,8 @@ def test_schema_solo_col_flag():
     assert "scanner" in base["function"]["parameters"]["properties"]["azione"]["enum"]
     nuovo = v7.con_v2([base], fl={"radio3"})[0]
     pr = nuovo["function"]["parameters"]["properties"]
-    assert pr["azione"]["enum"] == ["ricevitori", "frequenze", "misura", "sintonizza", "scanner", "acars", "totali"]
-    for k in ("cosa", "quanti", "freq_khz", "categoria", "anche_occupati", "ricevitore", "modo"):
+    assert pr["azione"]["enum"] == ["ricevitori", "frequenze", "reti", "misura", "sintonizza", "scanner", "acars", "totali"]
+    for k in ("cosa", "quanti", "freq_khz", "categoria", "anche_occupati", "ricevitore", "modo", "rete", "digitale", "cifrata"):
         assert k in pr
     assert pr["modo"]["enum"] == list(T._MODI_SMETER)  # lo schema e il gestore dicono gli stessi modi
     assert "enum" not in pr["categoria"]  # le categorie le decide il piano di SB (cresce): la risposta le elenca in 'categorie'

@@ -41,11 +41,11 @@ ATTESI = {
           "near_summary", "osint_lookup", "osint_tools", "read_gate_messages", "route_query", "route_report",
           "run_playbook", "sar_anomalies_near", "sar_anomalies_recent", "sar_aoi_list", "sar_coverage_for_aoi",
           "sar_pin_click", "sar_scene_search", "sar_status", "search_news", "search_telemetry", "select_entity",
-          "radio_band_plan", "radio_receivers_near", "radio_smeter", "set_layers", "show_article", "timemachine_config", "timemachine_list",
+          "radio_band_plan", "radio_networks_near", "radio_receivers_near", "radio_smeter", "set_layers", "show_article", "timemachine_config", "timemachine_list",
           "timemachine_playback", "tune_sdr", "what_changed"],
 }
-# D7a: comandi con la classe qui che stanno nel ramo d7a-sb di SB e non ancora nel backend vivo; vuotare dopo il riavvio del cruscotto
-IN_ARRIVO_DA_SB = frozenset({"tune_sdr"})
+# D7a/T42: comandi con la classe qui che stanno nei rami d7a-sb e sb-t42 di SB e non ancora nel backend vivo; vuotare dopo il riavvio
+IN_ARRIVO_DA_SB = frozenset({"tune_sdr", "radio_networks_near"})
 TUTTI = [(c, cl) for cl, nomi in ATTESI.items() for c in nomi]
 SB_CANALE = Path("D:/assistenteeee/shadowbroker/backend/services/openclaw_channel.py")
 
@@ -57,8 +57,8 @@ def _interruttore_spento(monkeypatch):
 
 def test_la_tabella_e_quella_attesa():
     assert {c: cl for c, cl in TUTTI} == dict(CLASSE)
-    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 62}
-    assert len(CLASSE) == 97 and len(set(c for c, _ in TUTTI)) == 97
+    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 63}
+    assert len(CLASSE) == 98 and len(set(c for c, _ in TUTTI)) == 98
 
 
 def test_la_tabella_non_si_scrive():
