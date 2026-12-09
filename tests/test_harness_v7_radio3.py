@@ -12,6 +12,8 @@ import src.harness_v7 as v7
 BASE = {"radio"}
 TRE = {"radio", "radio3"}
 TUTTI = {"radio", "radio2", "radio3"}
+# la coda dei conti con radio3 acceso: senza "listens" (REVISORE #1113 N1)
+CODA3 = v7.RICETTA_RADIO2.replace("It never transmits, listens or reads messages.", "'totali' never transmits or reads messages.")
 
 # frasi che entrano solo grazie a radio3
 SOLO_RADIO3 = [
@@ -43,6 +45,9 @@ SOLO_RADIO3 = [
     "fammi sentire i pompieri di Chicago",
     "frequenze di soccorso in mare",
     "listen to emergency frequencies near Houston",
+    "ascolta i soccorsi a Roma",
+    "dove sento i messaggi di emergenza in mare?",
+    "scanner polizia Houston",
     "mayday frequency 156.8 MHz",
     "che reti radio ci sono a Kiev?",
     "quali reti radio private ci sono vicino a me",
@@ -86,6 +91,8 @@ NO = [
     "metti radio Italia",
     "la musica della radio fm di roma",
     "chiama la polizia",
+    "ascolta, ho un'emergenza in casa",
+    "la polizia ha ascoltato il testimone",
     "la polizia ha arrestato un uomo",
     "sciopero dei camionisti",
     "sentenza della corte",
@@ -135,9 +142,20 @@ def test_polizia_e_soccorso_non_hanno_nessun_rifiuto_nel_harness():
 def test_la_ricetta_di_radio3_prende_il_posto_della_base_e_radio2_resta_in_coda():
     assert v7.ricette_4b({"osint_radio"}, BASE) == [v7.RICETTA_RADIO]
     assert v7.ricette_4b({"osint_radio"}, TRE) == [v7.RICETTA_RADIO3]
-    assert v7.ricette_4b({"osint_radio"}, TUTTI) == [v7.RICETTA_RADIO3 + v7.RICETTA_RADIO2]
+    assert v7.ricette_4b({"osint_radio"}, TUTTI) == [v7.RICETTA_RADIO3 + CODA3]
     assert v7.ricette_4b({"osint_radio"}, BASE | {"radio2"}) == [v7.RICETTA_RADIO + v7.RICETTA_RADIO2]  # come prima
     assert v7.ricette_4b(set(), TUTTI) == []
+
+
+def test_con_radio3_la_coda_dei_conti_non_dice_never_listens():
+    # REVISORE #1113 N1: "can be listened to" e "never listens" nella stessa ricetta si leggono come un rifiuto
+    conradio3 = v7.ricette_4b({"osint_radio"}, TUTTI)[0]
+    assert "never listens" not in conradio3 and "listens or" not in conradio3
+    assert "'totali' never transmits or reads messages." in conradio3
+    assert conradio3.startswith(v7.RICETTA_RADIO3)
+    # senza radio3 la coda e' quella di prima, parola per parola
+    assert v7.ricette_4b({"osint_radio"}, BASE | {"radio2"}) == [v7.RICETTA_RADIO + v7.RICETTA_RADIO2]
+    assert "It never transmits, listens or reads messages." in v7.RICETTA_RADIO2
 
 
 def test_la_ricetta_dice_le_cose_che_non_si_possono_perdere():
@@ -160,7 +178,7 @@ def test_estensioni_insieme_non_si_mescolano():
     tutti = {"storico", "storico3", "rischio", "rischio2", "radio", "radio2", "radio3", "sar", "sar2"}
     r = v7.ricette_4b({"osint_storico", "osint_rischio", "osint_radio", "osint_sar"}, tutti)
     assert r == [v7.RICETTA_STORICO + v7.RICETTA_STORICO3, v7.RICETTA_RISCHIO + v7.RICETTA_RISCHIO2,
-                 v7.RICETTA_RADIO3 + v7.RICETTA_RADIO2, v7.RICETTA_SAR + v7.RICETTA_SAR2]
+                 v7.RICETTA_RADIO3 + CODA3, v7.RICETTA_SAR + v7.RICETTA_SAR2]
 
 
 def test_il_no_proprio_non_tocca_il_lessico_di_base():

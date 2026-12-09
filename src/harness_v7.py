@@ -506,7 +506,7 @@ RICETTA_RADIO2 = (" 'How many antennas / receivers / radio nodes are there near 
 # del segnale (misura) e il mondo della radio da esplorare (CB dei camionisti, Morse, radio straniere, radioamatori). Polizia, soccorso
 # ed emergenza si possono ascoltare (solo ricezione, Adrian 9 dic 20:20): niente rifiuto, la rete pubblica o privata la dice il dato.
 _R3_ASC = r"(?:ascolt\w+|senti(?:re|rmi|rci)|sente|sentono|sentiamo|sintoniz\w+|listen\w*|tune\w*|hear)"
-_R3_SERV = (r"(?:polizia|police|carabinieri|pompieri|vigili\s+del\s+fuoco|soccorso|ambulanz\w+|emergenz\w+|emergency|protezione\s+civile"
+_R3_SERV = (r"(?:polizia|police|carabinieri|pompieri|vigili\s+del\s+fuoco|soccor\w+|ambulanz\w+|emergenz\w+|emergency|protezione\s+civile"
             r"|guardia\s+costiera|coast\s*guard|fire\s+(?:department|brigade|service)|firefighters?|rescue|distress|mayday|sos|ems)")
 _R3_TEMI = (r"(?:radio|aere\w+|aviazione|aeronautic\w+|marittim\w+|nautic\w+|onde|hf|vhf|uhf|cb|amator\w+|meteo|orari\w*|wwv\w*"
             r"|volmet|navtex|beacon|faro|stazion\w+|broadcast|aeroport\w*|airport|tower)")
@@ -536,6 +536,8 @@ _RADIO3 = re.compile(
     # polizia, soccorso, emergenza: ascoltabili (solo ricezione), come ogni altra rete
     r"|\b" + _R3_ASC + r"\b[^.?!]{0,50}\b" + _R3_SERV + r"\b|\b" + _R3_SERV + r"\b[^.?!]{0,50}\b" + _R3_ASC + r"\b"
     r"|\bfrequenz\w+\b[^.?!]{0,30}\b" + _R3_SERV + r"\b|\b" + _R3_SERV + r"\b[^.?!]{0,30}\bfrequenz\w+\b"
+    r"|\b(?:dove|come|where|how)\b[^.?!]{0,20}\b(?:sento|ascolto)\b[^.?!]{0,50}\b" + _R3_SERV + r"\b"  # "dove sento i messaggi di emergenza"
+    r"|\bscanners?\b[^.?!]{0,30}\b" + _R3_SERV + r"\b|\b" + _R3_SERV + r"\b[^.?!]{0,30}\bscanners?\b"
     r"|\bret[ei]\s+radio\b|\bradio\s+networks?\b|\b(?:private|public)\s+radio\b"
     # esplorare: camionisti e CB, Morse, radio straniere, radioamatori
     r"|\bcamionist\w+\b[^.?!]{0,50}\b(?:radio|cb|canal\w+|parl\w+|frequenz\w+|" + _R3_ASC + r")\b"
@@ -552,7 +554,8 @@ _RADIO3 = re.compile(
 _RADIO3_NO = re.compile(  # le altre "frequenze": cuore, processore, schermo, wifi, corrente; e "diventare radioamatore"
     r"(?i)\b(?:cardiac\w*|battit\w*|polso|respir\w*|cpu|ram|ddr\d?|gpu|processore|clock|overclock\w*|monitor|schermo|display|refresh|fps"
     r"|campionament\w*|sample\s+rate|wi-?fi|bluetooth|router|lavatrice|inverter|alimentazione|tensione|elettric\w*|allenament\w*"
-    r"|diventare|esame|patentino|benzina|autoradio|sentenza|codice\s+(?:penale|civile|della\s+strada))\b")
+    r"|diventare|esame|patentino|benzina|autoradio|sentenza|codice\s+(?:penale|civile|della\s+strada)|testimon\w+|witness\w*"
+    r"|ho\s+un['’]?\s*emergenz\w+|(?:ha|hanno|ho|abbiamo|has|have)\s+(?:ascoltat\w+|listened))\b")
 RICETTA_RADIO3 = ("- Radio, RECEIVE ONLY (it never transmits): osint_radio(azione='ricevitori', luogo[, quanti, raggio_km, freq_khz]) lists "
                   "public KiwiSDR receivers near a place: a numbered list, 'according to the directory there are N within R km', and "
                   "'altri N' when it is cut (quanti up to 20); give each receiver's url. azione='frequenze'([categoria, freq_khz, "
@@ -775,7 +778,10 @@ def _si_esteso(fam: str, fl, t: str) -> bool:
 
 
 def _coda_ricetta(fam: str, fl) -> str:
-    return "".join(c for f, fam_e, _rx, c in _ESTENSIONI_4B if f in fl and fam == fam_e)
+    coda = "".join(c for f, fam_e, _rx, c in _ESTENSIONI_4B if f in fl and fam == fam_e)
+    if fam == "radio" and "radio3" in fl:  # con radio3 la coda dei conti non deve dire "never listens": il 2B lo leggerebbe come un rifiuto
+        coda = coda.replace("It never transmits, listens or reads messages.", "'totali' never transmits or reads messages.")
+    return coda
 
 
 def _ricetta_base(fam: str, r: str, fl) -> str:
