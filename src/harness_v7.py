@@ -555,7 +555,10 @@ _RADIO3_NO = re.compile(  # le altre "frequenze": cuore, processore, schermo, wi
     r"(?i)\b(?:cardiac\w*|battit\w*|polso|respir\w*|cpu|ram|ddr\d?|gpu|processore|clock|overclock\w*|monitor|schermo|display|refresh|fps"
     r"|campionament\w*|sample\s+rate|wi-?fi|bluetooth|router|lavatrice|inverter|alimentazione|tensione|elettric\w*|allenament\w*"
     r"|diventare|esame|patentino|benzina|autoradio|sentenza|codice\s+(?:penale|civile|della\s+strada)|testimon\w+|witness\w*"
-    r"|ho\s+un['’]?\s*emergenz\w+|(?:ha|hanno|ho|abbiamo|has|have)\s+(?:ascoltat\w+|listened))\b")
+    r"|tac|antivirus|malware|risonanza|pronto\s+soccorso"
+    r"|ho\s+un['’]?\s*emergenz\w+|(?:ha|hanno|has|have)\s+(?:ascoltat\w+|listened))\b")
+# Cosa resta fuori (D3): il veto vale sull'intera frase, quindi "la polizia ha ascoltato il testimone" e "pronto soccorso" non accendono radio3
+# anche se la frase parlasse di radio; la prima persona ("ho ascoltato la polizia ieri, che frequenze usa?") NON e' nel veto.
 RICETTA_RADIO3 = ("- Radio, RECEIVE ONLY (it never transmits): osint_radio(azione='ricevitori', luogo[, quanti, raggio_km, freq_khz]) lists "
                   "public KiwiSDR receivers near a place: a numbered list, 'according to the directory there are N within R km', and "
                   "'altri N' when it is cut (quanti up to 20); give each receiver's url. azione='frequenze'([categoria, freq_khz, "

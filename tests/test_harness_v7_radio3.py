@@ -48,6 +48,8 @@ SOLO_RADIO3 = [
     "ascolta i soccorsi a Roma",
     "dove sento i messaggi di emergenza in mare?",
     "scanner polizia Houston",
+    "ho ascoltato una trasmissione di emergenza ieri sera, su che frequenza?",  # prima persona: nessun veto (REVISORE #1122)
+    "ho ascoltato la polizia ieri su una radio, che frequenze usa?",
     "mayday frequency 156.8 MHz",
     "che reti radio ci sono a Kiev?",
     "quali reti radio private ci sono vicino a me",
@@ -93,6 +95,9 @@ NO = [
     "chiama la polizia",
     "ascolta, ho un'emergenza in casa",
     "la polizia ha ascoltato il testimone",
+    "scanner TAC al pronto soccorso",
+    "quanti scanner ci sono al pronto soccorso di Roma",
+    "lo scanner antivirus in emergenza",
     "la polizia ha arrestato un uomo",
     "sciopero dei camionisti",
     "sentenza della corte",
