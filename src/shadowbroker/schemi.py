@@ -775,7 +775,7 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "Every answer lists the active watches.")),
     # LOTTO 2 (9 dic): osint_radio con i ricevitori KiwiSDR pubblici e il piano delle bande PUBBLICHE; lo scanner di pubblica
     # sicurezza esce dallo schema (ritocco in _RITOCCHI_V2). Il gestore lo rifiuta comunque, con garbo, se il modello lo chiama.
-    "radio3": ("osint_radio", ("ricevitori", "frequenze"), {
+    "radio3": ("osint_radio", ("ricevitori", "frequenze", "misura"), {
         "cosa": {"type": "string",
                  "description": "For 'ricevitori'/'frequenze': what the user wants to hear, in their own words "
                                 "('meteo per gli aerei', 'radioamatori'); police, fire, rescue and emergency radio is not offered"},
@@ -789,9 +789,16 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                      "weather, maritime_weather = ship weather, time_signal = time stations); omit for the whole plan"},
         "anche_occupati": {"type": "boolean",
                            "description": "For 'ricevitori': true = also the receivers with no free slot (default: only free ones)"},
+        "ricevitore": {"type": "string",
+                       "description": "For 'misura': the url or the exact name of a receiver given by azione='ricevitori' "
+                                      "(any other address is refused)"},
+        "modo": {"type": "string", "enum": ["am", "amn", "sam", "usb", "lsb", "cw", "cwn", "nbfm"],
+                 "description": "For 'misura': the demodulation mode; omit to use the one of the band plan entry"},
     }, ("azione='ricevitori' lists the public KiwiSDR receivers near a place, nearest first, with free slots and band "
         "('c'e' un ricevitore radio vicino a Bologna?'); azione='frequenze' lists the PUBLIC band plan by categoria or freq_khz "
-        "('su che frequenza sento il meteo per gli aerei?'). Receive-only: it never transmits.")),
+        "('su che frequenza sento il meteo per gli aerei?'); azione='misura' takes ONE 2-second reading of the signal level of "
+        "a plan frequency (freq_khz) on ONE receiver of that list (ricevitore) ('si sente la stazione dell'ora esatta da Roma?'). "
+        "Receive-only: it never transmits.")),
 }
 
 
@@ -800,8 +807,9 @@ def _ritocco_radio3(f: Dict[str, Any]) -> None:
     pr = (f.get("parameters") or {}).setdefault("properties", {})
     az = pr.get("azione")
     if isinstance(az, dict):
-        az["enum"] = ["ricevitori", "frequenze", "acars", "totali"]
+        az["enum"] = ["ricevitori", "frequenze", "misura", "acars", "totali"]
         az["description"] = ("ricevitori=public KiwiSDR receivers near a place; frequenze=the plan of public radio bands; "
+                             "misura=one 2-second signal level reading of a plan frequency on one receiver of that list; "
                              "acars=datalink messages of an aircraft; totali=counts by type around a place (no place = world totals)")
     if isinstance(pr.get("luogo"), dict):
         pr["luogo"]["description"] = "Place name or 'lat,lng' (for ricevitori/totali)"
@@ -810,7 +818,8 @@ def _ritocco_radio3(f: Dict[str, Any]) -> None:
                                           "default (1-500)")
     f["description"] = (
         "Public radio: the public KiwiSDR receivers nearest to a point, the plan of PUBLIC radio bands (broadcast, amateur, "
-        "beacons, time signals, aviation and maritime weather), the ACARS/HFDL cockpit datalink messages of an aircraft, and "
+        "beacons, time signals, aviation and maritime weather), one short reading of how strongly a plan frequency arrives on "
+        "a receiver, the ACARS/HFDL cockpit datalink messages of an aircraft, and "
         "counts by type of receivers, mesh nodes and amateur stations around a place. Use for 'c'e' un ricevitore radio vicino a "
         "X', 'su che frequenza sento il meteo per gli aerei', 'messaggi datalink del volo Y', 'quante antenne ci sono a Roma'. "
         "Police, fire, rescue and emergency radio is not offered.")
