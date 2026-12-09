@@ -799,7 +799,7 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
     # LOTTO 2 (9 dic): osint_radio con i ricevitori KiwiSDR pubblici, il piano delle bande (ognuna con la sua rete, pubblica o
     # privata) e una lettura del livello. Solo ricezione. Dal 9 dic 20:20 polizia e soccorso si possono ascoltare (a responsabilita'
     # dell'utente, lo dice il dato `rete`): niente rifiuto, l'azione 'scanner' resta (ritocco in _RITOCCHI_V2).
-    "radio3": ("osint_radio", ("ricevitori", "frequenze", "misura"), {
+    "radio3": ("osint_radio", ("ricevitori", "frequenze", "misura", "sintonizza"), {
         "cosa": {"type": "string",
                  "description": "For 'ricevitori'/'frequenze': what the user wants to hear, in their own words "
                                 "('meteo per gli aerei', 'radioamatori', 'camionisti', 'morse')"},
@@ -809,7 +809,8 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                                  "when more match than it shows)"},
         "freq_khz": {"type": "number",
                      "description": "Frequency in kHz (7100 = 7.1 MHz): 'ricevitori' = only receivers whose band covers it; "
-                                    "'frequenze' = the plan entries that cover it"},
+                                    "'frequenze' = the plan entries that cover it; 'misura'/'sintonizza' = the frequency to read or tune "
+                                    "(a KiwiSDR receives up to 30000 kHz only)"},
         "categoria": {"type": "string",
                       "description": "For 'frequenze': one group of the band plan, e.g. broadcast, amateur, beacon, time_signal, "
                                      "aero_weather (VOLMET), maritime_weather; the answer's 'categorie' lists every group; "
@@ -817,15 +818,17 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "anche_occupati": {"type": "boolean",
                            "description": "For 'ricevitori': true = also the receivers with no free slot (default: only free ones)"},
         "ricevitore": {"type": "string",
-                       "description": "For 'misura': the url or the exact name of a receiver given by azione='ricevitori' "
-                                      "(any other address is refused)"},
+                       "description": "For 'misura'/'sintonizza': the url or the exact name of a receiver given by "
+                                      "azione='ricevitori' (any other address is refused)"},
         "modo": {"type": "string", "enum": ["am", "amn", "sam", "usb", "lsb", "cw", "cwn", "nbfm"],
-                 "description": "For 'misura': the demodulation mode; omit to use the one of the band plan entry"},
+                 "description": "For 'misura'/'sintonizza': the demodulation mode; omit to use the one of the band plan entry"},
     }, ("azione='ricevitori' lists the public KiwiSDR receivers near a place, nearest first, with free slots and band "
         "('c'e' un ricevitore radio vicino a Bologna?'); azione='frequenze' lists the band plan by categoria or freq_khz, each "
         "entry with its rete, pubblica or privata ('su che frequenza sento il meteo per gli aerei?'); azione='misura' takes ONE "
         "2-second reading of the signal level of a plan frequency (freq_khz) on ONE receiver of that list (ricevitore) ('si "
-        "sente la stazione dell'ora esatta da Roma?'). Receive-only: it never transmits.")),
+        "sente la stazione dell'ora esatta da Roma?'); azione='sintonizza' asks the dashboard to tune ONE receiver of that list "
+        "(ricevitore) to freq_khz: it only REQUESTS the tuning, the user presses TUNE IN to listen ('fammi ascoltare il meteo per gli "
+        "aerei da un ricevitore vicino'). Receive-only: it never transmits.")),
 }
 
 
@@ -834,9 +837,10 @@ def _ritocco_radio3(f: Dict[str, Any]) -> None:
     pr = (f.get("parameters") or {}).setdefault("properties", {})
     az = pr.get("azione")
     if isinstance(az, dict):
-        az["enum"] = ["ricevitori", "frequenze", "misura", "scanner", "acars", "totali"]
+        az["enum"] = ["ricevitori", "frequenze", "misura", "sintonizza", "scanner", "acars", "totali"]
         az["description"] = ("ricevitori=KiwiSDR receivers near a place; frequenze=the band plan (public and private networks); "
                              "misura=one 2-second signal level reading of a plan frequency on one receiver of that list; "
+                             "sintonizza=ask the dashboard to tune one receiver of that list to a frequency (the user presses TUNE IN to listen); "
                              "scanner=feeds of public-service scanners (police, fire, rescue) near a place; "
                              "acars=datalink messages of an aircraft; totali=counts by type around a place (no place = world totals)")
     if isinstance(pr.get("luogo"), dict):
@@ -847,10 +851,12 @@ def _ritocco_radio3(f: Dict[str, Any]) -> None:
     f["description"] = (
         "Radio, receive only (it never transmits): the KiwiSDR receivers nearest to a point, the plan of radio bands (broadcast, "
         "amateur, beacons, time signals, aviation and maritime weather, and service networks), each marked as public or "
-        "private network, one short reading of how strongly a plan frequency arrives on a receiver, the scanner feeds near a "
+        "private network, one short reading of how strongly a plan frequency arrives on a receiver, the tuning of a receiver on "
+        "a frequency (requested on the dashboard, the user presses TUNE IN), the scanner feeds near a "
         "place, the ACARS/HFDL cockpit datalink messages of an aircraft, and counts by type of receivers, mesh nodes and amateur "
         "stations around a place. Use for 'c'e' un ricevitore radio vicino a X', 'su che frequenza sento il meteo per gli "
-        "aerei', 'ascolta i soccorsi a Y', 'messaggi datalink del volo Z', 'quante antenne ci sono a Roma'. Police, fire and "
+        "aerei', 'sintonizza un ricevitore sulla frequenza X', 'ascolta i soccorsi a Y', 'messaggi datalink del volo Z', 'quante "
+        "antenne ci sono a Roma'. Police, fire and "
         "rescue radio can be listened to: it is a private service network, so the listening is at the user's own responsibility.")
 
 

@@ -134,6 +134,9 @@ CLASSE = MappingProxyType({
     # 20 all'ora, solo ricevitori pubblici (CONTRATTI-COMANDI sez. 13.3, test d9a49a6). Dal 9 dic 20:20 niente rifiuto per polizia e
     # soccorso: solo ricezione, la rete privata si dice nell'esito e l'ascolto e' a responsabilita' dell'utente.
     "radio_smeter": "L",
+    # tune_sdr (D7a): seleziona un ricevitore pubblico nel pannello SDR TRACKER e prepara la sintonia; non apre finestre e non
+    # ascolta (l'ascolto parte dal clic TUNE IN dell'utente, consenso KiwiSDR compreso). Vista del cruscotto, come map_focus.
+    "tune_sdr": "L",
 })
 
 # I comandi che mandano qualcosa a terzi o entrano in una rete: oltre alla scheda serve l'interruttore, spento di serie.

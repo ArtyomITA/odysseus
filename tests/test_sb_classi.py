@@ -42,8 +42,10 @@ ATTESI = {
           "run_playbook", "sar_anomalies_near", "sar_anomalies_recent", "sar_aoi_list", "sar_coverage_for_aoi",
           "sar_pin_click", "sar_scene_search", "sar_status", "search_news", "search_telemetry", "select_entity",
           "radio_band_plan", "radio_receivers_near", "radio_smeter", "set_layers", "show_article", "timemachine_config", "timemachine_list",
-          "timemachine_playback", "what_changed"],
+          "timemachine_playback", "tune_sdr", "what_changed"],
 }
+# D7a: comandi con la classe qui che stanno nel ramo d7a-sb di SB e non ancora nel backend vivo; vuotare dopo il riavvio del cruscotto
+IN_ARRIVO_DA_SB = frozenset({"tune_sdr"})
 TUTTI = [(c, cl) for cl, nomi in ATTESI.items() for c in nomi]
 SB_CANALE = Path("D:/assistenteeee/shadowbroker/backend/services/openclaw_channel.py")
 
@@ -55,8 +57,8 @@ def _interruttore_spento(monkeypatch):
 
 def test_la_tabella_e_quella_attesa():
     assert {c: cl for c, cl in TUTTI} == dict(CLASSE)
-    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 61}
-    assert len(CLASSE) == 96 and len(set(c for c, _ in TUTTI)) == 96
+    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 62}
+    assert len(CLASSE) == 97 and len(set(c for c, _ in TUTTI)) == 97
 
 
 def test_la_tabella_non_si_scrive():
@@ -84,7 +86,8 @@ def test_parita_con_i_comandi_che_il_canale_dichiara():
                 isinstance(t, ast.Name) and t.id in ("READ_COMMANDS", "WRITE_COMMANDS", "VIEW_COMMANDS") for t in nodo.targets):
             dichiarati |= set(ast.literal_eval(nodo.value.args[0]))
     assert dichiarati, "nessun elenco di comandi trovato nel canale"
-    assert dichiarati == set(CLASSE), (sorted(dichiarati - set(CLASSE)), sorted(set(CLASSE) - dichiarati))
+    attesi = set(CLASSE) - (IN_ARRIVO_DA_SB - dichiarati)  # quelli in arrivo contano appena il backend vivo li dichiara
+    assert dichiarati == attesi, (sorted(dichiarati - attesi), sorted(attesi - dichiarati))
 
 
 # ── controlla_comando, un test per comando ───────────────────────────────

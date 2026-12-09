@@ -574,6 +574,11 @@ _VIEW_ONLY_ACTIONS: Mapping[str, frozenset[str]] = MappingProxyType(
         # I tre sinonimi entrano nello stesso ramo di MappaTool.run
         # (map_focus e basta).
         "osint_mappa": frozenset({"centra", "focus", "vola"}),
+        # D7a (Adrian, 9 dic 15:18): lista CHIUSA delle azioni che partono senza scheda, come "centra": la centratura, la
+        # sintonia richiesta (tune_sdr: il cruscotto seleziona il ricevitore, l'ascolto parte dal clic TUNE IN dell'utente) e,
+        # in arrivo, la telecamera aperta e la foto sulla mappa. Ogni altra azione chiede ancora la scheda; non aggiungere
+        # qui altro senza un nuovo OK di Adrian (tests/test_sb_radio_sintonizza.py difende la lista).
+        "osint_radio": frozenset({"sintonizza", "sintonia", "tune", "tune_sdr"}),
     }
 )
 _VIEW_ONLY_CAPABILITIES = _capabilities(
