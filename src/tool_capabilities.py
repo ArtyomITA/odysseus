@@ -11,6 +11,7 @@ import json
 import os
 import re
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
@@ -1181,6 +1182,45 @@ def _esito_eseguito(testo: str) -> bool:
     return not any(frase in testo for frase in _ESITI_NON_ESEGUITI)
 
 
+# Vergilius (Adrian, 9 dic 23:50): osint_mappa cancella_nota toglie UNA zona di analisi e la prima parte senza scheda; dalla
+# SECONDA cancellazione della stessa conversazione chiede la scheda vera del cancello, come cancella_zone (RD): trenta chiamate
+# da una non possono fare cio' che la cancellazione di massa vieta senza scheda. Il conto vive in tre posti, vale il piu' alto:
+# la storia della chat (regge il riavvio del backend e due chat non si contano), le cancellazioni di questa corsa e un registro
+# in memoria per chat (regge la storia tagliata nelle chat lunghe, ma non il riavvio).
+_NOTE_CANCELLATE_PER_CHAT: "OrderedDict[str, int]" = OrderedDict()
+_NOTE_CANCELLATE_CHAT_MAX = 500
+
+
+def _e_cancella_nota(tool_name: Any, content: Any) -> bool:
+    # stesso lettore dell'azione del gestore (MappaTool: strip + lower), nome ESATTO come per SHADOWBROKER_AUTOMATICI
+    return tool_name == "osint_mappa" and _view_only_action(content) == "cancella_nota"
+
+
+def note_cancellate_in(messaggi: Iterable[dict]) -> int:
+    """Cancellazioni di UNA nota eseguite nella storia: ogni esito si abbina alla chiamata con lo stesso id (l'ultima chiamata
+    con quell'id prima di lui). Non contano la scheda in attesa, il rifiuto e l'errore: non hanno cancellato niente."""
+    chiamate: dict = {}
+    n = 0
+    for m in messaggi or ():
+        if not isinstance(m, dict):
+            continue
+        ruolo = m.get("role")
+        if ruolo == "assistant":
+            for c in m.get("tool_calls") or ():
+                if not isinstance(c, dict):
+                    continue
+                f = c.get("function")
+                f = f if isinstance(f, dict) else {}
+                a = f.get("arguments")
+                a = json.dumps(a) if isinstance(a, Mapping) else a
+                chiamate[str(c.get("id") or "")] = _e_cancella_nota(f.get("name"), a)
+        elif ruolo == "tool" and chiamate.get(str(m.get("tool_call_id") or "")):
+            testo = testo_del_messaggio(m.get("content"))
+            if _esito_eseguito(testo) and not _esito_testo_errore(testo):
+                n += 1
+    return n
+
+
 @dataclass
 class ToolRunSecurityContext:
     """Server-owned integrity state for one agent run."""
@@ -1209,10 +1249,14 @@ class ToolRunSecurityContext:
     # etichette dell'ultimo Snapshot di QUESTA chat. Vuota = nessuna mappa
     # (ogni clic a coordinate conta come irreversibile, a leva accesa).
     session_id: str = ""
+    # Adrian, 9 dic 23:50: cancellazioni di UNA nota (osint_mappa cancella_nota) viste in questa conversazione, lette dalla
+    # storia e contate in corsa; la scheda parte dalla seconda (vedi _nota_oltre_la_prima).
+    note_cancellate: int = 0
 
     def observe_messages(self, messages: Iterable[dict]) -> None:
         """Apply server-owned chat scope and promote untrusted prompt context."""
         message_list = list(messages or ())
+        self.note_cancellate = max(self.note_cancellate, note_cancellate_in(message_list))
         if self.delegated_credential:
             # A delegated run has no human to grant chat-session scope, so a
             # grant sitting in this chat's history (left by the owner's own
@@ -1393,6 +1437,17 @@ class ToolRunSecurityContext:
                 ),
                 irreversibile=True,
             )
+        # Adrian, 9 dic 23:50: la prima cancellazione di una nota parte da sola, dalla seconda nella stessa conversazione serve
+        # la scheda esatta (stesso posto e stessa scheda di cancella_zone: prima dei bypass, valida una volta).
+        if self._nota_oltre_la_prima(tool_name, content):
+            return ToolGateDecision(
+                False,
+                (
+                    "'osint_mappa' cancella_nota: this conversation already deleted a note, so each further deletion needs "
+                    "its own approval card showing which note goes away, and the card is valid once. Nothing was deleted."
+                ),
+                irreversibile=True,
+            )
         if self.approval_gate_bypassed:
             return ToolGateDecision(True)
         if isinstance(tool_name, str) and tool_name in self.unattended_tools:
@@ -1457,11 +1512,24 @@ class ToolRunSecurityContext:
     ) -> None:
         if concessione_per_effetti() and not self.delegated_credential:
             self._annota_url_da_esito(tool_name, result, content)
+        if _e_cancella_nota(tool_name, content) and tool_result_is_successful(result):
+            self.note_cancellate += 1
+            if self.session_id:
+                _NOTE_CANCELLATE_PER_CHAT.pop(self.session_id, None)
+                _NOTE_CANCELLATE_PER_CHAT[self.session_id] = self.note_cancellate
+                while len(_NOTE_CANCELLATE_PER_CHAT) > _NOTE_CANCELLATE_CHAT_MAX:
+                    _NOTE_CANCELLATE_PER_CHAT.popitem(last=False)
         if not tool_result_should_arm_gate(tool_name, result, content):
             return
         self.external_untrusted_context_seen = True
         if isinstance(tool_name, str) and tool_name not in self.external_sources:
             self.external_sources.append(tool_name)
+
+    def _nota_oltre_la_prima(self, tool_name: Any, content: Any) -> bool:
+        """True per osint_mappa cancella_nota quando la conversazione ha gia' cancellato una nota."""
+        if not _e_cancella_nota(tool_name, content):
+            return False
+        return max(self.note_cancellate, _NOTE_CANCELLATE_PER_CHAT.get(self.session_id, 0)) >= 1
 
     def _annota_url_da_esito(self, tool_name: Any, result: Any, content: Any) -> None:
         """Punto 2d, turno in corso: URL richiesto da una chiamata eseguita e
