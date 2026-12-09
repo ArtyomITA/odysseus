@@ -773,7 +773,50 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                 "callsign = an aircraft callsign; matricola = an aircraft registration"},
     }, ("Watches fire only when checked: the alerts show up with azione='avvisi' or in the situation, never pushed. "
         "Every answer lists the active watches.")),
+    # LOTTO 2 (9 dic): osint_radio con i ricevitori KiwiSDR pubblici e il piano delle bande PUBBLICHE; lo scanner di pubblica
+    # sicurezza esce dallo schema (ritocco in _RITOCCHI_V2). Il gestore lo rifiuta comunque, con garbo, se il modello lo chiama.
+    "radio3": ("osint_radio", ("ricevitori", "frequenze"), {
+        "cosa": {"type": "string",
+                 "description": "For 'ricevitori'/'frequenze': what the user wants to hear, in their own words "
+                                "('meteo per gli aerei', 'radioamatori'); police, fire, rescue and emergency radio is not offered"},
+        "quanti": {"type": "integer", "description": "For 'ricevitori': how many receivers to list, 5 by default, up to 20"},
+        "freq_khz": {"type": "number",
+                     "description": "Frequency in kHz (7100 = 7.1 MHz): 'ricevitori' = only receivers whose band covers it; "
+                                    "'frequenze' = the plan entries that cover it"},
+        "categoria": {"type": "string",
+                      "enum": ["broadcast", "amateur", "beacon", "time_signal", "aero_weather", "maritime_weather"],
+                      "description": "For 'frequenze': one group of the public band plan (aero_weather = VOLMET aviation "
+                                     "weather, maritime_weather = ship weather, time_signal = time stations); omit for the whole plan"},
+        "anche_occupati": {"type": "boolean",
+                           "description": "For 'ricevitori': true = also the receivers with no free slot (default: only free ones)"},
+    }, ("azione='ricevitori' lists the public KiwiSDR receivers near a place, nearest first, with free slots and band "
+        "('c'e' un ricevitore radio vicino a Bologna?'); azione='frequenze' lists the PUBLIC band plan by categoria or freq_khz "
+        "('su che frequenza sento il meteo per gli aerei?'). Receive-only: it never transmits.")),
 }
+
+
+def _ritocco_radio3(f: Dict[str, Any]) -> None:
+    """osint_radio con radio3: niente scanner di pubblica sicurezza ne' 'kiwisdr' (e' 'ricevitori'); descrizione senza polizia."""
+    pr = (f.get("parameters") or {}).setdefault("properties", {})
+    az = pr.get("azione")
+    if isinstance(az, dict):
+        az["enum"] = ["ricevitori", "frequenze", "acars", "totali"]
+        az["description"] = ("ricevitori=public KiwiSDR receivers near a place; frequenze=the plan of public radio bands; "
+                             "acars=datalink messages of an aircraft; totali=counts by type around a place (no place = world totals)")
+    if isinstance(pr.get("luogo"), dict):
+        pr["luogo"]["description"] = "Place name or 'lat,lng' (for ricevitori/totali)"
+    if isinstance(pr.get("raggio_km"), dict):
+        pr["raggio_km"]["description"] = ("Radius in km around the place: 'ricevitori' 300 by default (1-5000), 'totali' 50 by "
+                                          "default (1-500)")
+    f["description"] = (
+        "Public radio: the public KiwiSDR receivers nearest to a point, the plan of PUBLIC radio bands (broadcast, amateur, "
+        "beacons, time signals, aviation and maritime weather), the ACARS/HFDL cockpit datalink messages of an aircraft, and "
+        "counts by type of receivers, mesh nodes and amateur stations around a place. Use for 'c'e' un ricevitore radio vicino a "
+        "X', 'su che frequenza sento il meteo per gli aerei', 'messaggi datalink del volo Y', 'quante antenne ci sono a Roma'. "
+        "Police, fire, rescue and emergency radio is not offered.")
+
+
+_RITOCCHI_V2: Dict[str, Any] = {"radio3": _ritocco_radio3}  # variante -> funzione che ritocca la function (togliere, non solo aggiungere)
 
 
 def con_variante(schema: Dict[str, Any], variante: str) -> Dict[str, Any]:
@@ -789,6 +832,8 @@ def con_variante(schema: Dict[str, Any], variante: str) -> Dict[str, Any]:
         az["enum"] += [x for x in azioni if x not in az["enum"]]
     for k, v in props.items():
         pr.setdefault(k, copy.deepcopy(v))
+    if variante in _RITOCCHI_V2:
+        _RITOCCHI_V2[variante](f)
     if riga not in str(f.get("description") or ""):
         f["description"] = str(f.get("description") or "").rstrip() + "\n" + riga
     return s
