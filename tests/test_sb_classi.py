@@ -26,7 +26,7 @@ from src.shadowbroker.client import POST_DIRETTI_CONSENTITI, ShadowBrokerClient
 ATTESI = {
     "X": ["get_report", "get_slow_telemetry", "get_telemetry"],
     "A": ["cast_vote", "ensure_infonet_ready", "gt_rolling_freeze", "gt_rolling_label", "join_infonet_swarm",
-          "osint_sweep", "poll_dms", "post_gate_message", "send_dm"],
+          "osint_sweep", "poll_dms", "post_gate_message", "radio_smeter", "send_dm"],
     "RD": ["clear_analysis_zones", "delete_layer"],
     "R": ["add_watch", "clear_watches", "create_layer", "delete_analysis_zone", "delete_pin", "inject_data",
           "place_analysis_zone", "place_pin", "refresh_feed", "remove_watch", "sar_aoi_add", "sar_aoi_remove",
@@ -41,7 +41,7 @@ ATTESI = {
           "near_summary", "osint_lookup", "osint_tools", "read_gate_messages", "route_query", "route_report",
           "run_playbook", "sar_anomalies_near", "sar_anomalies_recent", "sar_aoi_list", "sar_coverage_for_aoi",
           "sar_pin_click", "sar_scene_search", "sar_status", "search_news", "search_telemetry", "select_entity",
-          "radio_receivers_near", "set_layers", "show_article", "timemachine_config", "timemachine_list",
+          "radio_band_plan", "radio_receivers_near", "set_layers", "show_article", "timemachine_config", "timemachine_list",
           "timemachine_playback", "what_changed"],
 }
 TUTTI = [(c, cl) for cl, nomi in ATTESI.items() for c in nomi]
@@ -55,8 +55,8 @@ def _interruttore_spento(monkeypatch):
 
 def test_la_tabella_e_quella_attesa():
     assert {c: cl for c, cl in TUTTI} == dict(CLASSE)
-    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 59}
-    assert len(CLASSE) == 94 and len(set(c for c, _ in TUTTI)) == 94
+    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 10, "RD": 2, "R": 21, "L": 60}
+    assert len(CLASSE) == 96 and len(set(c for c, _ in TUTTI)) == 96
 
 
 def test_la_tabella_non_si_scrive():
