@@ -126,12 +126,13 @@ CLASSE = MappingProxyType({
     "clear_selection": "L",
     # radio (SB tappa 1): solo ricezione, nessuna trasmissione, nessuna connessione aperta
     "radio_receivers_near": "L",
-    # radio_band_plan: file di dati locale, nessuna rete; rifiuta polizia e soccorso lato SB (Adrian #995)
+    # radio_band_plan: file di dati locale, nessuna rete; ogni voce dice se la rete e' pubblica o privata (Adrian 9 dic 20:20: nessun rifiuto)
     "radio_band_plan": "L",
     # radio_smeter: UNA lettura di 2 secondi dal ricevitore pubblico di un volontario, solo ascolto. Come aprire una pagina web
     # (osint_web e' L): classe L per decisione del LEAD (#1085), cosi' chi e' in emergenza non trova una scheda a ogni lettura.
     # Il freno sta nel codice di SB, valido per ogni chiamante: 1 alla volta, 20 s fra due, 120 s sullo stesso ricevitore,
-    # 20 all'ora, solo il piano pubblico, polizia e soccorso Refused (CONTRATTI-COMANDI sez. 13.3, test d9a49a6).
+    # 20 all'ora, solo ricevitori pubblici (CONTRATTI-COMANDI sez. 13.3, test d9a49a6). Dal 9 dic 20:20 niente rifiuto per polizia e
+    # soccorso: solo ricezione, la rete privata si dice nell'esito e l'ascolto e' a responsabilita' dell'utente.
     "radio_smeter": "L",
 })
 

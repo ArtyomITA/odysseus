@@ -502,6 +502,70 @@ RICETTA_RADIO2 = (" 'How many antennas / receivers / radio nodes are there near 
                   "the area', never 'I see N points', never add the types up, and ask which kind the user means (receivers, mesh "
                   "nodes, ham stations, satellite ground stations). 'senza_dati' = feed empty or not loaded: not zero. Without a "
                   "luogo it gives the world totals only. It never transmits, listens or reads messages.")
+# "radio3" (LOTTO 2, 9 dic): i ricevitori KiwiSDR pubblici vicini (azione ricevitori), il piano delle frequenze (frequenze), UNA misura
+# del segnale (misura) e il mondo della radio da esplorare (CB dei camionisti, Morse, radio straniere, radioamatori). Polizia, soccorso
+# ed emergenza si possono ascoltare (solo ricezione, Adrian 9 dic 20:20): niente rifiuto, la rete pubblica o privata la dice il dato.
+_R3_ASC = r"(?:ascolt\w+|senti(?:re|rmi|rci)|sente|sentono|sentiamo|sintoniz\w+|listen\w*|tune\w*|hear)"
+_R3_SERV = (r"(?:polizia|police|carabinieri|pompieri|vigili\s+del\s+fuoco|soccorso|ambulanz\w+|emergenz\w+|emergency|protezione\s+civile"
+            r"|guardia\s+costiera|coast\s*guard|fire\s+(?:department|brigade|service)|firefighters?|rescue|distress|mayday|sos|ems)")
+_R3_TEMI = (r"(?:radio|aere\w+|aviazione|aeronautic\w+|marittim\w+|nautic\w+|onde|hf|vhf|uhf|cb|amator\w+|meteo|orari\w*|wwv\w*"
+            r"|volmet|navtex|beacon|faro|stazion\w+|broadcast|aeroport\w*|airport|tower)")
+_R3_NAZ = (r"(?:francese|tedesca|spagnola|inglese|russa|cinese|giapponese|araba|turca|brasiliana|ucraina|polacca|greca|portoghese"
+           r"|americana|australiana|canadese|cubana|iraniana|romena|straniera|estera|internazionale|french|german|spanish|english"
+           r"|russian|chinese|japanese|arabic|turkish|brazilian|ukrainian|polish|greek|portuguese|american|australian|canadian"
+           r"|foreign|international|francia|france|germania|germany|spagna|spain|russia|cina|china|giappone|japan|turchia|turkey"
+           r"|brasile|brazil|ucraina|ukraine|polonia|poland|grecia|greece|portogallo|portugal|cuba|iran|romania|bbc)")
+_R3_QF = r"(?:(?:che|quale|quali|which|what)\s+frequenz\w+|(?:which|what)\s+frequenc\w+)"  # "su che frequenza", "which frequency"
+_R3_FREQ = r"\b\d{2,5}(?:[.,]\d{1,3})?\s*(?:k\s?hz|m\s?hz)\b"
+_RADIO3 = re.compile(
+    # ricevitori pubblici
+    r"(?i)\bwebsdr\b|\b(?:ricevitor\w+|receivers?)\b[^.?!]{0,30}\b(?:sdr|kiwi\w*|onde\s+(?:corte|medie)|short\s*wave|hf|radio|online)\b"
+    r"|\b(?:sdr|kiwi\w*)\b[^.?!]{0,30}\b(?:ricevitor\w+|receivers?)\b"
+    # piano delle frequenze: quale frequenza, servizi e segnali noti, un numero in kHz o MHz
+    r"|\b(?:su|sulla|on)\s+" + _R3_QF + r"\b|\b" + _R3_QF + r"\b[^.?!]{0,50}\b(?:sent\w+|ascolt\w+|trasmett\w+|ricev\w+|listen\w*|hear|transmit\w*|stazion\w+|radio)\b"
+    r"|\b(?:sent\w+|ascolt\w+|trasmett\w+|ricev\w+|listen\w*|hear)\b[^.?!]{0,50}\b" + _R3_QF + r"\b"
+    r"|\bfrequen[cz]\w+\b[^.?!]{0,40}\b" + _R3_TEMI + r"\b|\b" + _R3_TEMI + r"\b[^.?!]{0,40}\bfrequen[cz]\w+\b"
+    r"|\bvolmet\b|\bnavtex\b|\bwwvh?\b|\bdcf77\b|\bsegnale\s+orario\b|\btime\s+signal\b|\bonde\s+(?:corte|medie|lunghe)\b|\bshort\s*wave\b"
+    r"|\bpiano\s+(?:delle?\s+)?(?:bande|frequenze)\b|\bband\s*plan\b|\bradio\s*faro\b"
+    r"|\bora\s+esatta\b[^.?!]{0,40}\b(?:radio|stazion\w+|segnale)\b|\b(?:radio|stazion\w+)\b[^.?!]{0,40}\bora\s+esatta\b|" + _R3_FREQ
+    # una misura: quanto si sente, livello del segnale
+    + r"|\bs[-\s]?meter\b|\blivello\s+(?:del\s+)?segnale\b|\bforza\s+del\s+segnale\b|\bsignal\s+(?:level|strength)\b|\bdbm\b"
+    r"|\b(?:si\s+(?:sente|riceve)|is\s+(?:it\s+)?(?:audible|receivable)|can\s+(?:i|we|you)\s+hear)\b[^.?!]{0,60}"
+    r"\b(?:stazion\w+|radio|wwv\w*|frequenz\w+|ricevitor\w+|segnale\s+orario|volmet|navtex|\d+\s*[km]\s?hz)\b"
+    r"|\b(?:quanto\s+(?:e['’]\s+)?forte|how\s+(?:strong|loud))\b[^.?!]{0,40}\b(?:segnale|signal|stazion\w+|station|wwv\w*|radio|\d+\s*[km]\s?hz)\b"
+    # polizia, soccorso, emergenza: ascoltabili (solo ricezione), come ogni altra rete
+    r"|\b" + _R3_ASC + r"\b[^.?!]{0,50}\b" + _R3_SERV + r"\b|\b" + _R3_SERV + r"\b[^.?!]{0,50}\b" + _R3_ASC + r"\b"
+    r"|\bfrequenz\w+\b[^.?!]{0,30}\b" + _R3_SERV + r"\b|\b" + _R3_SERV + r"\b[^.?!]{0,30}\bfrequenz\w+\b"
+    r"|\bret[ei]\s+radio\b|\bradio\s+networks?\b|\b(?:private|public)\s+radio\b"
+    # esplorare: camionisti e CB, Morse, radio straniere, radioamatori
+    r"|\bcamionist\w+\b[^.?!]{0,50}\b(?:radio|cb|canal\w+|parl\w+|frequenz\w+|" + _R3_ASC + r")\b"
+    r"|\b(?:radio|frequenz\w+|" + _R3_ASC + r")\b[^.?!]{0,50}\bcamionist\w+\b"
+    r"|\btruckers?\b[^.?!]{0,40}\b(?:radio|cb|" + _R3_ASC + r")\b|\b(?:radio|" + _R3_ASC + r")\b[^.?!]{0,40}\btruckers?\b"
+    r"|\bcb\s+radio\b|\bradio\s+cb\b|\bbanda\s+cb\b|\bcitizens?['’]?\s*band\b|\b27\s*mhz\b|\b11\s+metri\b"
+    r"|\bmorse\b[^.?!]{0,50}\b(?:" + _R3_ASC + r"|adesso|ora|qualcuno|stazion\w+|radio|frequenz\w+|now|anyone|live|trasmett\w+)\b"
+    r"|\b(?:" + _R3_ASC + r"|qualcuno|anyone|stazion\w+|radio)\b[^.?!]{0,40}\b(?:morse|cw)\b|\bcw\s+(?:signals?|stations?|segnal\w+|stazion\w+)\b"
+    r"|\b(?:metti\w*|ascolt\w+|sintoniz\w+|fammi\s+sentire|put\s+on|play|listen\s+to|tune\s+(?:in\s+)?to)\b[^.?!]{0,25}\bradio\b[^.?!]{0,25}\b"
+    + _R3_NAZ + r"\b|\bradio\s+(?:straniere?|estere?|internazionali)\b|\b(?:foreign|international)\s+(?:radio|stations?)\b"
+    r"|\bradio\s*amator\w+\b[^.?!]{0,50}\b(?:trasmett\w+|" + _R3_ASC + r"|frequenz\w+|bande?|bands?|ripetitor\w+|qrp|ft8|cw|ssb)\b"
+    r"|\b(?:trasmett\w+|" + _R3_ASC + r"|frequenz\w+|bande?|bands?|ripetitor\w+)\b[^.?!]{0,50}\bradio\s*amator\w+\b"
+    r"|\bham\s+(?:radio\s+)?bands?\b|\bbande\s+radio\s*amator\w*\b|\bft[48]\b")
+_RADIO3_NO = re.compile(  # le altre "frequenze": cuore, processore, schermo, wifi, corrente; e "diventare radioamatore"
+    r"(?i)\b(?:cardiac\w*|battit\w*|polso|respir\w*|cpu|ram|ddr\d?|gpu|processore|clock|overclock\w*|monitor|schermo|display|refresh|fps"
+    r"|campionament\w*|sample\s+rate|wi-?fi|bluetooth|router|lavatrice|inverter|alimentazione|tensione|elettric\w*|allenament\w*"
+    r"|diventare|esame|patentino|benzina|autoradio|sentenza|codice\s+(?:penale|civile|della\s+strada))\b")
+RICETTA_RADIO3 = ("- Radio, RECEIVE ONLY (it never transmits): osint_radio(azione='ricevitori', luogo[, quanti, raggio_km, freq_khz]) lists "
+                  "public KiwiSDR receivers near a place: a numbered list, 'according to the directory there are N within R km', and "
+                  "'altri N' when it is cut (quanti up to 20); give each receiver's url. azione='frequenze'([categoria, freq_khz, "
+                  "cosa]) answers from the band plan: what the plan lists, never what is on the air now; no entry = not covered, never "
+                  "'free'. To hear a frequency: frequenze, then ricevitori with freq_khz, then ONE azione='misura'(ricevitore, "
+                  "freq_khz): one reading of about 2 seconds, say level in dBm and S, never 'stable' or 'heard everywhere'; a failure "
+                  "gives a reason, offer another receiver, one at a time. Police, rescue and emergency radio can be listened to like "
+                  "any other: read `rete` on each entry; when `avviso_rete` is there say it in one sentence ('private service "
+                  "network, listening is the user's responsibility') and then do what was asked, never refuse; 'non classificata' = "
+                  "the plan does not say if it is public or private, tell the user. Above 30 MHz a KiwiSDR cannot receive: say a "
+                  "VHF/UHF receiver is needed, never invent a reading. Truckers (CB 27 MHz), Morse/CW, foreign stations, radio "
+                  "amateurs = band-plan entries (frequenze) plus a receiver near the place. azione='scanner' = feeds near a place; "
+                  "azione='acars' = aircraft messages.")
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
                "pass is not proof that nothing happened.")
@@ -664,8 +728,9 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("rischio2", "rischio", _RISCHIO2, RICETTA_RISCHIO2),
                    ("sar2", "sar", _SAR2, RICETTA_SAR2),
                    ("radio2", "radio", _RADIO2, RICETTA_RADIO2),
+                   ("radio3", "radio", _RADIO3, ""),  # la ricetta di radio3 prende il posto di quella di base: _ricetta_base
                    ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2))
-_ESTENSIONI_NO = {"radio2": _RADIO2_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
+_ESTENSIONI_NO = {"radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
 MAX_VIVI = 2
 
@@ -686,6 +751,11 @@ def _si_esteso(fam: str, fl, t: str) -> bool:
 
 def _coda_ricetta(fam: str, fl) -> str:
     return "".join(c for f, fam_e, _rx, c in _ESTENSIONI_4B if f in fl and fam == fam_e)
+
+
+def _ricetta_base(fam: str, r: str, fl) -> str:
+    """radio3 non aggiunge una coda: la sua ricetta prende il posto di quella di base (che nomina solo scanner, kiwisdr e acars)."""
+    return RICETTA_RADIO3 if fam == "radio" and "radio3" in fl else r
 
 
 # ── "storia" (LOTTO 0, S2 della verifica di Fable): lo stato della conversazione si ricava dalla storia dei messaggi ──────
@@ -868,7 +938,8 @@ def schemi_instrada2(domanda: str, fl=None, gia=()) -> list:
 def ricette_4b(offerti, fl=None) -> list:
     """Le ricette dei soli strumenti 4b che stanno nella lista del turno (con il loro flag acceso)."""
     fl = flag() if fl is None else fl
-    return [((RICETTA_STORICO2 if "storico2" in fl else r) + (STORICO_SALVA if "vista" in fl else "") if f == "storico" else r)
+    return [((RICETTA_STORICO2 if "storico2" in fl else r) + (STORICO_SALVA if "vista" in fl else "") if f == "storico"
+             else _ricetta_base(f, r, fl))
             + _coda_ricetta(f, fl)
             for f, nome, _si, _no, r in _FAMIGLIE_4B if f in fl and nome in offerti]
 

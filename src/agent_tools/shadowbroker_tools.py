@@ -1958,7 +1958,7 @@ class RadioTool(_Base):
         from src import harness_v7
         from src.shadowbroker.client import get_client
         c = get_client()
-        r3 = "radio3" in harness_v7.flag()  # LOTTO 2: ricevitori/frequenze, niente scanner di pubblica sicurezza
+        r3 = "radio3" in harness_v7.flag()  # LOTTO 2: ricevitori, frequenze, misura; solo ricezione, nessun rifiuto
         azione = str(a.get("azione") or ("ricevitori" if r3 else "scanner")).strip().lower()
         try:
             if azione in ("totali", "conteggio", "conteggi"):
