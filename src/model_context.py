@@ -8,6 +8,7 @@ Provides token estimation for context usage tracking.
 import ipaddress
 import logging
 import sys
+import time
 from typing import Dict, List, Optional, Tuple
 
 from urllib.parse import urlparse
@@ -243,6 +244,36 @@ KNOWN_CONTEXT_WINDOWS = {
 # ---------------------------------------------------------------------------
 _context_cache: Dict[Tuple[str, str], Tuple[int, bool]] = {}
 
+# Last window PROVEN by the endpoint (n_ctx, /v1/models, known table) per
+# (endpoint_url, model) with the time it was seen. A probe that fails for a
+# moment (llama-swap answers 404 on /props while it swaps the model) must not
+# turn a proven 98304 window into "unknown": the agent would budget the request
+# as if the server were tiny (P10, 1-7 Dec 2026). Kept for local endpoints too.
+_last_proven: Dict[Tuple[str, str], Tuple[int, float]] = {}
+# A local server can restart with another -c under the same model id, so the
+# proof is trusted for one hour at most.
+PROVEN_TTL_SECONDS = 3600
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def proven_window(endpoint_url: str, model: str) -> int:
+    """The last window proven for this endpoint+model within the TTL, else 0."""
+    seen = _last_proven.get((endpoint_url, model))
+    if not seen:
+        return 0
+    ctx, at = seen
+    age = _now() - at
+    if age > PROVEN_TTL_SECONDS:
+        return 0
+    logger.info(
+        "Window of %s not provable now: using the last proven %s (%ds ago)",
+        model, ctx, int(age),
+    )
+    return ctx
+
 
 def _get_context_length_cached(endpoint_url: str, model: str) -> Tuple[int, bool]:
     """Return (context_length, known). ``known`` is False only when the value is a
@@ -258,6 +289,8 @@ def _get_context_length_cached(endpoint_url: str, model: str) -> Tuple[int, bool
         return _context_cache[cache_key]
 
     ctx, known = _query_context_length(endpoint_url, model)
+    if known:
+        _last_proven[cache_key] = (ctx, _now())
     # Only cache non-default values to allow retry on next request.
     # Local endpoints can restart with a different --max-model-len while keeping
     # the same model id, so always re-query them instead of serving stale cache.
@@ -290,7 +323,9 @@ def budget_context_for_model(endpoint_url: str, model: str, *, fallback: int = 0
     """Context window to scale the agent input budget against.
 
     Returns the *freshly discovered* window when it was actually proven
-    (endpoint-reported / known table), else 0 so auto-scaling stays conservative.
+    (endpoint-reported / known table), else the last window proven for the same
+    endpoint+model within PROVEN_TTL_SECONDS (a probe that fails for a moment
+    is not evidence the server shrank), else 0 so auto-scaling stays conservative.
     Crucially this binds the ``known`` flag to the value it proves — callers must
     not pair this flag with a context length from a *different* lookup (a stale
     local re-query, or a caller that didn't pass one), which would budget off an
@@ -298,7 +333,7 @@ def budget_context_for_model(endpoint_url: str, model: str, *, fallback: int = 0
     caller's best-known value) to preserve prior behaviour."""
     try:
         ctx, known = get_context_length_known(endpoint_url, model)
-        return ctx if known else 0
+        return ctx if known else proven_window(endpoint_url, model)
     except Exception:
         return fallback
 

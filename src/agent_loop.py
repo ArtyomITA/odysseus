@@ -25652,6 +25652,12 @@ async def stream_agent_loop(
                 budget_is_explicit,
                 hard_max=hard_max,
             )
+            if candidate_context <= 0 and effective_budget < DEFAULT_BUDGET:
+                # P10: a window that cannot be proven right now (llama-swap /props
+                # 404 while it swaps the model, nothing proven before) is not a
+                # small window. Never budget it below the conservative default: at
+                # 1200 tokens the model lost almost the whole request.
+                effective_budget = DEFAULT_BUDGET
             if 0 < candidate_context <= 8192:
                 # Small local servers often tokenize chat wrappers and tool
                 # results much more generously than our rough estimator. Keep
@@ -25728,12 +25734,21 @@ async def stream_agent_loop(
             if after_trim_tokens < before_trim_tokens:
                 logger.info(
                     "[agent] soft-trimmed route model=%s context: %s -> %s tokens "
-                    "(budget=%s, reserve=%s)",
+                    "(budget=%s, reserve=%s; soft_budget=%s explicit=%s window=%s "
+                    "runtime_window=%s max_tokens=%s input_budget=%s messages=%s->%s)",
                     candidate_model,
                     before_trim_tokens,
                     after_trim_tokens,
                     trim_window,
                     reserve_tokens,
+                    soft_budget,
+                    budget_is_explicit,
+                    candidate_context,
+                    runtime_context_window,
+                    max_tokens,
+                    effective_budget,
+                    len(route_messages),
+                    len(trimmed_messages),
                 )
             return _without_protection(trimmed_messages)
         except Exception as e:
