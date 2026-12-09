@@ -730,7 +730,9 @@ RICETTA_SEGNI = ("- Map PINS and pin GROUPS of the assistant: osint_segni(azione
                  "asking 'cancello il pin X?'; livelli/livello = groups; togli_livello and cancella_zone remove for good: say "
                  "what goes away and wait for a written yes. Analysis zones (notes, the dashed 'quadrati') are osint_mappa, not "
                  "pins. To clear ALL the zones: osint_mappa azione='note' first to count them, say how many go away, wait "
-                 "for the written yes, only then osint_segni azione='cancella_zone'.")
+                 "for the written yes, only then osint_segni azione='cancella_zone'. ONE note: osint_mappa azione='cancella_nota' "
+                 "(by id): the first one of a conversation just happens, from the second on the user gets an approval card; if "
+                 "refused, nothing was deleted, say so.")
 # D1 MACRO (T38, LEAD #947/#957): la domanda vaga di chi e' in emergenza o in guerra ("che succede qui", "e' sicuro andare a
 # Kherson", "c'e' pericolo vicino a me"). Il codice fa la catena (osint_intorno: un giro, una lista), il modello sceglie.
 # Solo "a <Citta'>": "in" porta paesi e regioni ("in Medio Oriente", "in Ucraina"), troppo larghi per un raggio di 50 km.
