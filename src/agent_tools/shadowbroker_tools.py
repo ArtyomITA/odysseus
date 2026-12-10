@@ -1994,10 +1994,14 @@ def _ricevitori_sulla_mappa(c, voci: list, lat: float, lng: float) -> Dict[str, 
                 "nota": "the map did not answer: the receivers are NOT shown on it, say only that the list is here"}
     if "highlight" not in non_riusciti:
         _segni_messi(punti, 300)
+    # #1283 (REVISORE): il livello e la vista sono passi a parte; se uno cade e il segno riesce, la nota non dice "il livello e' acceso"
+    livello = ("the KiwiSDR layer is on and the receivers are" if "set_layers" not in non_riusciti else
+               "the KiwiSDR layer could NOT be turned on (do not say it is on), but the receivers are")
+    vista = "" if "map_focus" not in non_riusciti else " The view was not moved to the area: the user may have to pan the map."
     esito: Dict[str, Any] = {"segnati": len(punti) if "highlight" not in non_riusciti else 0,
-                             "nota": ("the KiwiSDR layer is on and the receivers are marked on the user's ShadowBroker map with "
+                             "nota": (f"{livello} marked on the user's ShadowBroker map with "
                                       "the same numbers as the list (marks stay about 5 minutes); the user picks one there "
-                                      "or from the list. Say so in one short sentence."
+                                      f"or from the list. Say so in one short sentence.{vista}"
                                       if "highlight" not in non_riusciti else
                                       "some map steps failed (see non_riusciti): say only what worked")}
     if non_riusciti:
