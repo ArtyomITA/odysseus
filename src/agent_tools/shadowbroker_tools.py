@@ -2147,7 +2147,8 @@ def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
             if piano:
                 out["frequenza_nel_piano"] = piano
                 out["leggi_cosi"] += (" 'frequenza_nel_piano' says what the band plan lists at this frequency: name that band "
-                                      "(e.g. 'CB 27 MHz') in the answer; 'rete' tells public or private.")
+                                      "(e.g. 'CB 27 MHz') in the answer; 'rete' tells public or private; a 'posizione' says the frequency is inside "
+                                      "the band but is not one of its channels: say so, with the nearest channels.")
     if a.get("_dalla_mappa"):
         out["posizione"] = _POSIZIONE_MAPPA
     if voci:
@@ -2172,6 +2173,31 @@ def _ricevitori_da_dire(raggio, trovati, nel_raggio, voci, occupati) -> Optional
     return riga
 
 
+# shortcut: solo le categorie del piano con una griglia di canali (oggi la sola CB 27 MHz, 40 canali con buchi tra uno e l'altro);
+# se il piano ne avra' un'altra va aggiunta qui. Le altre liste del piano sono frequenze di singole stazioni, non bande.
+_CATEGORIE_A_CANALI = ("cb",)
+
+
+def _nella_banda(c, freq) -> Optional[Dict[str, Any]]:
+    """Una frequenza tra due canali di una banda a griglia (27000 kHz tra il 26985 e il 27005 della CB) non e' "coperta" da
+    radio_band_plan (tolleranza 0,5 kHz) ma sta dentro la banda: la voce lo dice, il modello non scrive "non coperta"."""
+    for cat in _CATEGORIE_A_CANALI:
+        try:
+            d = c.comando("radio_band_plan", {"category": cat, "limit": 20}, timeout=10)
+        except Exception:  # noqa: BLE001 - un di piu': senza resta la nota "non coperta, non vuol dire libera"
+            continue
+        for e in (d.get("entries") if isinstance(d, dict) and isinstance(d.get("entries"), list) else []):
+            fr = [float(x) for x in (e.get("freqs_khz") if isinstance(e, dict) and isinstance(e.get("freqs_khz"), list) else [])
+                  if isinstance(x, (int, float)) and not isinstance(x, bool)]
+            if len(fr) < 10 or not (min(fr) <= freq <= max(fr)):
+                continue
+            sotto, sopra = max(x for x in fr if x <= freq), min(x for x in fr if x >= freq)
+            return {"nome": _pulito(e.get("name"), 80), "categoria": _pulito(e.get("category"), 30), "rete": _rete(e.get("rete")),
+                    "posizione": (f"dentro la banda ({min(fr):g}-{max(fr):g} kHz) ma {freq:g} kHz non e' un suo canale: "
+                                  f"i canali piu' vicini sono {sotto:g} e {sopra:g} kHz")}
+    return None
+
+
 def _piano_della_frequenza(c, freq) -> Optional[Dict[str, Any]]:
     """RA3 (M9): "i camionisti" -> 27000 kHz, ma la risposta non diceva che e' la banda CB. Il piano dice cosa copre la frequenza
     chiesta (una lettura in piu', solo lettura, mai bloccante: se cade l'elenco dei ricevitori resta valido): nome, categoria e
@@ -2184,10 +2210,16 @@ def _piano_della_frequenza(c, freq) -> Optional[Dict[str, Any]]:
         return None
     righe = [e for e in d["entries"] if isinstance(e, dict)]
     if not righe:
-        return {"voci": [], "nota": f"{freq:g} kHz non e' coperta da nessuna voce del piano: rete non classificata, "
-                                     "non vuol dire che sia libera"}
-    voci = [{"nome": _pulito(e.get("name"), 80), "categoria": _pulito(e.get("category"), 30), "rete": _rete(e.get("rete"))}
-            for e in righe[:3]]
+        voce = _nella_banda(c, freq)  # REVISORE #1837: 27000 kHz (i camionisti) cade tra due canali CB, il piano non la "copre"
+        if voce:
+            righe = []
+            voci = [voce]
+        else:
+            return {"voci": [], "nota": f"{freq:g} kHz non e' coperta da nessuna voce del piano: rete non classificata, "
+                                         "non vuol dire che sia libera"}
+    else:
+        voci = [{"nome": _pulito(e.get("name"), 80), "categoria": _pulito(e.get("category"), 30), "rete": _rete(e.get("rete"))}
+                for e in righe[:3]]
     out: Dict[str, Any] = {"voci": voci}
     try:
         altre = int(d.get("count")) - len(voci)

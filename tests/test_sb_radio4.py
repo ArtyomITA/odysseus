@@ -1,7 +1,9 @@
 """radio4 (M9, RA4-RA8 di VERIFICA): `cosa` di osint_radio azione 'frequenze' sceglie la categoria del piano delle bande ("morse" ->
 amateur, "wwv" -> time_signal) o filtra la radiodiffusione per il codice ITU del paese ("radio francese" -> voci con "(ITU F)").
 L'esito dice sempre cosa e' stato fatto (`filtrata_per`). Senza il flag `cosa` resta ignorato come prima."""
+import importlib.util
 import json
+import pathlib
 
 import pytest
 
@@ -251,7 +253,7 @@ class FintoRicevitori:
         if nome == "radio_band_plan":
             if self.errore_piano:
                 raise self.errore_piano
-            return self.piano
+            return self.piano(dict(args or {})) if callable(self.piano) else self.piano
         if nome == "radio_receivers_near":
             d = {"center": [44.49, 11.34], "radius_km": 300.0, "receivers": self.rx, "count": len(self.rx),
                  "matched": len(self.rx), "in_radius": len(self.rx)}
@@ -419,3 +421,81 @@ def test_reti_senza_flag_radio4_nessuna_frase(monkeypatch, r4):
     _con(monkeypatch, FintoReti(_reti(complete=False, sources=[{"name": "fcc", "ok": False, "reason": "timeout"}])))
     _, d = _azione("reti", luogo="29.76,-95.37")
     assert "da_dire" not in d and d["completo"] is False
+
+
+# ── REVISORE #1837: 27000 kHz (i camionisti) cade tra due canali della CB e il piano non la "copre" ──
+
+def _canali_cb():
+    cb = [26965, 26975, 26985, 27005, 27015, 27025, 27035, 27055, 27065, 27075, 27085, 27105, 27115, 27125, 27135, 27155, 27165,
+          27175, 27185, 27205, 27215, 27225, 27255, 27235, 27245, 27265, 27275, 27285, 27295, 27305, 27315, 27325, 27335, 27345,
+          27355, 27365, 27375, 27385, 27395, 27405]
+    return {"id": "cb_27mhz", "category": "cb", "rete": "pubblica", "name": "CB 27 MHz (Citizens band, 40 channels)", "freqs_khz": cb}
+
+
+def _piano_cb(a):
+    """Il comportamento vero di band_plan: per frequenza solo i canali entro 0,5 kHz, per categoria tutta la categoria."""
+    if a.get("freq_khz") is not None:
+        voci = [e for e in [_canali_cb()] if any(abs(a["freq_khz"] - f) <= 0.5 for f in e["freqs_khz"])]
+        return {"entries": voci, "count": len(voci)}
+    return {"entries": [_canali_cb()], "count": 1}
+
+
+def test_ricevitori_27000_tra_due_canali_cb_e_nella_banda_cb_non_scoperta(monkeypatch, r4):
+    c = _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], _piano_cb))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
+    p = d["frequenza_nel_piano"]
+    assert [x[1] for x in c.chiamate if x[0] == "radio_band_plan"] == [{"freq_khz": 27000.0, "limit": 5}, {"category": "cb", "limit": 20}]
+    assert len(p["voci"]) == 1 and p["voci"][0]["nome"].startswith("CB 27 MHz") and p["voci"][0]["rete"] == "pubblica"
+    pos = p["voci"][0]["posizione"]
+    assert "26965-27405 kHz" in pos and "non e' un suo canale" in pos and "26985 e 27005 kHz" in pos
+    assert "nota" not in p and "non e' coperta" not in str(p)
+
+
+def test_ricevitori_su_un_canale_cb_una_sola_lettura_del_piano(monkeypatch, r4):
+    c = _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], _piano_cb))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27065)
+    assert len([x for x in c.chiamate if x[0] == "radio_band_plan"]) == 1
+    assert d["frequenza_nel_piano"]["voci"][0]["nome"].startswith("CB 27 MHz") and "posizione" not in d["frequenza_nel_piano"]["voci"][0]
+
+
+def test_ricevitori_fuori_dalla_griglia_cb_resta_non_coperta_e_non_libera(monkeypatch, r4):
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], _piano_cb))
+    for f in (26500, 27500, 12345):
+        _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=f)
+        p = d["frequenza_nel_piano"]
+        assert p["voci"] == [] and "non vuol dire che sia libera" in p["nota"], f
+
+
+def test_ricevitori_categoria_cb_che_non_risponde_o_senza_griglia_lascia_la_nota(monkeypatch, r4):
+    def giu(a):
+        if a.get("category"):
+            raise RuntimeError("piano giu'")
+        return {"entries": [], "count": 0}
+
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], giu))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
+    assert d["frequenza_nel_piano"]["voci"] == [] and "non e' coperta" in d["frequenza_nel_piano"]["nota"]
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], lambda a: {"entries": [], "count": 0} if a.get("freq_khz") else
+                                      {"entries": [{"category": "cb", "name": "CB canale 9", "freqs_khz": [27065]}], "count": 1}))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
+    assert d["frequenza_nel_piano"]["voci"] == []  # una voce con un solo canale non e' una banda
+
+
+SB_PIANO = pathlib.Path("E:/vergilius-wt/sb-b/backend/services/radio_band_plan.py")
+
+
+@pytest.mark.skipif(not SB_PIANO.exists(), reason="il piano reale di ShadowBroker non e' su questa macchina")
+def test_ricevitori_col_piano_vero_di_sb_i_camionisti_a_27000_sono_la_cb(monkeypatch, r4):
+    spec = importlib.util.spec_from_file_location("sb_radio_band_plan_vero", SB_PIANO)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    vero = lambda a: mod.band_plan(category=a.get("category"), freq_khz=a.get("freq_khz"), limit=a.get("limit"))
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], vero))
+    visto = {}
+    for f in (27000, 26995, 27065, 27500, 7100):
+        _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=f)
+        visto[f] = d["frequenza_nel_piano"]
+    assert visto[27000]["voci"][0]["nome"].startswith("CB 27 MHz") and "26985 e 27005 kHz" in visto[27000]["voci"][0]["posizione"]
+    assert visto[26995]["voci"][0]["nome"].startswith("CB 27 MHz")
+    assert {v["nome"][:6] for v in visto[27065]["voci"]} == {"CB 27 ", "CB cha"}
+    assert visto[27500]["voci"] == [] and visto[7100]["voci"] and visto[7100]["voci"][0]["categoria"] == "amateur"
