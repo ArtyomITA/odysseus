@@ -1167,7 +1167,10 @@ _MESH = re.compile(
 _MESH_NO = re.compile(
     r"(?i)\b(?:wi-?fi|router|3d|blender|unity|godot|unreal|poligon\w*|polygon\w*|vertic\w*|vertex|texture|shader|navmesh|meshlab"
     r"|extender|repeater|ripetitor\w*|tp-?link|eero|orbi|deco|netgear|fritz\w*|ethernet|istio|kubernetes|k8s|service\s+mesh"
-    r"|quant[ei]\s+(?:\w+\s+)?nodi|how\s+many\s+(?:\w+\s+){0,2}nodes?|numero\s+di\s+nodi)\b")
+    r"|quant[ei]\s+(?:\w+\s+)?nodi|how\s+many\s+(?:\w+\s+){0,2}nodes?|numero\s+di\s+nodi"
+    # 10 dic, REVISORE #1535 limite 1: "La mia rete mesh di casa e' lenta" e' wifi, non Meshtastic ("meshtastic" da sola non e' qui:
+    # "nodi meshtastic vicino a casa mia" resta una domanda mesh)
+    r"|mesh\s+(?:di|in|a|at)\s+(?:casa|home)|(?:home|casa|domestic\w*|household)\s+mesh|mesh\s+domestic\w*)\b")
 RICETTA_MESH = ("- Meshtastic / LoRa mesh network, READ ONLY: osint_mesh(azione='nodi', luogo) = the nodes near a place, nearest first "
                 "(no luogo = the map the user is looking at); azione='messaggi' = the PUBLIC messages the radio bridge heard "
                 "(direct ones are only counted, never shown); azione='canali' = the regions and roots heard. Say how many nodes "

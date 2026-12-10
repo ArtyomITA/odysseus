@@ -275,10 +275,13 @@ def _nomi(monkeypatch, fl, domanda):
 
 SI = ["mostrami i nodi meshtastic vicino a Catania", "che messaggi ci sono sulla rete mesh", "quali canali meshtastic si sentono",
       "meshtastic nodes near Rome", "chi parla sulla mesh", "what is on the mesh network", "nodi lora vicino a Palermo",
-      "lora mesh nodes around Kyiv", "i messaggi mesh di oggi"]
+      "lora mesh nodes around Kyiv", "i messaggi mesh di oggi",
+      "ci sono nodi meshtastic vicino a casa mia?", "any meshtastic nodes near my home?"]
 NO = ["come configuro il router mesh wifi", "il mesh network di casa con eero", "quanti nodi mesh ci sono nel mondo",
       "how many mesh nodes are there", "ho un mesh 3d in blender", "service mesh con istio", "quanti nodi meshtastic ci sono",
-      "come aggiusto i poligoni della mesh in unity", "ciao", "che succede in Ucraina?", "ascolta la radio della polizia"]
+      "come aggiusto i poligoni della mesh in unity", "ciao", "che succede in Ucraina?", "ascolta la radio della polizia",
+      # REVISORE #1535 limite 1: la rete mesh di casa e' wifi
+      "La mia rete mesh di casa e' lenta", "my home mesh network keeps dropping", "my mesh at home is slow", "la rete mesh domestica non va"]
 
 
 @pytest.mark.parametrize("domanda", SI)
