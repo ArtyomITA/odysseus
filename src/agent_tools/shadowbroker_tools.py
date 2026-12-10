@@ -2470,12 +2470,24 @@ def _num_o_none(v: Any):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _senza_ricevitore() -> str:
+    """RA2/RA8 (M9): 'si sente WWV?' arrivava qui senza ricevitore e il modello chiedeva la citta' o rispondeva 'si' a vuoto;
+    con radio4 l'errore dice la strada: ricevitori con la frequenza (luogo 'qui' = la mappa aperta se l'utente non ha detto dove)."""
+    base = "serve ricevitore: l'url o il nome esatto di uno dato da azione='ricevitori'"
+    from src import harness_v7
+    if "radio4" not in harness_v7.flag():
+        return base
+    return (base + ". Do it now, in the same turn: azione='ricevitori' with this freq_khz (luogo = the place the user gave; "
+            "'here', 'near me' or none = luogo='qui'), then the action again on the first receiver of that list. "
+            "Never answer 'yes, it is audible' without a reading, never ask the user for a receiver.")
+
+
 def _radio_misura(c, a: Dict[str, Any]) -> Dict[str, Any]:
     """UNA lettura di 2 secondi del livello di una frequenza del piano su UN ricevitore pubblico (radio_smeter di SB):
     solo ascolto, audio scartato. Il ricevitore e' quello dell'elenco di 'ricevitori' (url o nome esatto)."""
     ric = _pulito(a.get("ricevitore") or a.get("receiver"), 200)
     if not ric:
-        raise ValueError("serve ricevitore: l'url o il nome esatto di uno dato da azione='ricevitori'")
+        raise ValueError(_senza_ricevitore())
     freq = _radio_khz(a.get("freq_khz"))
     if freq is None:
         raise ValueError("serve freq_khz: una frequenza del piano (azione='frequenze'), in kHz")
@@ -2551,7 +2563,7 @@ def _radio_sintonizza(c, a: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("serve freq_khz: la frequenza in kHz (una del piano, azione='frequenze')")
     ric = _pulito(a.get("ricevitore") or a.get("receiver"), 200)
     if not ric and freq <= _KIWISDR_MAX_KHZ:  # sopra 30 MHz nessun ricevitore da scegliere: SB risponde "non richiesto"
-        raise ValueError("serve ricevitore: l'url o il nome esatto di uno dato da azione='ricevitori'")
+        raise ValueError(_senza_ricevitore())
     par: Dict[str, Any] = {"freq_khz": freq}
     if ric:
         par["receiver"] = ric

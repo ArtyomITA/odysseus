@@ -50,7 +50,7 @@ def _run(a):
 @pytest.mark.parametrize("cosa,cat", [
     ("morse", "amateur"), ("Morse code", "amateur"), ("radioamatori", "amateur"), ("radio amatori", "amateur"), ("CW", "amateur"),
     ("WWV", "time_signal"), ("segnale orario", "time_signal"), ("dcf77", "time_signal"), ("ora esatta", "time_signal"),
-    ("camionisti", "cb"), ("truckers", "cb"), ("banda cb", "cb"), ("mayday", "distress"), ("naufragio", "distress"),
+    ("camionisti", "cb"), ("truckers", "cb"), ("banda cb", "cb"), ("mayday", "distress"), ("naufragio", "distress"), ("frequenze soccorsi in mare", "distress"),
     ("meteo per gli aerei", "aero_weather"), ("volmet", "aero_weather"), ("navtex", "maritime_weather"),
 ])
 def test_cosa_sceglie_la_categoria_del_piano(monkeypatch, r4, cosa, cat):
@@ -180,6 +180,18 @@ MAPPA_APERTA = {"view": {"center": {"lat": 44.49, "lng": 11.34}, "bounds": [10.9
 def _azione(azione, **k):
     r = T.RadioTool().run(dict(azione=azione, **k), {})
     return r, (json.loads(r["output"]) if r.get("exit_code") == 0 else None)
+
+
+@pytest.mark.parametrize("azione", ["misura", "sintonizza"])
+def test_misura_o_sintonia_senza_ricevitore_dice_la_strada_e_non_chiama_sb(monkeypatch, r4, azione):
+    """RA2/RA8: 'si sente WWV?' senza ricevitore: l'errore manda a ricevitori con la frequenza ('qui' senza luogo), mai 'si' a vuoto."""
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    r, _ = _azione(azione, freq_khz=10000)
+    assert r["exit_code"] == 1 and "serve ricevitore:" in r["error"] and "luogo='qui'" in r["error"]
+    assert "without a reading" in r["error"] and c.chiamate == []
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")  # senza il flag il messaggio resta quello di prima
+    r, _ = _azione(azione, freq_khz=10000)
+    assert r["error"].endswith("azione='ricevitori'") and "luogo='qui'" not in r["error"]
 
 
 @pytest.mark.parametrize("azione,comando", [("ricevitori", "radio_receivers_near"), ("reti", "radio_networks_near")])
