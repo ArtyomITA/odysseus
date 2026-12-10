@@ -332,6 +332,15 @@ def test_table_separator_row_not_rendered_as_data(node_available):
     assert "---" not in html
 
 
+def test_table_cell_br_becomes_line_break_and_other_html_stays_escaped(node_available):
+    html = _run_markdown_case("| A | B |\n|---|---|\n| one<br>two<br/>three | x<script>y</script><br onclick=z> |")
+
+    assert "one<br>two<br>three" in html
+    assert "&lt;script&gt;" in html
+    assert "<script>" not in html
+    assert "onclick" not in html.replace("&lt;br onclick=z&gt;", "")
+
+
 def test_process_with_thinking_handles_gemma4_thought_channel(node_available):
     html = _run_markdown_case(
         "<|channel>thought\ninternal reasoning<channel|>Final answer.",
