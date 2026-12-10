@@ -69,6 +69,12 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
              com'era prima di trasforma. Con la flag il messaggio torna com'era quando era l'ultimo (memoria di processo, vedi _STORIA).
              Stessa riga di prima, non una nuova: il modello vede di piu' sui turni vecchi (token in piu', e una ricetta vecchia in
              storia che il banco non ha misurato)
+  lista_congelata (11 dic, cache, spento di default; LEAD #1949) lista per conversazione: il turno 1 ha la selezione di oggi (stessa lista, stesso
+             ordine, stessa qualita' della base, niente lista lunga a freddo); dal turno 2 la lista e' la stessa piu' gli strumenti che una domanda
+             nuova fa entrare, ognuno IN CODA nell'ordine di prima comparsa (con `prefisso` l'intento mappa e get_weather si rimettevano in
+             fondo a ogni ingresso: la cache cadeva da li' in poi). Nessuno strumento in meno rispetto a `prefisso`; l'enum di osint_sar cambia
+             come con `sar_unione`. Accende `sar_unione` e `storia_aggiunte`. Il costo e' lo stesso di `prefisso`: il modello vede dal turno 2
+             anche strumenti che la domanda non chiede; nei turni di sola chiusura ("grazie", "ok, per oggi e' tutto") tool_choice none
   cache_stabile (10 dic, cache, spento di default) una flag sola per la config che VERIFICA ha misurato (B2 con sar_unione): accende
              lista_fissa, fissa_pc, sar_unione, coda_fissa e storia_aggiunte. Serve sar3 (gia' nelle flag del vivo)
 """
@@ -101,7 +107,8 @@ def attivo() -> bool:
     return (os.getenv("VERGILIUS_HARNESS", "") or "").strip().lower() == "v7"
 
 
-_IMPLICA = {"cache_stabile": ("lista_fissa", "fissa_pc", "sar_unione", "coda_fissa", "storia_aggiunte")}
+_IMPLICA = {"cache_stabile": ("lista_fissa", "fissa_pc", "sar_unione", "coda_fissa", "storia_aggiunte"),
+            "lista_congelata": ("sar_unione", "storia_aggiunte")}
 
 
 def _espandi(f) -> set:
@@ -2446,7 +2453,46 @@ def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
     via = set(disabilitati or ())
     if "lista_fissa" in flag():
         return _lista_piena(via)
+    if "lista_congelata" in flag():
+        return _lista_congelata(via, domanda, messaggi)
     return _lista_domanda(via, domanda, messaggi, "prefisso" in flag())
+
+
+# Un turno di chiusura ("grazie", "ok grazie, per oggi e' tutto"): niente compito. Misura 11 dic (banco m6): con la lista congelata (che porta
+# osint_quadro dalla storia) il 2B lo chiamava 3 volte su 3, la base risponde in testo. La lista resta quella della conversazione (la
+# cache del prefisso si salva: 91-95% invece di 0%) e al turno si manda tool_choice none (come il giro "la N"), cosi' risponde in testo.
+_CHIUSURA_P = frozenset(
+    "grazie grazia thanks thank you ok okay va bene benissimo perfetto ottimo ottima molto mille ciao arrivederci buonanotte buonasera "
+    "bye basta cosi cosi' per oggi e' e è tutto niente altro nulla no che that's thats that all for now today good great cool nice "
+    "a posto davvero gentile sei stato stata gentilissimo grande".split())
+_CHIUSURA_K = frozenset("grazie thanks thank ok okay perfetto ottimo ciao bye basta tutto all arrivederci".split())
+
+
+def _e_chiusura(domanda) -> bool:
+    p = re.findall(r"[a-zà-ú']+", str(domanda or "").lower())
+    return 0 < len(p) <= 8 and all(x in _CHIUSURA_P for x in p) and any(x in _CHIUSURA_K for x in p)
+
+
+def _lista_congelata(via, domanda, messaggi) -> list:
+    """"lista_congelata": la lista di `prefisso` (unione delle domande della conversazione), ma con l'ORDINE della prima comparsa: il turno 1 e'
+    la selezione di oggi, e uno strumento che una domanda nuova fa entrare va IN CODA e li' resta. Si rifanno le liste cumulative dopo ogni
+    domanda (come le avrebbe viste ogni turno) e si tiene l'ordine in cui i nomi sono comparsi; gli schemi sono quelli della lista di
+    adesso (osint_mappa con il bus, l'enum di osint_sar). Senza storia e' la lista di oggi."""
+    ultima = _lista_domanda(via, domanda, messaggi, True)
+    try:  # un aiuto: con messaggi strani si resta con la lista di `prefisso`
+        prec = domande_precedenti(messaggi) if messaggi else []
+        ordine = []
+        for d, mq in prec:
+            for t in _lista_domanda(via, d, mq, True):
+                n = _nome(t)
+                if n not in ordine:
+                    ordine.append(n)
+        per_nome = {_nome(t): t for t in ultima}
+        ordinata = [per_nome[n] for n in ordine if n in per_nome]
+        visti = {_nome(t) for t in ordinata}
+        return ordinata + [t for t in ultima if _nome(t) not in visti]
+    except Exception:
+        return ultima
 
 
 def _lista_domanda(via, domanda, messaggi, con_prefisso) -> list:
@@ -2691,6 +2737,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             _log.warning("[v7] storia_aggiunte: errore, la storia resta com'e' oggi: %r", e)
     if "fresco" in fl and p.get("tool_choice") == "required" and not vuole_dato(dom):
         p.pop("tool_choice", None)
+    if "lista_congelata" in fl and p.get("tools") and _e_chiusura(dom) and domande_precedenti(m):
+        p["tool_choice"] = "none"  # chiusura: gli strumenti restano scritti (cache), il 2B risponde in testo
     if "tetto" in fl and p.get("max_tokens"):
         p["max_tokens"] = min(int(p["max_tokens"]), 4096)
     if "tetto8k" in fl and p.get("max_tokens"):
@@ -2717,7 +2765,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
                 d = _DESC_PREPEND3[n] + d
             f["description"] = d
     doms = [dom]  # "prefisso": togliere browser_* e vista_*/mcp__windows__ solo se vale per tutte le domande della conversazione
-    if "prefisso" in fl and "lista_fissa" not in fl and m:
+    if ("prefisso" in fl or "lista_congelata" in fl) and "lista_fissa" not in fl and m:
         try:
             doms = [d for d, _ in domande_precedenti(m)] + [dom]
         except Exception:
@@ -2766,7 +2814,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         togli(lambda n: n in _NO_MERCATI, True)
     if "sar3" in fl:  # il verbo radar decide quali azioni di osint_sar il modello puo' chiamare
         sar_doms = None  # "sar_unione": con la lista fissa l'enum cambia una volta per conversazione, non a ogni domanda col verbo
-        if "sar_unione" in fl and "lista_fissa" in fl and m:
+        if "sar_unione" in fl and ("lista_fissa" in fl or "lista_congelata" in fl) and m:
             try:
                 sar_doms = [d for d, _ in domande_precedenti(m)] + [dom]
             except Exception:
