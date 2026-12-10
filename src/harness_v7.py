@@ -1374,8 +1374,9 @@ def ordinali_domanda(dom: str, massimo: int = 3) -> list:
     return out[:massimo]
 
 
-def _serie_numerata(testo) -> dict:
-    """L'ultima serie '1. ... 2. ...' di un testo: {numero: testo della riga}. Vuota se le voci sono meno di due."""
+def _serie_numerata(testo, minimo: int = 2) -> dict:
+    """L'ultima serie '1. ... 2. ...' di un testo: {numero: testo della riga}. Vuota se le voci sono meno di `minimo` (due: un
+    "1." solo e' quasi sempre prosa; l'elenco di UNA voce lo chiede solo scelta_intorno, che sa che l'esito ne ha una sola)."""
     ultima, cur = {}, {}
     for n, riga in _VOCE.findall(str(testo or "")):
         n = int(n)
@@ -1383,7 +1384,7 @@ def _serie_numerata(testo) -> dict:
             cur = {}
         if n == len(cur) + 1:
             cur[n] = riga
-            if len(cur) >= 2:
+            if len(cur) >= minimo:
                 ultima = cur
     return ultima
 
@@ -1524,10 +1525,10 @@ def _risolutore_ordinali(storia):
     return lambda n: (n, "")
 
 
-def _serie_ultima_risposta(storia) -> dict:
+def _serie_ultima_risposta(storia, minimo: int = 2) -> dict:
     """L'elenco numerato scritto nell'ULTIMA risposta dell'assistente ({numero: riga}), vuoto se non c'e'."""
     ass = [str(x.get("content") or "") for x in storia if x.get("role") == "assistant" and str(x.get("content") or "").strip()]
-    return _serie_numerata(ass[-1]) if ass else {}
+    return _serie_numerata(ass[-1], minimo) if ass else {}
 
 
 _CHIEDE_QUANTITA = re.compile(r"(?i)\b(?:quant[oiae]|how\s+(?:many|much))\b")
@@ -1678,6 +1679,17 @@ def _elenco_intorno(storia) -> list:
     return _esito_intorno(storia)[1]
 
 
+def _esito_del_turno(storia):
+    """(esito, voci) dell'ultimo esito di strumento della storia se e' di osint_intorno e nessun messaggio utente viene dopo (la
+    risposta che l'utente ha sotto gli occhi racconta quell'esito); ({}, []) altrimenti."""
+    for k in range(len(storia) - 1, -1, -1):
+        if storia[k].get("role") == "user":
+            break
+        if storia[k].get("role") == "tool":
+            return _esito_intorno(storia[k:k + 1])
+    return {}, []
+
+
 def _voce_della_riga(riga: str, elenco: list):
     """La voce dell'elenco che l'assistente ha scritto in `riga`: le parole del 'cosa' (almeno due, o l'unica, e il 60% del 'cosa' o
     della riga). Pari o nessuna = None."""
@@ -1707,10 +1719,16 @@ def scelta_intorno(storia, dom: str):
         return None
     frase, n = ordinali[0]
     serie = _serie_ultima_risposta(storia)
-    if not serie or not (n == 0 or n in serie):
-        return None
     elenco = _elenco_intorno(storia)
-    if not elenco:
+    if not serie and len(elenco) == 1 and elenco[0].get("id"):
+        # D1 Q4 (VERIFICA #1434): un elenco di UNA voce con id, scritto "1. ...": "la prima" deve centrare e segnare quella voce.
+        # Senza id non c'e' niente da centrare: ci pensa frase_scelta_elenco (frase del codice).
+        serie = _serie_ultima_risposta(storia, 1)
+        if (not serie and n in (0, 1) and not re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", frase)
+                and _esito_del_turno(storia)[1] and not _chiede_una_quantita(storia)):
+            # scritto in tabella, senza serie numerata: con una voce sola "la prima" non puo' essere altra cosa (mai un numero nudo)
+            return {"frase": frase, "i": 1, "voce": elenco[0]}
+    if not serie or not (n == 0 or n in serie) or not elenco:
         return None
     i = max(serie) if n == 0 else n
     voce = _voce_della_riga(serie[i], elenco)
@@ -1765,7 +1783,7 @@ def applica_scelta_intorno(p: dict, dom: str, fl) -> dict:
     riga = fatta[1]
     c = str(m[k].get("content") or "")
     if "Hints for this request:" in c:
-        c = re.sub(r"(?m)^- The user's \"" + re.escape(sc["frase"]) + r"\" is item .*\n?", "", c, count=1)
+        c = re.sub(r"(?m)^- The user's \"" + re.escape(sc["frase"]) + r"\" (?:is item|points at an item) .*\n?", "", c, count=1)
         m[k]["content"] = c.replace("Hints for this request:\n", "Hints for this request:\n" + riga + "\n", 1)
     else:
         _prima_della_domanda(m, dom, "Hints for this request:\n" + riga + "\n\n")
@@ -1795,13 +1813,7 @@ def frase_scelta_elenco(messaggi, dom: str, fl) -> str:
     storia = storia_prima(messaggi or [])
     if _serie_ultima_risposta(storia) or _chiede_una_quantita(storia):
         return ""
-    esito, voci = {}, []
-    for k in range(len(storia) - 1, -1, -1):  # l'ultimo esito di strumento, e solo se nessun messaggio utente viene dopo
-        if storia[k].get("role") == "user":
-            break
-        if storia[k].get("role") == "tool":
-            esito, voci = _esito_intorno(storia[k:k + 1])
-            break
+    esito, voci = _esito_del_turno(storia)  # l'ultimo esito di strumento, e solo se nessun messaggio utente viene dopo
     if not voci:
         return ""
     n = ordinali[0][1]
@@ -2356,6 +2368,14 @@ def serve_obbligo(domanda: str, testo: str, esteso: bool = False, chiedi: bool =
     # costringerlo a chiamare qualcosa faceva scegliere mcp__windows__App e il testo buono finiva sotto una carta di approvazione
     if fl and "chiave" in fl and chiave_in_chat(domanda):
         return False
+    # Q11/Q12 (REVISORE #1437): con "mostrami la prima" il giro dice la frase scritta dal codice ("non ho centrato ne' segnato niente...",
+    # le righe "1. ..."): non e' un rifiuto ne' dei passi da fare, e un giro in piu' sarebbe solo una chiamata al modello sprecata
+    if fl and messaggi:
+        try:
+            if frase_scelta_elenco(messaggi, domanda_del_turno(messaggi) or domanda, fl):
+                return False
+        except Exception:  # noqa: BLE001 - un aiuto: se fallisce vale la regola di prima
+            pass
     return bool(_AZIONE.search(str(domanda or "")) and ("?" in t or _FATTO.search(t) or _PASSI.search(t)
                                                         or (esteso and _RIFIUTO.search(t))))
 

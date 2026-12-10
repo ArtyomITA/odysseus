@@ -225,3 +225,78 @@ def test_turno_la_risposta_e_la_frase_del_codice(monkeypatch, dom):
 def test_turno_senza_frase_la_risposta_del_modello_resta(monkeypatch):
     eventi = _turno(monkeypatch, "la 2", "Allerta meteo: vento forte.", voci=(BASI, ALLERTA))
     assert _bolla(eventi) == "Allerta meteo: vento forte."
+
+
+# ── Q4 (VERIFICA #1434): un elenco di UNA voce con id, "la prima" deve centrare e segnare quella voce ─────────────────────
+UNA = {"n": 1, "cosa": "rischio (modello, regione a 233 km): 0.15 su 1, conflitto 0.15", "fonte": "modello GT",
+       "quando": "calcolato ora", "id": "intorno:f39c5b"}
+RIS_UNA = ("**Cosa succede a Kherson**\n\n1. **rischio (modello, regione a 233 km): 0.15 su 1, conflitto 0.15** - fonte modello GT\n\n"
+           "Vuoi altri dettagli? Dimmi quale numero.")
+TAB_UNA = ("**Cosa succede a Kherson**\n\n| Numero | Cosa | Fonte |\n|---|---|---|\n"
+           "| **1** | Rischio (modello, regione a 233 km): 0.15 su 1 | modello GT |\n\nVuoi una voce specifica? Dimmi il numero.")
+
+
+@pytest.mark.parametrize("dom", ["la prima", "la 1", "mostrami la prima", "l'ultima", "e la prima?"])
+def test_una_voce_con_id_scritta_numerata_la_prima_la_sceglie(dom):
+    sc = v7.scelta_intorno(_storia([UNA], RIS_UNA), dom)
+    assert sc and sc["i"] == 1 and sc["voce"]["id"] == "intorno:f39c5b"
+
+
+def test_una_voce_numerata_la_2_non_c_e_e_la_frase_del_codice_lo_dice():
+    assert v7.scelta_intorno(_storia([UNA], RIS_UNA), "la 2") is None
+    assert _frase("la 2", voci=(UNA,), risposta=RIS_UNA).startswith("La voce 2 non c'e' nell'ultima lista, che mostra solo la voce 1.")
+    assert _frase("la prima", voci=(UNA,), risposta=RIS_UNA) == ""  # ha un id: la mossa e' di scelta_intorno
+
+
+@pytest.mark.parametrize("dom", ["la prima", "la 1", "l'ultima"])
+def test_una_voce_con_id_scritta_in_tabella_la_prima_la_sceglie(dom):
+    sc = v7.scelta_intorno(_storia([UNA], TAB_UNA), dom)
+    assert sc and sc["i"] == 1 and sc["voce"]["id"] == "intorno:f39c5b"
+
+
+def test_una_voce_in_tabella_i_casi_dove_non_agisce():
+    assert v7.scelta_intorno(_storia([UNA], TAB_UNA), "la 2") is None
+    assert v7.scelta_intorno(_storia([UNA], TAB_UNA), "1") is None  # un numero nudo, senza serie scritta, e' una quantita'
+    assert v7.scelta_intorno(_storia([UNA], "Quanti giorni di storico vuoi?"), "la prima") is None
+    dopo = _storia([UNA], TAB_UNA) + [{"role": "user", "content": CTX + "grazie"}, {"role": "assistant", "content": "Prego."}]
+    assert v7.scelta_intorno(dopo, "la prima") is None  # un altro turno e' passato dopo l'elenco
+    assert v7.scelta_intorno(_storia([UNA], "Non ho altro da dire."), "la 2") is None
+
+
+def test_una_voce_senza_id_niente_da_centrare_ci_pensa_la_frase_del_codice():
+    ris = "Ecco:\n\n1. Basi militari: 2 entro 50 km\n\nVuoi altro?"
+    assert v7.scelta_intorno(_storia([BASI], ris), "la prima") is None
+    assert _frase("la prima", risposta=ris).startswith("La voce 1 non ha un punto sulla mappa")  # anche con la serie di una voce
+
+
+def test_due_voci_numerate_come_prima():
+    ris = "Ecco:\n1. **Basi militari: 2 entro 50 km**\n2. **Allerta meteo: Wind (Severe)**\n\nQuale?"
+    sc = v7.scelta_intorno(_storia([BASI, ALLERTA], ris), "la 2")
+    assert sc and sc["i"] == 2 and sc["voce"]["id"] == "weather_alerts:1"
+    assert v7._serie_numerata(ris) == {1: "**Basi militari: 2 entro 50 km**", 2: "**Allerta meteo: Wind (Severe)**"}
+    assert v7._serie_numerata("1. solo questo") == {} and v7._serie_numerata("1. solo questo", 1) == {1: "solo questo"}
+
+
+def test_la_scelta_di_una_voce_sola_muove_la_mappa_e_la_riga_vecchia_non_resta(monkeypatch):
+    mosse = []
+    import src.agent_tools.shadowbroker_tools as T
+    monkeypatch.setattr(T, "intorno_scelta_sulla_mappa", lambda voce: mosse.append(voce["id"]) or {"centrata": True}, raising=False)
+    v7._SCELTE_FATTE.clear()
+    for dom, tab in (("la 1", RIS_UNA), ("la prima", TAB_UNA)):
+        p = v7.applica_payload(_payload(dom, voci=(UNA,), risposta=tab))
+        h = _hint(p)
+        assert "is item 1 of the osint_intorno list" in h and "centered the map on it and marked it" in h
+        assert f'- The user\'s "{dom}"' not in h  # la riga generica ("points at an item") non resta accanto a quella del codice
+        assert v7._MARCA_FRASE not in h  # ha un id: nessuna frase del codice
+    assert mosse == ["intorno:f39c5b", "intorno:f39c5b"]
+
+
+# ── serve_obbligo: la frase del codice non e' un rifiuto (REVISORE #1437) ────────────────────────────────────────────
+def test_serve_obbligo_non_rilancia_se_la_risposta_e_la_frase_del_codice():
+    dom = "mostrami la prima"
+    f = _frase(dom)
+    assert f
+    assert v7.serve_obbligo(dom, f, esteso=True, messaggi=None, fl=FL) is True  # senza la storia, la regola di prima
+    assert v7.serve_obbligo(dom, f, esteso=True, messaggi=_msgs(dom), fl=FL) is False
+    d2 = "mostrami la 2"  # la voce 2 ha un id: nessuna frase del codice, la regola di prima resta
+    assert v7.serve_obbligo(d2, "Quale intendi?", esteso=True, messaggi=_msgs(d2, voci=(BASI, ALLERTA)), fl=FL) is True
