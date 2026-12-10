@@ -1254,6 +1254,34 @@ RICETTA_SEGNI2 = (" A note is deleted by its id, not by the number the user says
                   "azione='note' lists them first (the number is the position in that list). Ask which one if more than one "
                   "fits. Say it before the second deletion of the conversation: an approval card will appear and nothing is "
                   "deleted until the user approves it.")
+# M9 chunk 3, U67 (VERIFICA T27): "Aggiungi Mariupol al livello dei porti" non offriva osint_segni (nessuna parola della famiglia) e il 2B
+# andava a osint_geocode chiedendo "quale gruppo". Flag "segni2", lessico stretto: un verbo che aggiunge E "al/nel/sul livello" (o "to the
+# ... layer"), senza un numero ("al livello 3") ne' un livello di qualcosa ("livello di sicurezza", "al livello massimo"). Il _NO della famiglia
+# vale anche qui (WhatsApp, chat, calendario...). Resta fuori (D3): "al gruppo", "allo strato", "ai livelli" e i verbi non elencati. La riga
+# va nei suggerimenti SOLO a chi la chiede (non nella coda della ricetta, che esce a ogni domanda con osint_segni).
+_SEGNI_LIVELLO_VIETATO = (r"(?!\s+(?:\d|pi[uù]\b|(?:alto|alta|basso|bassa|medio|media|massimo|massima|minimo|minima|giusto)\b"
+                          r"|di\s+(?:sicurezza|accesso|rischio|difficolt\w+|esperienza|zoom|dettaglio|allerta|minaccia|pericolo|privacy"
+                          r"|rumore|volume|luminosit\w+|gioco|potenza|energia)))")
+_SEGNI_LIVELLO = re.compile(
+    r"(?i)\b(?:aggiung\w+|inserisc\w+|mett\w+)\b[^.?!\n]{1,60}?\b(?:al|allo|nel|nello|sul|sullo)\s+(?:(?:il|lo)\s+)?livell[oi]\b"
+    + _SEGNI_LIVELLO_VIETATO
+    + r"|\b(?:add|put|insert|place)\b[^.?!\n]{1,60}?\b(?:to|into|onto)\s+"
+    r"(?!(?:the\s+|my\s+)?(?:map|data|base|tile|satellite|weather)\s+layer)(?:the\s+|my\s+)?(?:[\w'’-]+\s+){0,3}?layer\b")
+RICETTA_SEGNI_LIVELLO = ("- 'Add a place to a layer' (the user's own group of pins, not a data layer): osint_segni azione='livelli' "
+                         "first, then azione='livello' with nome = the exact name of the group in that list and luogo = the place "
+                         "(or punti). If no group has that name, say so and ask which one fits or whether to create it: a new name "
+                         "creates a new group (the result says 'creato'). Never answer this from osint_geocode alone and never say "
+                         "it was added unless the result shows it.")
+
+
+def riga_aggiungi_livello(domanda: str, fl, offerti) -> str:
+    """U67: la riga per "aggiungi X al livello Y", solo con segni2 e osint_segni offerto, e solo se la famiglia non la scarta."""
+    if "segni2" not in fl or "osint_segni" not in offerti:
+        return ""
+    t = h.pulisci(domanda)
+    return RICETTA_SEGNI_LIVELLO if _SEGNI_LIVELLO.search(t) and not _SEGNI_NO.search(t) else ""
+
+
 # D1 MACRO (T38, LEAD #947/#957): la domanda vaga di chi e' in emergenza o in guerra ("che succede qui", "e' sicuro andare a
 # Kherson", "c'e' pericolo vicino a me"). Il codice fa la catena (osint_intorno: un giro, una lista), il modello sceglie.
 # Solo "a <Citta'>": "in" porta paesi e regioni ("in Medio Oriente", "in Ucraina"), troppo larghi per un raggio di 50 km.
@@ -1344,6 +1372,7 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2),
                    ("mercati", "quadro", _ESITO, ""),  # U95: la probabilita' di un esito porta osint_quadro (che dice "spenti")
                    ("segni2", "segni", _SEGNI2, RICETTA_SEGNI2),
+                   ("segni2", "segni", _SEGNI_LIVELLO, ""),  # U67: "aggiungi X al livello Y"; la riga e' nei suggerimenti, non nella coda
                    ("watch_alerts", "sorveglianza", _SORV_AVVISI, RICETTA_SORV_AVVISI))
 _ESTENSIONI_NO = {"watch_alerts": _SORV_AVVISI_NO, "radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "radio4": _RADIO4_NO, "quadro2": _QUADRO2_NO, "mercati": _ESITO_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
@@ -2881,6 +2910,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in tr):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
         righe += ricette_4b({_nome(t) for t in tr}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        righe += [r for r in (riga_aggiungi_livello(dom, fl, {_nome(t) for t in tr}),) if r]  # M9 chunk 3: U67
         if "sar3" in fl and any(_nome(t) == "osint_sar" for t in tr) and _sar3(dom):
             righe.append(_sar3(dom)[1])
         if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in tr):
