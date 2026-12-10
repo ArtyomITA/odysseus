@@ -248,6 +248,70 @@ def chiave_in_chat(domanda: str) -> bool:
     return bool(_CHIAVE_IN_CHAT.search(h.pulisci(domanda)))
 
 
+# U98 (b), rete di sicurezza (LEAD #1325, REVISORE #1324): il 2B a volte ripete il valore ("abc123 non viene memorizzato") e una chiave
+# vera ripetuta resta nello storico. FUORI da trasforma (che resta pura, vv7 a 0): i valori si tolgono da cio' che il modello vede
+# (applica_payload) e dalla risposta finale (agent_loop), e se la risposta non dice dove va messa si aggiunge la frase fissa.
+_CH_FRASE = r"(?:" + _CH_FORTE + r"|" + _CH_SERV_KEY + r"|" + _CH_DEBOLE + r")"
+_CH_PREFISSI = r"(?:sk-[\w-]{16,}|ghp_\w{20,}|hf_\w{20,}|AKIA[A-Z0-9]{12,}|xox[bp]-[\w-]{10,})"
+_CH_VALORI = re.compile(
+    r"(?i)\b" + _CH_FRASE + r"\b[^.?!\n:=]{0,12}?(?:\s*[:=]\s*|\s+)(?:(?:\bè|\be'|\bis|\ba|\bto|\bcome|\bas)\s+)?(" + _CH_VALORE + r")"
+    r"|\b(" + _CH_PREFISSI + r")(?!\w)")
+_CH_PUNTI = ".,;:!?()[]{}\"'`“”‘’"
+_CH_NASCOSTO = "[nascosto]"
+_CH_DOVE = re.compile(r"(?i)impostazion|settings")
+FRASE_CHIAVE = {
+    "it": ("Non ho salvato quel valore: chiavi e password non si danno in chat. Vanno nelle Impostazioni (per i servizi OSINT: "
+           "Settings, API Keys, nel cruscotto ShadowBroker) e gli strumenti poi le usano da soli."),
+    "en": ("I did not save that value: keys and passwords are not given in the chat. They go in Settings (for the OSINT "
+           "services: Settings, API Keys, on the ShadowBroker dashboard) and the tools then use them by themselves."),
+}
+
+
+def valori_chiave(domanda: str) -> list:
+    """I valori (chiave, token, password) scritti in una domanda che e' chiave_in_chat, i piu' lunghi prima; [] se non lo e'."""
+    t = h.pulisci(domanda)
+    if not _CHIAVE_IN_CHAT.search(t):
+        return []
+    trovati = []
+    for m in _CH_VALORI.finditer(t):
+        v = (m.group(1) or m.group(2) or "").strip(_CH_PUNTI)
+        if len(v) >= 6 and v not in trovati:
+            trovati.append(v)
+    return sorted(trovati, key=len, reverse=True)
+
+
+def togli_valori(testo: str, valori: list) -> str:
+    for v in valori:
+        testo = testo.replace(v, _CH_NASCOSTO)
+    return testo
+
+
+def rete_chiave(domanda: str, testo: str) -> str:
+    """Risposta finale a una domanda chiave_in_chat: il valore mascherato (solo lui, non la frase intorno) e, se la risposta non
+    dice dove si mette (Impostazioni / Settings), la frase fissa nella lingua della domanda. Altre domande: testo com'e'."""
+    t = h.pulisci(domanda)
+    if not _CHIAVE_IN_CHAT.search(t) or not str(testo or "").strip():
+        return testo
+    nuovo = togli_valori(testo, valori_chiave(t))
+    if not _CH_DOVE.search(nuovo):
+        nuovo = nuovo.rstrip() + "\n\n" + FRASE_CHIAVE[lingua(h.pulisci(domanda))]
+    return nuovo
+
+
+def nascondi_valori_nei_messaggi(messaggi: list, valori: list) -> None:
+    """Il modello non vede mai il valore: sostituito nei messaggi dell'utente del giro (sul posto, come _prima_della_domanda)."""
+    for x in messaggi:
+        if x.get("role") != "user":
+            continue
+        c = x.get("content")
+        if isinstance(c, str):
+            x["content"] = togli_valori(c, valori)
+        elif isinstance(c, list):
+            for parte in c:
+                if isinstance(parte, dict) and isinstance(parte.get("text"), str):
+                    parte["text"] = togli_valori(parte["text"], valori)
+
+
 def schemi_recon(domanda: str) -> list:
     """osint_recon / osint_cyber (copie, nell'ordine di OSINT_TOOL_SCHEMAS) se la domanda li chiama; [] se no."""
     from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
@@ -1863,6 +1927,11 @@ def applica_payload(payload: dict) -> dict:
         # modello lo vede, lo chiama e viene bloccato (un giro perso; Sonnet, 7 dic)
         fl = fl - {"meteo2"}
     p = trasforma(payload, dom, fl)
+    if "chiave" in fl:  # U98 (b): dopo trasforma (che ha visto il valore per scegliere la ricetta), il modello non lo vede piu'
+        valori = [v for x in msgs if x.get("role") == "user" and isinstance(x.get("content"), str)
+                  for v in valori_chiave(x["content"])]
+        if valori:
+            nascondi_valori_nei_messaggi(p.get("messages") or [], valori)
     try:  # #1273: "la 2" dopo un elenco di osint_intorno = il codice muove la mappa e dice al modello cosa ha fatto
         return applica_scelta_intorno(p, dom, fl)
     except Exception:  # noqa: BLE001 - un aiuto, mai un giro rotto: senza, resta la riga di righe_storia

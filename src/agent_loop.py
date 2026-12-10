@@ -40603,6 +40603,21 @@ async def stream_agent_loop(
                     full_response = _attachment_summary
                 break
 
+    if "chiave" in _v7_fl and full_response.strip():
+        # U98 (b), rete di sicurezza: una chiave data in chat non resta nella risposta (valore mascherato) e la risposta dice dove
+        # si mette. Fuori da trasforma (vv7 resta a 0); il testo gia' streamato viene sostituito dal final_response.
+        _chiave_vals = _harness_v7.valori_chiave(_harness_p5.pulisci(_last_user))
+        if _chiave_vals:  # anche il testo dei giri precedenti (prima di uno strumento) che la storia conserva
+            round_texts[:] = [_harness_v7.togli_valori(_t, _chiave_vals) if isinstance(_t, str) else _t for _t in round_texts]
+        _chiave_fix = _harness_v7.rete_chiave(_harness_p5.pulisci(_last_user), full_response)
+        if _chiave_fix != full_response:
+            full_response = _chiave_fix
+            for _idx in range(len(round_texts) - 1, -1, -1):  # come per le tool_events qui sotto: la storia tiene il testo nuovo
+                if _visible_response_text(str(round_texts[_idx] or "")):
+                    round_texts[_idx] = full_response.strip()
+                    break
+            yield f"data: {json.dumps({'type': 'final_response', 'content': full_response.strip()})}\n\n"
+
     if _web_search_completed and full_response.strip():
         full_response = _web_search_safety_touch_hygiene_postprocess(
             _web_search_user_text,
