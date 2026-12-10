@@ -4025,7 +4025,7 @@ def _righe_notizie(risultati: Any, quante: int = 10, raggio_km: Optional[float] 
         if r.get("event_kind"):
             voce["evento"] = f"kind of ONE of its events: {str(r['event_kind'])[:30]} (not all of them)"
         nome = next((str(r[k]).strip() for k in _CHIAVI_ETICHETTA if isinstance(r.get(k), str) and r[k].strip()), "")
-        voce["etichetta"] = _tagliato(nome, _ETICHETTA_NOTIZIA) if nome else base["etichetta"]
+        voce["etichetta"] = _tagliato(nome, _ETICHETTA_NOTIZIA) if nome and not _numerico(r.get("mag")) else base["etichetta"]
         if isinstance(r.get("summary"), str) and r["summary"].strip() and r["summary"].strip() != nome:
             voce["riassunto"] = _tagliato(r["summary"], _ETICHETTA_NOTIZIA)
         titoli = [h for h in r["headlines"] if isinstance(h, dict) and h.get("title")] if isinstance(r.get("headlines"), list) else []
@@ -4376,6 +4376,8 @@ def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:
     resto = _notizie_non_mostrate(notizie, len(righe_n))
     if resto:
         fuori["notizie_non_mostrate"] = resto
+    date = [v["data"] for v in righe_n if v.get("data") and "lontano" not in v]
+    piu_recenti = ", newest first" if date == sorted(date, reverse=True) else ""
     locale = briefing.zona(luogo=f"{lat},{lng}", raggio_km=raggio, per_layer=3)
     for layer, blocco in (locale.get("vicino") or {}).items():
         if layer not in ("military_flights", "tracked_flights", "ships", "gdelt", "news"):  # gia' in vicini/notizie
@@ -4383,7 +4385,7 @@ def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:
     fuori["leggi_cosi"] = (
         f"Only what is within {raggio:g} km of the center; SAY the radius. 'vicini' = aircraft/ships/drones visible now "
         "(empty = none visible, NOT 'quiet area': airspace may be closed). 'notizie_sul_posto' = news matching the place "
-        "name, newest first: say the time (UTC) and the source of each; one marked 'lontano' is not at the place; a "
+        f"name{piu_recenti}: say the time (UTC) and the source of each; one marked 'lontano' is not at the place; a "
         "GDELT place reads as 'N articles from M sites' with its real headlines in 'titoli'; 'riassunto' is more text "
         "of the same item. 'livelli_locali' = earthquakes, alerts, fires, outages, bases filtered "
         "by distance. Cite by number; never add events that are not listed." + _NELLA_LINGUA)

@@ -145,6 +145,20 @@ def test_senza_raggio_niente_lontano():
     assert [r["etichetta"] for r in righe] == ["Gazan, Esfahan, Iran", "Gaza: sirens heard"] and all("lontano" not in r for r in righe)
 
 
+def test_una_scossa_tiene_il_prefisso_della_magnitudo():
+    r = T._righe_notizie([{"source_layer": "earthquakes", "title": "12 km E of Tel Aviv", "mag": 4.5, "published": "2026-12-10T09:00Z"}])[0]
+    assert r["etichetta"] == "M4.5 12 km E of Tel Aviv" and r["data"] == "2026-12-10T09:00Z"
+
+
+def test_newest_first_solo_se_le_voci_sono_davvero_in_quell_ordine(zona):
+    ordinate = zona({"results": [SIRENE, RILANCIATA]})  # 2026-12-10T18:00Z poi 2026-12-06T08:00Z
+    assert "newest first" in ordinate["leggi_cosi"]
+    vecchio = zona({"results": [RILANCIATA, SIRENE]})   # ShadowBroker vecchio: l'ordine e' un altro
+    assert "newest first" not in vecchio["leggi_cosi"] and "say the time (UTC)" in vecchio["leggi_cosi"]
+    lontana_in_fondo = zona({"results": [SIRENE, LONTANA, ESFAHAN]})  # le lontane non contano per l'ordine
+    assert "newest first" in lontana_in_fondo["leggi_cosi"]
+
+
 def test_il_testo_guida_nomina_i_campi_nuovi(zona):
     d = zona({"results": [SIRENE]})
     g = d["leggi_cosi"]
