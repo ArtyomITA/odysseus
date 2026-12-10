@@ -1320,6 +1320,33 @@ def _rischio_etichetta(c, a: Dict[str, Any]) -> Dict[str, Any]:
                        "so. A label is a human judgement of what really happened.")})
 
 
+def _dossier_letto(reg, d):
+    """U88 (VERIFICA, 10 dic): il dossier di una regione senza segnali diventava "rischio medio-basso" (e' il valore di partenza
+    del modello) e due grappoli di altri paesi erano presentati come del Sudan. Il dato resta tutto: ogni grappolo prende
+    `della_regione`, e `leggi_cosi` dice cosa e' il numero. Solo con rischio2. Ritorna (dossier, leggi_cosi o None)."""
+    from src import harness_v7
+    if "rischio2" not in harness_v7.flag() or not isinstance(d, dict) or d.get("enabled") is False:
+        return d, None
+    chiave = str(reg).strip().lower()
+    d = dict(d)
+    rischi = d.get("domain_risks") if isinstance(d.get("domain_risks"), dict) else {}
+    leggi = ""
+    if not d.get("recent_signals") and rischi and len(set(rischi.values())) == 1:
+        leggi = (f"{reg}: recent_signals is empty and every domain_risks value is equal = the model has NO data on this region. "
+                 "The number is the model's fixed starting value, the same for every region without signals, NOT a measured "
+                 "risk: never call it low, medium-low or moderate, never turn the domains into 'tensions' or 'potential' risks, "
+                 "never conclude anything about the real situation. Say the model has no signal on it. The model's regions are "
+                 "lat,lng points: for a country, osint_rischio azione='classifica' lists them (vicino_a = a nearby town).")
+    grappoli = [x for x in d.get("herding_clusters") or [] if isinstance(x, dict)]
+    if grappoli:
+        d["herding_clusters"] = [dict(x, della_regione=chiave in (x.get("members") or []) or chiave in (x.get("regions") or []))
+                                 for x in grappoli]
+        leggi += (" herding_clusters are the model's clusters of the WHOLE map, not of this region: della_regione false = "
+                  f"'{reg}' is not in it, so it is somewhere else (name it by its coordinates) or leave it out; never present "
+                  "it as the region's, its coordinates are not the region's.")
+    return d, leggi.strip() or None
+
+
 class RischioTool(_Base):
     """Modello di rischio geopolitico (GT analytics). Facciata sui comandi gt_*.
 
@@ -1347,7 +1374,11 @@ class RischioTool(_Base):
                 if not reg:
                     return _errore("osint_rischio dossier: serve una regione")
                 d = c.comando("gt_dossier", {"region": str(reg)}, timeout=30)
-                return _consegna({"azione": "dossier", "regione": reg, "dossier": d})
+                d, leggi = _dossier_letto(reg, d)
+                fuori = {"azione": "dossier", "regione": reg, "dossier": d}
+                if leggi:
+                    fuori["leggi_cosi"] = leggi
+                return _consegna(fuori)
             if azione in ("ricalcola", "analizza", "aggiorna"):
                 d = c.comando("gt_analyze", {}, timeout=60)
                 return _consegna({"azione": "ricalcola", "risultato": d})
