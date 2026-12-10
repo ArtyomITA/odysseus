@@ -4377,7 +4377,7 @@ def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:
     if resto:
         fuori["notizie_non_mostrate"] = resto
     date = [v["data"] for v in righe_n if v.get("data") and "lontano" not in v]
-    piu_recenti = ", newest first" if date == sorted(date, reverse=True) else ""
+    piu_recenti = ", newest first" if len(date) > 1 and date == sorted(date, reverse=True) else ""
     locale = briefing.zona(luogo=f"{lat},{lng}", raggio_km=raggio, per_layer=3)
     for layer, blocco in (locale.get("vicino") or {}).items():
         if layer not in ("military_flights", "tracked_flights", "ships", "gdelt", "news"):  # gia' in vicini/notizie

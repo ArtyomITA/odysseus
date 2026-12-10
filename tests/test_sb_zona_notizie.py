@@ -155,12 +155,16 @@ def test_newest_first_solo_se_le_voci_sono_davvero_in_quell_ordine(zona):
     assert "newest first" in ordinate["leggi_cosi"]
     vecchio = zona({"results": [RILANCIATA, SIRENE]})   # ShadowBroker vecchio: l'ordine e' un altro
     assert "newest first" not in vecchio["leggi_cosi"] and "say the time (UTC)" in vecchio["leggi_cosi"]
-    lontana_in_fondo = zona({"results": [SIRENE, LONTANA, ESFAHAN]})  # le lontane non contano per l'ordine
+    senza_date = zona({"results": [{"source_layer": "news", "title": "a"}, {"source_layer": "news", "title": "b"}]})
+    assert "newest first" not in senza_date["leggi_cosi"]  # ShadowBroker vecchio: nessuna data, nessun ordine da dichiarare
+    una_sola = zona({"results": [SIRENE, {"source_layer": "news", "title": "c"}]})
+    assert "newest first" not in una_sola["leggi_cosi"]    # una data sola non prova un ordine
+    lontana_in_fondo = zona({"results": [SIRENE, RILANCIATA, LONTANA, ESFAHAN]})  # le lontane non contano per l'ordine
     assert "newest first" in lontana_in_fondo["leggi_cosi"]
 
 
 def test_il_testo_guida_nomina_i_campi_nuovi(zona):
-    d = zona({"results": [SIRENE]})
+    d = zona({"results": [SIRENE, RILANCIATA]})
     g = d["leggi_cosi"]
     assert "newest first" in g and "time (UTC)" in g and "'lontano'" in g and "'titoli'" in g and "50 km" in g
     assert "NOT 'quiet area'" in g
