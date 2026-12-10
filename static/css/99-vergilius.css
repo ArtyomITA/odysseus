@@ -109,6 +109,9 @@
 /* Chiusa ma gia' caricata: invisibile e senza clic, con le sue misure vere, cosi' MapLibre si prepara
    prima che la chat la usi (con display:none avrebbe misura zero e non disegnerebbe). */
 .sb-panel.hidden { visibility: hidden; pointer-events: none; }
+/* Selettore del modello: la sua scheda sta a z-index 250, sopra la finestra mappa (60) quando la finestra
+   la copre. Con la mappa aperta scende sotto la finestra. */
+body.shadowbroker-active .chat-input-top > .model-picker-wrap { z-index: 55; }
 .sb-panel-bar { cursor: move; user-select: none; }
 .sb-panel.sb-trascina .sb-frame { pointer-events: none; }
 
