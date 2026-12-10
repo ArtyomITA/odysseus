@@ -4495,6 +4495,11 @@ def _is_degenerate_stream_error(err_chunk: Optional[str]) -> bool:
     return "stopped generation:" in text and "started repeating tokens" in text
 
 
+def _is_empty_output_error(err_chunk: Optional[str]) -> bool:
+    """The 502 the fallback emits when the model streamed no text and no tool call ("... returned no substantive output")."""
+    return "no substantive output" in _stream_error_text(err_chunk).lower()
+
+
 def _debug_llm_request_shape(payload: Dict, *, provider: str, target_url: str) -> None:
     """Log a redacted request fingerprint when explicitly enabled.
 

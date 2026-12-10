@@ -43,6 +43,7 @@ from src.llm_core import (
     stream_llm,
     stream_llm_with_fallback,
     _is_degenerate_stream_error,
+    _is_empty_output_error,
     _strip_visible_chat_template_artifacts,
     _is_ollama_native_url,
     _normalize_http_status,
@@ -29117,8 +29118,10 @@ async def stream_agent_loop(
                     time.time() - _round_start,
                     chunk[:500],
                 )
-                if _is_degenerate_stream_error(chunk) and _ripetizione_rilanci < 1:
-                    # Vergilius: a bad sample, not a failed request. Same messages, one more round.
+                if (_is_degenerate_stream_error(chunk) or _is_empty_output_error(chunk)) and _ripetizione_rilanci < 1:
+                    # Vergilius: a bad sample, not a failed request (a repetition loop, or an empty reply: the 2B
+                    # sometimes ends a round with no text and no call). Same messages, one more round, warmer.
+                    # One retry per turn for both: a second one keeps today's message.
                     _ripetizione_rilanci += 1
                     _giro_caldo, _force_tool_next = True, bool(_tool_choice_giro)
                     break
@@ -29778,7 +29781,7 @@ async def stream_agent_loop(
         _think_first_ts = None
         _think_last_ts = None
         if _giro_caldo:
-            logger.warning("[agent] repetition loop on round %s: one more try", round_num)
+            logger.warning("[agent] repetition loop or empty reply on round %s: one more try", round_num)
             full_response = _full_inizio_giro
             yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1, "grounding_retry": True})}\n\n'
             continue
