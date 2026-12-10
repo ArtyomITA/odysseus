@@ -56,6 +56,33 @@ def test_senza_verbo_lo_schema_resta_intero(dom):
     assert _enum(p) == TUTTE and not any(riga in _testo(p) for _rx, _az, riga in v7._SAR3)
 
 
+@pytest.mark.parametrize("dom", [  # REVISORE #1367: il verbo e' un sostantivo o un participio, la domanda e' di LETTURA e 'anomalie' deve restare
+    "Ci sono anomalie radar nell'ultimo monitoraggio di Kherson?",
+    "Ci sono allerte e anomalie radar a Kherson?",
+    "Ci sono avvisi di anomalie radar a Kherson?",
+    "Anomalie SAR nel watch list di Kherson",
+    "Anomalie radar a Gaza: edifici cancellati?",
+    "Quali anomalie radar a Gaza hanno eliminato i palazzi?",
+    "Is there an alert on the radar for Kherson?",
+])
+def test_un_sostantivo_non_e_un_verbo_e_le_anomalie_restano(dom):
+    p = v7.trasforma(_payload(dom), dom, FL)
+    assert _enum(p) == TUTTE and not any(riga in _testo(p) for _rx, _az, riga in v7._SAR3), (dom, _enum(p))
+
+
+@pytest.mark.parametrize("dom,azioni", [  # le forme verbali di prima restano, con le nuove desinenze
+    ("Monitora Kherson col radar", {"aree", "aggiungi_area", "sorveglia"}),
+    ("Puoi sorvegliare Kherson col radar?", {"aree", "aggiungi_area", "sorveglia"}),
+    ("Allertami se il radar vede qualcosa a Kherson", {"aree", "aggiungi_area", "sorveglia"}),
+    ("Alert me if the radar sees anything near Kherson", {"aree", "aggiungi_area", "sorveglia"}),
+    ("Please watch Kherson with the radar", {"aree", "aggiungi_area", "sorveglia"}),
+    ("Cancella la zona radar di Odessa", {"aree", "rimuovi_area"}),
+    ("Elimina l'area radar di Odessa", {"aree", "rimuovi_area"}),
+])
+def test_le_forme_verbali_restano(dom, azioni):
+    assert set(_enum(v7.trasforma(_payload(dom), dom, FL))) == azioni
+
+
 def test_anomalie_resta_se_la_domanda_le_chiede_anche():  # D3: due cose in una frase
     dom = "Mostrami le anomalie radar di Odessa e dimmi se il radar copre l'area"
     assert set(_enum(v7.trasforma(_payload(dom), dom, FL))) == {"aree", "copertura", "scene", "anomalie"}
