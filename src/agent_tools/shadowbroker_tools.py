@@ -718,6 +718,47 @@ def _accendi_sorgenti(client, accesi) -> Optional[Dict[str, Any]]:
 _LIVELLI_SEMPRE = {"day_night", "ai_intel", "highres_satellite", "gibs_imagery", "sentinel_hub", "viirs_nightlights",
                    "shodan_overlay", "contradictions"}
 
+# 10 dic, VERIFICA #1673 (h1 "nascondi tutto tranne i contratti"): il modello passava gli id dei contratti
+# (`appalti:bbf7c2`) come strati e, con "solo questi", il cruscotto spegneva gli strati veri dell'operatore (il suo
+# agentLayerMap.ts lascia passare i nomi che non conosce). Vocabolario degli strati = nomi backend di agentLayerMap.ts +
+# chiavi delle caselle (types/dashboard.ts ActiveLayers) + nomi dei preset: tutto quello che sta fuori NON va a
+# set_layers. Strati nuovi di ShadowBroker vanno aggiunti qui (test_sb_livelli_nomi.py confronta con agentLayerMap.ts).
+_STRATI_NOTI = frozenset({
+    # nomi backend (agentLayerMap.ts MAP)
+    "commercial_flights", "flights", "private_flights", "private_jets", "military_flights", "tracked_flights",
+    "gps_jamming", "ships", "ships_military", "fishing_activity", "tracked_yachts", "gdelt", "global_incidents", "news",
+    "finnhub_news", "telegram_osint", "crowdthreat", "frontlines", "ukraine_alerts", "correlations", "gt_risk",
+    "earthquakes", "firms_fires", "volcanoes", "weather_alerts", "air_quality", "wastewater", "internet_outages",
+    "datacenters", "power_plants", "military_bases", "trains", "cctv", "submarine_cables", "scm_suppliers",
+    "malware_threats", "cyber_threats", "satellites", "satnogs_stations", "tinygs_satellites", "kiwisdr",
+    "psk_reporter", "scanners", "sigint", "meshtastic_map_nodes", "sar_anomalies", "sar", "uap_sightings",
+    # chiavi delle caselle del cruscotto (ActiveLayers): il cruscotto le accetta anche mandate dirette
+    "private", "jets", "military", "tracked", "ships_cargo", "ships_civilian", "ships_passenger",
+    "ships_tracked_yachts", "ukraine_frontline", "firms", "satnogs", "tinygs", "sigint_meshtastic", "sigint_aprs",
+    "malware_c2", "road_corridor_trends", "day_night", "gibs_imagery", "highres_satellite", "sentinel_hub",
+    "shodan_overlay", "viirs_nightlights", "contradictions", "ai_intel",
+})
+
+
+def _filtra_strati(nomi) -> tuple:
+    """-> (strati validi, nomi scartati). Uno scarto e' tutto cio' che non e' un nome di strato noto: un id di elemento
+    (`appalti:bbf7c2`, `gdelt:32e4e3`), una frase, un tipo di dato che non e' uno strato. I validi tornano in minuscolo."""
+    validi, scartati = [], []
+    for n in nomi or []:
+        s = str(n).strip().lower() if isinstance(n, (str, int, float)) else ""
+        if s in _STRATI_NOTI:
+            if s not in validi:
+                validi.append(s)
+        elif str(n).strip():
+            scartati.append(str(n).strip()[:60])
+    return validi, scartati
+
+
+def _dire_scartati(scartati) -> str:
+    """Elenco breve dei nomi scartati per il messaggio: i primi 6, il resto contato (cosa resta fuori e' detto)."""
+    testo = ", ".join(f"'{s}'" for s in scartati[:6])
+    return testo + (f" e altri {len(scartati) - 6}" if len(scartati) > 6 else "")
+
 
 def _diff_livelli(client, accesi, spenti, solo) -> Dict[str, Any]:
     """U17: prima/dopo dei livelli. 'prima' = layers_on dell'ultimo get_view_state (chiavi server), letto PRIMA di
@@ -893,6 +934,24 @@ class MappaTool(_Base):
             if not accesi and not spenti:
                 return _errore("osint_mappa livelli: indica quali accendere o spegnere")
             solo = bool(a.get("solo_questi", bool(accesi) and not spenti))
+            # VERIFICA #1673: solo nomi di strato noti vanno a set_layers. Un id di contratto/evento/nave non e' uno
+            # strato: con "solo questi" spegnerebbe gli strati veri dell'operatore. Senza nessun nome valido la mappa
+            # non cambia; con nomi misti si accendono i validi e gli scartati si dicono.
+            accesi, scarto_a = _filtra_strati(accesi)
+            spenti, scarto_s = _filtra_strati(spenti)
+            scartati = scarto_a + scarto_s
+            if scartati and not accesi and not spenti:
+                return _errore(
+                    f"osint_mappa livelli: {_dire_scartati(scartati)} non e' uno strato della mappa: e' un elemento "
+                    "(un contratto, un evento, una nave...) o un nome che il cruscotto non ha. I contratti non sono "
+                    "strati: per farli vedere usa azione='evidenzia' con ids=[...] (non spegne nulla). Gli strati sono "
+                    "i tipi di dato (military_flights, ships, gdelt, news, satellites, earthquakes, ...). NESSUN "
+                    "cambio fatto: la mappa e' rimasta com'era, non dire che hai nascosto o spento qualcosa.")
+            annullato = bool(scarto_a and solo)
+            if annullato:
+                # una parte di "questi" non erano strati (elementi da far vedere): "solo questi" spegnerebbe il resto
+                # per una richiesta che strati non era, quindi non spegne niente e lo dice
+                solo = False
             cambio = _diff_livelli(client, accesi, spenti, solo)
             try:
                 r = client.comando("set_layers", {"on": accesi, "off": spenti, "solo": solo}, timeout=15)
@@ -907,6 +966,13 @@ class MappaTool(_Base):
                          "MAP layers of the dashboard (not the AI layers of osint_segni). Only requested: no "
                          "dashboard state to compare with (closed or never opened), so say you asked the map and "
                          "that you cannot tell what was on before.")}
+            if scartati:
+                fuori["non_strati"] = scartati[:12]
+                fuori["leggi_cosi"] += (
+                    f" NOT layers, left out: {_dire_scartati(scartati)}. Contracts, events and single ships are "
+                    "elements, not layers: show them with azione='evidenzia' ids=[...]."
+                    + (" Because of them nothing was switched off ('solo questi' cancelled): say only what the "
+                       "valid layers do." if annullato else ""))
             sorgenti = _accendi_sorgenti(client, accesi)
             if sorgenti:
                 fuori["sorgenti_server"] = sorgenti

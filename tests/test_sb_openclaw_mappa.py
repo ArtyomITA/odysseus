@@ -140,9 +140,12 @@ def test_livelli_manda_set_layers_e_accende_le_sorgenti(mappa):
 
 
 def test_livelli_sconosciuti_non_generano_override(mappa):
+    # 10 dic, VERIFICA #1673: un nome che non e' uno strato noto non arriva a set_layers (prima partiva e, con
+    # "solo questi", spegneva gli strati veri): ne' comando ne' override. Altri casi in test_sb_livelli_nomi.py.
     c = ClienteFinto()
-    mappa(c).run({"azione": "livelli", "accendi": ["layer_inventato"]}, {})
-    assert c.chiamate[-1][0] == "set_layers"
+    r = mappa(c).run({"azione": "livelli", "accendi": ["layer_inventato"]}, {})
+    assert r["exit_code"] == 1 and "layer_inventato" in r["error"]
+    assert c.chiamate == []
     assert c.override == []
 
 
