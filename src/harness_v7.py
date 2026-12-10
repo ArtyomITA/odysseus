@@ -954,6 +954,57 @@ def riga_tutto(domanda: str, fl) -> str:
     return RICETTA_TUTTO if "quadro2" in fl and _TUTTO.search(h.pulisci(domanda)) else ""
 
 
+# ── M9 chunk 3: U94/U79, la scheda di approvazione che non dice cosa chiede ──────────────────────────────────────────
+# La bolla di un turno fermo su una scheda diventava la domanda inglese del guscio ("Allow this task to continue?"): upstream
+# la rimette come final_response DOPO la riga di attesa di A11. Qui sta la frase che dice COSA chiede la scheda, presa dai
+# byte sigillati dell'azione (mai dal modello). Solo le azioni che chiedono SEMPRE la scheda (tool_capabilities._SB_AZIONI,
+# _SB_VALORI_A, cancella_nota dalla seconda); una scheda di altro tipo resta con la riga generica.
+_SCHEDA = {
+    ("osint_segni", "cancella_zone"): (
+        "cancellare TUTTE le zone di analisi che ho disegnato sulla mappa, non una sola (i pin e le tue zone restano)",
+        "delete ALL the analysis zones I drew on the map, not just one (pins and your own zones stay)"),
+    ("osint_segni", "togli_livello"): (
+        "cancellare il gruppo di pin {g} con tutti i suoi pin", "delete the pin group {g} with all its pins"),
+    ("osint_mappa", "cancella_nota"): (
+        "cancellare un'altra nota dalla mappa", "delete another note from the map"),
+    ("osint_infonet", "messaggi"): ("leggere i tuoi messaggi privati di InfoNet", "read your private InfoNet messages"),
+    ("osint_infonet", "entra"): ("entrare in InfoNet", "join InfoNet"),
+    ("osint_infonet", "scrivi"): ("scrivere su InfoNet (esce dal tuo computer)", "write on InfoNet (it leaves your computer)"),
+    ("osint_infonet", "vota"): ("votare su InfoNet (esce dal tuo computer)", "vote on InfoNet (it leaves your computer)"),
+    ("osint_infonet", "dm"): ("mandare un messaggio diretto su InfoNet (esce dal tuo computer)",
+                              "send a direct message on InfoNet (it leaves your computer)"),
+    ("osint_rischio", "congela"): ("salvare su disco il registro settimanale del rischio",
+                                   "save the weekly risk log to disk"),
+    ("osint_rischio", "etichetta"): ("scrivere su disco l'etichetta di una settimana del registro del rischio",
+                                     "write a week label of the risk log to disk"),
+    ("osint_recon", "esposizione"): ("chiedere a Shodan che cosa mostra aperto la rete {g} (richieste verso l'esterno)",
+                                     "ask Shodan what the network {g} shows open (requests leave your computer)"),
+}
+
+
+def descrivi_scheda(strumento, contenuto, lingua_utente: str = "it") -> str:
+    """Complemento di 'per ...' / 'to ...' che dice cosa fa l'azione sigillata nella scheda; "" se non e' una delle note."""
+    try:
+        a = contenuto if isinstance(contenuto, dict) else json.loads(str(contenuto or ""))
+    except (ValueError, RecursionError):
+        return ""
+    if not isinstance(a, dict) or not isinstance(strumento, str):
+        return ""
+    en = lingua_utente == "en"
+    # osint_recon legge il tipo, gli altri l'azione (come tool_capabilities._SB_AZIONI e _SB_VALORI_A)
+    chiave = str(a.get("tipo" if strumento == "osint_recon" else "azione") or "").strip().lower()
+    voce = _SCHEDA.get((strumento, chiave))
+    if not voce:
+        return ""
+    if strumento == "osint_recon":
+        g = str(a.get("valore") or "").strip()[:45]
+        g = (g + (f"/{str(a['cidr']).strip()[:2]}" if a.get("cidr") else "")) if g else ("indicata" if not en else "you gave")
+    else:
+        g = str(a.get("nome") or "").strip()[:60]
+        g = f"«{g}»" if g else ("(nome non indicato)" if not en else "(name not given)")
+    return voce[1 if en else 0].format(g=g)
+
+
 _LUOGO = re.compile(
     r"(?i)\b(?:parlami\s+(?:di\s+)?(?:questo|quel)\s+(?:posto|luogo|paese)|tell\s+me\s+about\s+this\s+(?:place|town|city)"
     r"|che\s+(?:posto|luogo)\s+(?:[eè]|e['’])|cos['’]\s*[eè]\s+(?:questo|quel)\s+posto"

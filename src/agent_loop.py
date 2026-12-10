@@ -17448,14 +17448,35 @@ def _messaggi_giro_in_attesa(
     return out
 
 
-def _riga_attesa_approvazione(strumento: Optional[str], piano: bool = False) -> str:
+def _riga_attesa_approvazione(strumento: Optional[str], piano: bool = False,
+                              contenuto: Optional[str] = None, domanda: str = "") -> str:
     """Riga in italiano salvata come risposta quando il turno aspetta un'approvazione.
 
     Prima si salvava il segnaposto "Done." di chat_routes: l'utente leggeva un
     "fatto" su un turno che non aveva fatto nulla, e il modello se lo ritrovava
     nella storia come propria risposta. Con il Piano acceso il server rifiuta
     le approvazioni (409): la riga lo dice prima del clic.
+
+    Vergilius (M9 U94/U79): con un'azione nota di ShadowBroker (gli strumenti osint_* esistono solo qui) la riga
+    dice anche COSA chiede la scheda, presa dai byte dell'azione (nella lingua della domanda). Altrimenti e' quella di sempre.
     """
+    cosa = ""
+    lng = "it"
+    if contenuto:
+        try:
+            from src import harness_v7 as _hv7
+            lng = _hv7.lingua(domanda)
+            cosa = _hv7.descrivi_scheda(strumento, contenuto, lng)
+        except Exception:
+            cosa = ""
+    if cosa:
+        if lng == "en":
+            return (f"Waiting for your approval for `{strumento}`: it would {cosa}. "
+                    + ("With Plan on it gets refused: turn Plan off, then approve in the box below."
+                       if piano else "Choose in the box below."))
+        return (f"In attesa della tua approvazione per `{strumento}`: vuole {cosa}. "
+                + ("Con il Piano acceso viene rifiutata: spegni il Piano, poi approva nel riquadro qui sotto."
+                   if piano else "Scegli nel riquadro qui sotto."))
     nome = f"`{strumento}`" if strumento else "questa azione"
     if piano:
         return (
@@ -36519,6 +36540,7 @@ async def stream_agent_loop(
             # view.  The payload is also copied into the persisted tool event so
             # history reload can reconstruct an unanswered card.
             _pending_ask_user_event = None
+            _riga_scheda = ""   # M9 U94: il testo del turno fermo su una scheda (riga di A11 o parole del modello)
             if "ask_user" in result:
                 # The question lives in the tool args. ChatMessage.to_dict()
                 # replays only role+content to the model next turn — tool_event
@@ -36542,11 +36564,14 @@ async def stream_agent_loop(
                     # Una riga in italiano, emessa qui come la domanda del
                     # modello qui sotto: prima di tool_output, cosi' la scheda
                     # resta l'ultimo evento visibile.
-                    if not _strip_think_blocks(strip_tool_blocks(full_response)).strip():
+                    _riga_scheda = _strip_think_blocks(strip_tool_blocks(full_response)).strip()
+                    if not _riga_scheda:
                         _riga_attesa = _riga_attesa_approvazione(
-                            block.tool_type, bool(plan_mode)
+                            block.tool_type, bool(plan_mode),
+                            contenuto=block.content, domanda=_last_user,
                         )
                         full_response = _riga_attesa
+                        _riga_scheda = _riga_attesa
                         yield 'data: ' + json.dumps({"delta": _riga_attesa}) + '\n\n'
                 if _auq_q and _auq_q not in full_response:
                     _auq_delta = ("\n\n" if full_response.strip() else "") + _auq_q
@@ -37397,6 +37422,12 @@ async def stream_agent_loop(
             # round spinner.  The turn ends after the current tool batch.
             if _pending_ask_user_event:
                 _ask_question = str(_pending_ask_user_event.get("question") or "").strip()
+                if _pending_ask_user_event.get("kind") == "tool_approval":
+                    # Vergilius (M9 U94/U79): la domanda fissa del guscio ("Allow this task to continue?") rimpiazzava
+                    # la riga di attesa di A11 come bolla e come risposta salvata: scheda muta, in inglese. La bolla
+                    # resta quella del turno (riga di A11 o testo del modello); la domanda sta nella scheda.
+                    # Non full_response: il riassunto secco di bash/ls/web (sopra) l'ha gia' riscritta con l'esito.
+                    _ask_question = _riga_scheda
                 if _ask_question:
                     full_response = _ask_question
                     if round_texts:
