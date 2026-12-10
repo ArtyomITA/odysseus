@@ -1142,7 +1142,7 @@ export function mdToHtml(src, opts) {
 
       cells.forEach(cell => {
         const tag = idx === 0 ? 'th' : 'td';
-        html += `<${tag} style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">${cell.trim()}</${tag}>`;
+        html += `<${tag} style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">${cell.trim().replace(/&lt;br\s*\/?&gt;/gi, '<br>')}</${tag}>`;
       });
 
       html += '</tr>';
