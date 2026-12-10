@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from core.atomic_io import atomic_write_json, atomic_write_text
-from core.auth import AuthManager, RESERVED_USERNAMES, SetAdminResult, TOKEN_TTL, username_error
+from core.auth import AuthManager, DEV_USER, RESERVED_USERNAMES, SetAdminResult, TOKEN_TTL, is_direct_loopback, username_error
 from src.constants import DEEP_RESEARCH_DIR, MEMORY_FILE, PASSWORD_MIN_LENGTH, SKILLS_DIR
 from src.auth_helpers import _auth_disabled
 from src.rate_limiter import RateLimiter
@@ -129,7 +129,10 @@ def setup_auth_routes(auth_manager: AuthManager) -> APIRouter:
 
     def _get_current_user(request: Request) -> Optional[str]:
         token = request.cookies.get(SESSION_COOKIE)
-        return auth_manager.get_username_for_token(token)
+        user = auth_manager.get_username_for_token(token)
+        if user == DEV_USER and not is_direct_loopback(request):
+            return None  # the dev login counts only from this computer
+        return user
 
     def _require_admin_user(request: Request) -> Optional[str]:
         """Resolve the current user, enforcing admin access.
@@ -194,6 +197,12 @@ def setup_auth_routes(auth_manager: AuthManager) -> APIRouter:
         username = body.username.strip().lower()
         if not await asyncio.to_thread(auth_manager.verify_password, username, body.password):
             raise HTTPException(401, "Invalid credentials")
+        # The dev login (admin1): password already right, so the refusal can say why.
+        if username == DEV_USER:
+            if auth_manager.dev_user_closed():
+                raise HTTPException(403, "Questo accesso di sviluppo e' chiuso: esiste un altro amministratore. Entra con il tuo utente.")
+            if not is_direct_loopback(request):
+                raise HTTPException(403, "Questo accesso di sviluppo funziona solo da questo computer (127.0.0.1).")
         # Check 2FA if enabled
         if auth_manager.totp_enabled(username):
             if not body.totp_code:
@@ -230,6 +239,8 @@ def setup_auth_routes(auth_manager: AuthManager) -> APIRouter:
     async def auth_status(request: Request):
         token = request.cookies.get(SESSION_COOKIE)
         result = auth_manager.status(token)
+        if result.get("username") == DEV_USER and not is_direct_loopback(request):
+            result = auth_manager.status(None)  # dev login from elsewhere: not logged in
         result["signup_enabled"] = auth_manager.signup_enabled
         # Include the caller's effective privileges so the frontend can
         # hide / dim UI controls the user isn't allowed to use. Admins get

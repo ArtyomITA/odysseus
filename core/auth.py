@@ -61,6 +61,28 @@ TOKEN_TTL = 60 * 60 * 24 * 7  # 7 days
 # bucket for explicit auth-disabled no-login mode, not a login username.
 RESERVED_USERNAMES = frozenset(RESERVED_AUTH_USERNAMES)
 
+# Vergilius: "admin1" is the login of the development install. It works only
+# from this computer and only until another admin exists that was created after
+# it (the user's own account); from then on it no longer enters and its open
+# sessions end. Nothing is deleted: the account stays in the auth file.
+DEV_USER = "admin1"
+
+# Headers that prove a request was forwarded by a proxy/tunnel: such a request
+# is never "this computer" even when it connects from 127.0.0.1.
+PROXY_FWD_HEADERS = (
+    "cf-connecting-ip", "cf-ray", "cf-visitor",
+    "x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded",
+)
+
+
+def is_direct_loopback(request) -> bool:
+    """True ONLY for a DIRECT loopback connection with no proxy/tunnel
+    forwarding headers (a bare client.host check is unsafe behind a tunnel)."""
+    host = request.client.host if request.client else None
+    if host not in ("127.0.0.1", "::1"):
+        return False
+    return not any(request.headers.get(h) for h in PROXY_FWD_HEADERS)
+
 
 def username_error(username: str | None) -> Optional[str]:
     """Why a new username is not acceptable, or None when it is.
@@ -128,6 +150,9 @@ class AuthManager:
         self._migrate_single_user()
         self._drop_reserved_loaded_users()
         self._migrate_legacy_admin_role()
+        if DEV_USER in self.users:
+            logger.info("Dev login '%s': %s", DEV_USER,
+                        "closed (another admin exists)" if self.dev_user_closed() else "open (this computer only)")
 
     def _load(self):
         try:
@@ -386,6 +411,17 @@ class AuthManager:
 
     def is_admin(self, username: str) -> bool:
         return self.users.get(username, {}).get("is_admin", False)
+
+    def dev_user_closed(self) -> bool:
+        """True once an admin other than DEV_USER exists that was created after
+        DEV_USER. A user promoted to admin later does not count (declared limit)."""
+        users = self.users
+        dev = users.get(DEV_USER)
+        if not dev:
+            return False
+        since = dev.get("created", 0)
+        return any(u != DEV_USER and d.get("is_admin") and d.get("created", 0) > since
+                   for u, d in users.items())
 
     def list_users(self) -> List[Dict[str, Any]]:
         return [
@@ -663,7 +699,8 @@ class AuthManager:
                 # deleted them while their cookie was still valid), drop the
                 # session so the next request kicks them out instead of
                 # silently authenticating against a non-existent account.
-                if session.get("username") not in self.users:
+                _u = session.get("username")
+                if _u not in self.users or (_u == DEV_USER and self.dev_user_closed()):
                     self._sessions.pop(token, None)
                     deleted_user = True
         if expired or deleted_user:
@@ -687,7 +724,7 @@ class AuthManager:
             else:
                 _u = session["username"]
                 # SECURITY: orphan check — same rationale as validate_token.
-                if _u not in self.users:
+                if _u not in self.users or (_u == DEV_USER and self.dev_user_closed()):
                     self._sessions.pop(token, None)
                     deleted_user = True
                 else:
