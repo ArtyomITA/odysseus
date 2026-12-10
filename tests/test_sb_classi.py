@@ -50,8 +50,7 @@ ATTESI = {
 # 10 dic 08:30: D7a camera (open_camera, map_photo) e T54 mesh (mesh_*) stanno nei rami sb-d7a-camera e sb-mesh, entrano al terzo riavvio:
 # vuotare dopo (il test passa nei due stati, perche' sottrae quelli che il backend dichiara).
 # 10 dic 09:20: D8 watch_alerts sta nel ramo sb-d8 (c279f25), entra al quarto riavvio: vuotare dopo anche questo.
-IN_ARRIVO_DA_SB: frozenset = frozenset({"open_camera", "map_photo", "mesh_near", "mesh_channels", "mesh_messages",
-                                        "watch_alerts"})
+IN_ARRIVO_DA_SB: frozenset = frozenset()  # 10 dic 12:18: SB vivo = c279f25, dichiara tutti i 104 comandi (quarto riavvio)
 TUTTI = [(c, cl) for cl, nomi in ATTESI.items() for c in nomi]
 SB_CANALE = Path("D:/assistenteeee/shadowbroker/backend/services/openclaw_channel.py")
 
