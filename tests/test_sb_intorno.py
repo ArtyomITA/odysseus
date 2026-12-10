@@ -159,14 +159,14 @@ def test_frase_col_qui_va_alla_vista_non_al_geocoder(intorno, monkeypatch, testo
     monkeypatch.setattr(T, "_punto_da", lambda a: pytest.fail("geocoder chiamato"))
     _s, c = intorno(vista={"view": {"center": {"lat": 46.64, "lng": 32.61}}})
     d = _dati(T.IntornoTool().run({"_testo": testo}, {}))
-    assert c.chiamate == ["get_view_state"] and "da_vista" in d
+    assert [x for x in c.chiamate if x != "highlight"] == ["get_view_state"] and "da_vista" in d  # highlight: i punti (#1273)
 
 
 def test_nome_vero_non_e_qui(intorno, monkeypatch):
     s, c = intorno()
     monkeypatch.setattr(T, "_punto_da", lambda a: KHERSON)
     _dati(_esegui(luogo="Mezzaselva"))  # "me" solo come parola intera
-    assert c.chiamate == [] and len(s.giri) == 1
+    assert [x for x in c.chiamate if x != "highlight"] == [] and len(s.giri) == 1
 
 
 def test_tetto_dieci_voci(intorno):

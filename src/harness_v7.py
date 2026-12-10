@@ -42,6 +42,7 @@ import copy
 import json
 import os
 import re
+import time
 from pathlib import Path
 
 from src import harness_p5 as h
@@ -787,8 +788,9 @@ _INTORNO_NO = re.compile(r"(?i)\b(?:pc|computer|codice|file|server|sito|link|ema
                          r"|vaccin\w*|farmac\w*|medicin\w*|gravidanza|febbre|influenza|natale|pasqua|capodanno)\b")
 RICETTA_INTORNO = ("- Vague question about a place or 'here' (che succede qui, e' sicuro andare a X, c'e' pericolo vicino a me): "
                    "ONE call to osint_intorno(luogo), no luogo for the map view. Show its numbered list as it is (label, source, "
-                   "time), say what is missing, ask which number to look at, then osint_mappa(azione='evidenzia', id) for that "
-                   "one. Never say a place is safe: the decision stays with the person. No position: ask the city.")
+                   "time), say what is missing, ask which number to look at. The code puts the entries on the map and, when the "
+                   "user picks one, centers and marks it (no evidenzia from you). Never say a place is safe: the decision stays "
+                   "with the person. No position: ask the city.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("intorno", "osint_intorno", _INTORNO, _INTORNO_NO, RICETTA_INTORNO),
                 ("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
@@ -1284,6 +1286,128 @@ def righe_storia(messaggi, dom: str) -> list:
         return []
 
 
+# ── "la 2" dopo un elenco di osint_intorno: la mappa la muove il CODICE (LEAD #1273, misura #957: il 2B chiamava evidenzia 0 volte
+# su 4). Il modello non deve piu' ricordarsi di farlo: dopo "la 2" il codice centra e segna la voce 2 e gli passa la voce intera.
+_MARCA_SCELTA = "Map, already done by the code:"
+_SCELTE_FATTE: dict = {}  # (indice del turno, domanda, voce) -> (ora, riga): una sola mossa sulla mappa per turno, riga uguale a ogni giro
+_SCELTA_VALE_S = 300.0
+_SCELTA_MAX_PAROLE = 8  # "la 2", "mostrami la seconda": un ordinale dentro una frase lunga non e' una scelta
+
+
+def _elenco_intorno(storia) -> list:
+    """Le voci ({n, cosa, fonte, quando, km, id}) dell'ultimo esito di osint_intorno nella storia, [] se non c'e'. L'esito comincia
+    a inizio testo o a inizio riga (come liste_json); tagliato = nessun elenco."""
+    for x in reversed(storia):
+        if x.get("role") != "tool":
+            continue
+        t = str(x.get("content") or "")
+        for a in [m.start() for m in re.finditer(r"(?m)^\{", t)][:3]:
+            try:
+                d, _fine = json.JSONDecoder().raw_decode(t[a:])
+            except (ValueError, RecursionError):
+                continue
+            el = d.get("elenco") if isinstance(d, dict) and "raggio_km" in d and "centro" in d else None
+            if isinstance(el, list):
+                voci = [v for v in el if isinstance(v, dict) and isinstance(v.get("n"), int) and str(v.get("cosa") or "").strip()]
+                if voci:
+                    return voci
+    return []
+
+
+def _voce_della_riga(riga: str, elenco: list):
+    """La voce dell'elenco che l'assistente ha scritto in `riga`: le parole del 'cosa' (almeno due, o l'unica, e il 60% del 'cosa' o
+    della riga). Pari o nessuna = None."""
+    pr = _parole(riga)
+    punti = {}
+    for v in elenco:
+        pn = _parole(v["cosa"])
+        trovate = len(pn & pr)
+        p = max(trovate / len(pn), trovate / len(pr)) if pn and pr else 0
+        if pn and trovate >= min(2, len(pn)) and p >= 0.6:
+            punti[v["n"]] = max(punti.get(v["n"], 0), p)
+    if not punti:
+        return None
+    migliore = max(punti.values())
+    primi = [n for n, p in punti.items() if p == migliore]
+    return next(v for v in elenco if v["n"] == primi[0]) if len(primi) == 1 else None
+
+
+def scelta_intorno(storia, dom: str):
+    """{frase, i, voce} se il messaggio in corso e' la scelta di una voce dell'ultimo elenco di osint_intorno ("la 2", "la seconda",
+    "2", "mostrami la seconda"); None altrimenti. Pura. Agisce solo con certezza: serve (1) UN solo ordinale in un messaggio corto,
+    (2) un elenco numerato nell'ULTIMA risposta dell'assistente con quella voce, (3) un esito di osint_intorno nella storia e la riga
+    che si abbina a una sua voce per parole del nome (per posizione solo con elenchi di pari lunghezza dove le voci riconosciute
+    stanno al loro posto). Un "2" dopo una domanda con le quantita' non e' una voce: non c'e' un esito che gli somigli."""
+    ordinali = ordinali_domanda(dom)
+    if len(ordinali) != 1 or len(str(dom or "").split()) > _SCELTA_MAX_PAROLE:
+        return None
+    frase, n = ordinali[0]
+    serie = _serie_ultima_risposta(storia)
+    if not serie or not (n == 0 or n in serie):
+        return None
+    elenco = _elenco_intorno(storia)
+    if not elenco:
+        return None
+    i = max(serie) if n == 0 else n
+    voce = _voce_della_riga(serie[i], elenco)
+    if voce is None and len(serie) == len(elenco):
+        altre = {k: _voce_della_riga(r, elenco) for k, r in serie.items()}
+        if any(altre.values()) and all(v is None or v["n"] == elenco[k - 1]["n"] for k, v in altre.items()):
+            voce = elenco[i - 1]
+    return {"frase": frase, "i": i, "voce": voce} if voce else None
+
+
+def _riga_scelta(sc: dict, esito: dict) -> str:
+    """La riga per il modello dopo la mossa del codice: la voce intera (mai un nome inventato) e cosa e' successo sulla mappa."""
+    voce = json.dumps(sc["voce"], ensure_ascii=False, separators=(",", ":"))
+    testa = f"- {_MARCA_SCELTA} the user's \"{sc['frase']}\" is item {sc['i']} of the osint_intorno list."
+    coda = (" Tell the user about THIS entry only, with its source and time; add nothing that is not in it. For more detail "
+            "call osint_dettaglio with its id.")
+    if esito.get("centrata"):
+        return (f"{testa} The code centered the map on it and marked it: do NOT call osint_mappa or mostra_sulla_mappa for it. "
+                f"Entry: {voce}.{coda}")
+    if esito.get("motivo") == "mappa_non_risponde":
+        return (f"{testa} The map did not answer: do NOT say it was centered or marked. Entry: {voce}.{coda}")
+    return (f"{testa} This entry has no position on the map (a count or a note): nothing was centered, say so. "
+            f"Entry: {voce}.{coda} For counts of cameras or bases use osint_telecamere or osint_zona.")
+
+
+def applica_scelta_intorno(p: dict, dom: str, fl) -> dict:
+    """Dopo trasforma, solo dal vivo (applica_payload): se il messaggio e' la scelta di una voce dell'elenco di osint_intorno, il
+    codice centra e segna quella voce sulla mappa (una volta per turno) e la riga per il modello prende il posto di "use that
+    id" di righe_storia. Gli effetti stanno qui e non in trasforma, che e' pura e confrontata dal banco (verifica_v7)."""
+    if "storia" not in fl or not any(_nome(t) == "osint_intorno" for t in p.get("tools") or []):
+        return p
+    m = p.get("messages") or []
+    k = _turno_utente(m)
+    if k is None or _MARCA_SCELTA in str(m[k].get("content") or ""):
+        return p
+    sc = scelta_intorno(storia_prima(m), dom)
+    if not sc:
+        return p
+    chiave = (k, dom, str(sc["voce"].get("id") or sc["voce"].get("cosa")))
+    ora = time.time()
+    fatta = _SCELTE_FATTE.get(chiave)
+    if fatta is None or ora - fatta[0] > _SCELTA_VALE_S:
+        from src.agent_tools.shadowbroker_tools import intorno_scelta_sulla_mappa
+        try:
+            esito = intorno_scelta_sulla_mappa(sc["voce"])
+        except Exception:  # noqa: BLE001 - la mappa e' un di piu': la voce arriva lo stesso
+            esito = {"centrata": False, "motivo": "mappa_non_risponde"}
+        fatta = (ora, _riga_scelta(sc, esito))
+        while len(_SCELTE_FATTE) >= 16:
+            _SCELTE_FATTE.pop(next(iter(_SCELTE_FATTE)))
+        _SCELTE_FATTE[chiave] = fatta
+    riga = fatta[1]
+    c = str(m[k].get("content") or "")
+    if "Hints for this request:" in c:
+        c = re.sub(r"(?m)^- The user's \"" + re.escape(sc["frase"]) + r"\" is item .*\n?", "", c, count=1)
+        m[k]["content"] = c.replace("Hints for this request:\n", "Hints for this request:\n" + riga + "\n", 1)
+    else:
+        _prima_della_domanda(m, dom, "Hints for this request:\n" + riga + "\n\n")
+    return p
+
+
 def data_italiana(testo: str) -> str:
     """'Today is Sunday, ... (2026-12-06)' del blocco di contesto -> 'domenica 6 dicembre 2026' ('' se manca)."""
     t = _OGGI.search(str(testo or ""))
@@ -1670,7 +1794,11 @@ def applica_payload(payload: dict) -> dict:
         # domanda di meteo ma agent_loop non offre get_weather (ricerca web spenta, policy): come senza meteo2, se no il
         # modello lo vede, lo chiama e viene bloccato (un giro perso; Sonnet, 7 dic)
         fl = fl - {"meteo2"}
-    return trasforma(payload, dom, fl)
+    p = trasforma(payload, dom, fl)
+    try:  # #1273: "la 2" dopo un elenco di osint_intorno = il codice muove la mappa e dice al modello cosa ha fatto
+        return applica_scelta_intorno(p, dom, fl)
+    except Exception:  # noqa: BLE001 - un aiuto, mai un giro rotto: senza, resta la riga di righe_storia
+        return p
 
 
 # ── comportamenti del loop (agganci in agent_loop.py), uguali al banco (banco_vero.py) ──────────────────────────

@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Any, Dict, Optional
 
 from src.sb_classi import ComandoNonConsentito
@@ -888,10 +889,19 @@ class MappaTool(_Base):
                     f"{_AIUTO_EVIDENZIA} None of these resolved: "
                     f"{', '.join(str(i) for i in ids[:6])}."
                 )
+            scelta = _SCELTA_CODICE
+            if scelta["ids"] and time.time() - scelta["t"] < _SCELTA_VALE_S and {p["id"] for p in punti} <= scelta["ids"]:
+                # #1273 (f): "la 2" l'ha gia' centrata e segnata il codice; un secondo evidenzia la rifarebbe (e il cruscotto
+                # sostituisce i segni a ogni chiamata). Il modello legge che e' fatto e racconta la voce.
+                return _consegna({"azione": "evidenzia", "gia_fatto": True, "quanti": len(punti),
+                                  "evidenziati": [{"id": p["id"], "etichetta": p["etichetta"]} for p in punti],
+                                  "nota": "the code already centered the map on this entry and highlighted it a moment ago: "
+                                          "nothing more to do, tell the user about the entry"})
             try:
                 r = client.comando("highlight", {"punti": punti}, timeout=15)
             except Exception as e:
                 return _errore(f"osint_mappa evidenzia: {str(e)[:180]}")
+            _segni_messi(punti, 120)  # il cruscotto ne tiene 120 s se non si dice altro
             # Le etichette erano gia' calcolate ma non tornavano indietro: il
             # modello (caso Mar Nero) diceva "evidenziata la situazione sul
             # Mar Nero" su un attentato in Pakistan. Ora vede cosa ha acceso.
@@ -1884,6 +1894,8 @@ def _ricevitori_sulla_mappa(c, voci: list, lat: float, lng: float) -> Dict[str, 
     if len(non_riusciti) == len(passi):
         return {"segnati": 0, "non_riusciti": non_riusciti,
                 "nota": "the map did not answer: the receivers are NOT shown on it, say only that the list is here"}
+    if "highlight" not in non_riusciti:
+        _segni_messi(punti, 300)
     esito: Dict[str, Any] = {"segnati": len(punti) if "highlight" not in non_riusciti else 0,
                              "nota": ("the KiwiSDR layer is on and the receivers are marked on the user's ShadowBroker map with "
                                       "the same numbers as the list (marks stay about 5 minutes); the user picks one there "
@@ -3659,7 +3671,8 @@ class LuogoTool(_Base):
 
 # ── intorno (D1 MACRO, T38): "che succede qui", "e' sicuro andare a Kherson" ──────────────────────────────────────────────
 # Il codice fa la catena (un giro di batch: livelli locali + brief_area + near_summary + gt_top_alerts), il modello riceve
-# UNA lista numerata corta e sceglie. Classe L: niente highlight qui, evidenzia resta al modello (LEAD #957).
+# UNA lista numerata corta e sceglie. Classe L. I punti della pagina sulla mappa e la scelta "la 2" (centra + segna) li fa il
+# CODICE (LEAD #1273, dopo la misura #957: il 2B chiamava evidenzia 0 volte su 4), segni temporanei senza scheda.
 _INTORNO_RAGGIO, _INTORNO_TETTO, _INTORNO_VOCI, _INTORNO_CARATTERI = 50.0, 300.0, 10, 1500
 _INTORNO_PER_TIPO = 3  # un livello pieno (dieci scosse) non deve coprire gli altri
 _INTORNO_RISCHIO_KM = 300.0  # il modello GT ragiona per regioni: la piu' vicina entro 300 km, col km detto
@@ -3732,6 +3745,109 @@ def _peso_locale(layer: str, e: Dict[str, Any]) -> float:
     return float(_PESO_GRAVITA.get(str(e.get("severity") or "").lower(), 0))
 
 
+# ── i punti dell'elenco sulla mappa, accesi dal CODICE (LEAD #1273, misura #957: il 2B chiamava evidenzia 0 volte su 4) ──────
+# Segni TEMPORANEI come le antenne di osint_radio: solo vista, niente scheda. Il cruscotto SOSTITUISCE i segni a ogni "highlight"
+# (una lista nuova toglie la vecchia da sola) e ShadowBroker rifiuta una lista vuota: per togliere i segni quando la lista nuova
+# non ha coordinate si rimandano gli stessi punti con la scadenza minima (10 s), ma solo se non sono gia' scaduti.
+_INTORNO_SEGNI_TTL, _INTORNO_SEGNI_ADDIO, _INTORNO_ZOOM = 300, 10, 9.0
+_SEGNI_CODICE: Dict[str, Any] = {"punti": [], "t": 0.0, "ttl": 0}  # l'ultimo highlight mandato (codice o modello)
+_SCELTA_CODICE: Dict[str, Any] = {"ids": frozenset(), "t": 0.0}  # la voce che il codice ha appena centrato ("la 2")
+_ULTIMA_LISTA: Dict[str, Dict[str, Any]] = {}  # i punti dell'ultima lista mostrata, per id: "la 2" non rilegge il magazzino
+_SCELTA_VALE_S = 120.0
+
+
+def _segni_messi(punti: list, ttl: int) -> None:
+    """Ricorda l'ultimo highlight mandato al cruscotto: serve a toglierlo dopo e a non rifare una scelta gia' fatta."""
+    _SEGNI_CODICE.update(punti=list(punti), t=time.time(), ttl=ttl)
+    _SCELTA_CODICE.update(ids=frozenset(), t=0.0)
+
+
+def _togli_segni_codice(c) -> bool:
+    """Toglie l'ultimo highlight (stessi punti, scadenza minima). True se c'erano segni ancora vivi e il cruscotto ha risposto."""
+    vecchi, vivi = list(_SEGNI_CODICE["punti"]), time.time() - _SEGNI_CODICE["t"] < _SEGNI_CODICE["ttl"]
+    _SEGNI_CODICE.update(punti=[], t=0.0, ttl=0)
+    if not vecchi or not vivi:
+        return False
+    try:
+        c.comando("highlight", {"punti": vecchi, "ttl_seconds": _INTORNO_SEGNI_ADDIO}, timeout=10)
+    except Exception:  # noqa: BLE001 - un di piu': scadono da soli
+        return False
+    return True
+
+
+def _punto_valido(pt) -> bool:
+    return (isinstance(pt, (tuple, list)) and len(pt) >= 2 and all(isinstance(x, (int, float)) and x == x for x in pt[:2])
+            and -90.0 <= pt[0] <= 90.0 and -180.0 <= pt[1] <= 180.0)
+
+
+def _intorno_sulla_mappa(c, mostrate: list, restano: int) -> Dict[str, Any]:
+    """Le voci CON POSIZIONE della pagina mostrata compaiono sulla mappa dell'utente col numero dell'elenco. D3: solo la pagina
+    mostrata (<= 10; ShadowBroker ne accetta 40), il resto e' detto, non segnato. Senza posizione = nessun segno e l'esito lo dice;
+    mappa che non risponde = l'elenco vale lo stesso e il modello non dice "sulla mappa" a vuoto."""
+    punti, senza = [], []
+    for n, v in mostrate:
+        pt = v.get("_pt")
+        if _punto_valido(pt):
+            punti.append({"id": str(v.get("id") or f"intorno:{n}"), "lat": float(pt[0]), "lng": float(pt[1]),
+                          "etichetta": f"{n}. {v['cosa']}"[:80]})
+        else:
+            senza.append(n)
+    esito: Dict[str, Any] = {"segnati": 0}
+    _ULTIMA_LISTA.clear()
+    _ULTIMA_LISTA.update({p["id"]: p for p in punti})
+    if senza:
+        esito["senza_posizione"] = senza
+    if not punti:
+        _togli_segni_codice(c)
+        esito["nota"] = "no entry of this page has a position: NOTHING was put on the map, do not say it was"
+        return esito
+    try:
+        c.comando("highlight", {"punti": punti, "ttl_seconds": _INTORNO_SEGNI_TTL}, timeout=10)
+    except Exception as e:  # noqa: BLE001 - la mappa e' un di piu': l'elenco non dipende da lei
+        esito["non_riusciti"] = {"highlight": _pulito(str(e), 120)}
+        esito["nota"] = "the map did not answer: the entries are NOT marked on it, say only that the list is here"
+        return esito
+    _segni_messi(punti, _INTORNO_SEGNI_TTL)
+    esito["segnati"] = len(punti)
+    esito["nota"] = ("the entries with a position are marked on the user's ShadowBroker map with the same numbers as the list "
+                     "(marks stay about 5 minutes; a new list replaces them)"
+                     + ("; the entries in 'senza_posizione' are not on the map (counts or no coordinates)" if senza else "")
+                     + (f"; only this page is marked, the other {restano} entries are not on the map until shown" if restano > 0 else "")
+                     + ". Say so in one short sentence.")
+    return esito
+
+
+def intorno_scelta_sulla_mappa(voce: Dict[str, Any]) -> Dict[str, Any]:
+    """LEAD #1273 (b): la persona ha scelto una voce dell'elenco ("la 2"): il CODICE centra la mappa su di lei e la segna da sola
+    (sostituisce i segni dell'elenco). Lo chiama l'harness, mai il modello. -> {"centrata": bool, "motivo": str}: 'senza_posizione'
+    (un conteggio, o la voce non e' piu' in magazzino) e 'mappa_non_risponde' sono detti al modello, che non deve dire "centrata"."""
+    from src.shadowbroker import geo
+    from src.shadowbroker.client import get_client
+    from src.shadowbroker.store import get_store
+    i = str(voce.get("id") or "")
+    punto = dict(_ULTIMA_LISTA[i]) if i in _ULTIMA_LISTA else None  # le stesse coordinate segnate dalla lista
+    if punto is None and i:  # dopo un riavvio la lista in memoria non c'e': il magazzino la ritrova
+        try:
+            e = get_store().dettaglio(i)
+        except Exception:  # noqa: BLE001
+            e = None
+        pt = geo.coordinate_di(e) if e else None
+        if _punto_valido(pt):
+            punto = {"id": i, "lat": float(pt[0]), "lng": float(pt[1]),
+                     "etichetta": f"{voce.get('n', '')}. {voce.get('cosa', '')}"[:80]}
+    if punto is None:
+        return {"centrata": False, "motivo": "senza_posizione"}
+    c = get_client()
+    try:
+        c.comando_rapido("map_focus", {"lat": punto["lat"], "lng": punto["lng"], "zoom": _INTORNO_ZOOM}, timeout=2.0)
+        c.comando_rapido("highlight", {"punti": [punto], "ttl_seconds": _INTORNO_SEGNI_TTL}, timeout=2.0)
+    except Exception:  # noqa: BLE001 - un riflesso o riesce subito o non esiste
+        return {"centrata": False, "motivo": "mappa_non_risponde"}
+    _segni_messi([punto], _INTORNO_SEGNI_TTL)
+    _SCELTA_CODICE.update(ids=frozenset({i}), t=time.time())
+    return {"centrata": True, "motivo": ""}
+
+
 class IntornoTool(_Base):
     """osint_intorno: cosa c'e' attorno a un posto, da piu' fonti in un giro, in UNA lista numerata (<= 10 voci, <= 1500
     caratteri). Ogni voce ha fonte e ora. Non e' un giudizio di sicurezza: la coda lo dice al modello. Lettura (classe L)."""
@@ -3780,7 +3896,7 @@ class IntornoTool(_Base):
                 niente.append(categoria)
             for i, (e, cosa) in enumerate(dentro):
                 (voci if i < _INTORNO_PER_TIPO else resto).append((ordine, {"cosa": cosa, "fonte": str(e.get("source") or layer)[:40], "quando": _quando(e) or _ORA_IGNOTA,
-                                      "km": e.get("_km"), "id": e.get("_id")}))
+                                      "km": e.get("_km"), "id": e.get("_id"), "_pt": geo.coordinate_di(e)}))
 
         da_registrare = []  # notizie e rischio non sono nel magazzino: li si registra perche' evidenzia li ritrovi
         notizie = ((brief_d or {}).get("topic_news") or {}).get("results") if isinstance(brief_d, dict) else None
@@ -3793,7 +3909,7 @@ class IntornoTool(_Base):
             da_registrare.append(n)
             (voci if i < 2 else resto).append((4, {"cosa": f"notizia: {str(n.get('title') or n.get('label') or '?')[:90]}",
                              "fonte": str(n.get("source") or n.get("domain") or n.get("source_layer") or "notizie")[:40],
-                             "quando": _quando(n) or _ORA_IGNOTA, "_r": n}))
+                             "quando": _quando(n) or _ORA_IGNOTA, "_r": n, "_pt": geo.coordinate_di(n)}))
 
         regioni = (gt_d or {}).get("alerts") if isinstance(gt_d, dict) else None
         vicine = geo.entro([r for r in regioni or [] if isinstance(r, dict)], lat, lng, _INTORNO_RISCHIO_KM)
@@ -3806,7 +3922,8 @@ class IntornoTool(_Base):
             da_registrare.append(r)
             voci.append((5, {"cosa": f"rischio (modello, regione a {r['_km']} km): {round(r.get('risk') or 0, 2)} "
                                      f"su 1, conflitto {round(r.get('conflict') or 0, 2)}",
-                             "fonte": "modello GT", "quando": _quando(r) or "calcolato ora", "_r": r}))
+                             "fonte": "modello GT", "quando": _quando(r) or "calcolato ora", "_r": r,
+                             "_pt": geo.coordinate_di(r)}))
 
         tipi = (vicini_d or {}).get("kinds") if isinstance(vicini_d, dict) else None
         for kind, ordine, categoria in (("blackout", 3, "blackout elettrico"), ("cameras", 6, "telecamere"),
@@ -3830,7 +3947,7 @@ class IntornoTool(_Base):
         tutte = sorted(voci, key=lambda x: x[0]) + sorted(resto, key=lambda x: x[0])  # sempre lo stesso ordine
         elenco = []
         for n, (_o, v) in enumerate(tutte[da:da + _INTORNO_VOCI], da + 1):
-            elenco.append({"n": n, **{k: x for k, x in v.items() if k != "_r" and x not in (None, "")}})
+            elenco.append({"n": n, **{k: x for k, x in v.items() if k not in ("_r", "_pt") and x not in (None, "")}})
         while len(json.dumps(elenco, ensure_ascii=False)) > _INTORNO_CARATTERI and len(elenco) > 1:
             elenco.pop()
         fuori: Dict[str, Any] = {"luogo": nome or f"{lat:.3f},{lng:.3f}", "centro": f"{lat:.3f},{lng:.3f}",
@@ -3846,12 +3963,18 @@ class IntornoTool(_Base):
             fuori["mancano"] = mancano
         if da_vista:
             fuori["da_vista"] = "center of the map the user is looking at, not a GPS position: say so"
+        if elenco:  # LEAD #1273: i punti della pagina mostrata sulla mappa li accende il codice, non il modello
+            mostrate = [(da + 1 + i, v) for i, (_o, v) in enumerate(tutte[da:da + len(elenco)])]
+            fuori["mappa"] = _intorno_sulla_mappa(c, mostrate, restano)
         fuori["leggi_cosi"] = (
             f"What the code found within {raggio:g} km, from several sources at once, numbered in this order: alerts, "
             "earthquakes, conflict, fires/blackouts, news, risk model, cameras/bases. Copy the Italian labels with their "
-            "source and time ('quando'): if a time is old, say it is old. Then ASK which number the user wants to look "
-            "at; when they answer ('la 2', 'la prima'), call osint_mappa azione='evidenzia' with the id of that entry "
-            "(entries without id are counts: use osint_telecamere or osint_zona for them). 'niente_entro' = checked, "
+            "source and time ('quando'): if a time is old, say it is old. The CODE already put the entries that have a "
+            "position on the user's map (see 'mappa': say it in one short sentence only if 'segnati' is more than 0). Then "
+            "ASK which number the user wants to look at; when they answer ('la 2', 'la prima'), the code centers the map on "
+            "that entry and gives you the entry in the hints: tell about THAT one and do not call osint_mappa azione="
+            "'evidenzia' yourself. Only if you get a bare number with no hint: entries without id are counts, use "
+            "osint_telecamere or osint_zona for them. 'niente_entro' = checked, "
             "nothing within the radius now; 'mancano' = sources with no data now: SAY them, so the gaps are visible. "
             "This is NOT a safety check: never say a place is safe, not dangerous or calm, and never estimate a risk "
             "yourself. If asked whether it is safe to go: list what there is, say what is missing, and leave the "
