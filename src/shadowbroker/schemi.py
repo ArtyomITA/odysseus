@@ -830,6 +830,16 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
                                 "callsign = an aircraft callsign; matricola = an aircraft registration"},
     }, ("Watches fire only when checked: the alerts show up with azione='avvisi' or in the situation, never pushed. "
         "Every answer lists the active watches.")),
+    # D8 (10 dic): gli avvisi si leggono dall'anello del watchdog, con un cursore per conversazione.
+    "watch_alerts": ("osint_sorveglianza", (), {
+        "da_capo": {"type": "boolean",
+                    "description": "For 'avvisi': true = read the whole alert ring again; by default only the alerts that are new "
+                                   "since the last reading in this chat"},
+        "quanti": {"type": "integer",
+                   "description": "For 'avvisi': how many alerts to show with their text, 12 by default, up to 50 (the older new "
+                                  "ones are only counted per watch)"},
+    }, ("azione='avvisi' reads the alert ring: only the alerts NEW since the last time in this chat. Nothing is pushed and nobody "
+        "checks in the background; no new alerts does not prove that nothing happened.")),
     # LOTTO 2 (9 dic): osint_radio con i ricevitori KiwiSDR pubblici, il piano delle bande (ognuna con la sua rete, pubblica o
     # privata) e una lettura del livello. Solo ricezione. Dal 9 dic 20:20 polizia e soccorso si possono ascoltare (a responsabilita'
     # dell'utente, lo dice il dato `rete`): niente rifiuto, l'azione 'scanner' resta (ritocco in _RITOCCHI_V2).
