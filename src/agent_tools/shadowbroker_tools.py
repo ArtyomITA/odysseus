@@ -149,7 +149,8 @@ _AIUTO_EVIDENZIA = (
     "osint_mappa evidenzia takes ids that came from a previous tool result in this "
     "conversation (for example `gdelt:32e4e3`, or the `id` of a contract from "
     "fin_appalti), or a place name with azione='centra'. Stock tickers and company "
-    "names are not map ids. To draw a chart, do not call a tool: answer with a "
+    "names are not map ids. To put a position given as coordinates on the map, call "
+    "azione='centra' with lat and lng. To draw a chart, do not call a tool: answer with a "
     "```chart fenced block."
 )
 
@@ -739,6 +740,12 @@ class MappaTool(_Base):
 
         azione = str(a.get("azione") or "").strip().lower()
         client = get_client()
+
+        if (azione in ("evidenzia", "highlight") and a.get("lat") is not None and a.get("lng") is not None
+                and not (a.get("ids") or a.get("id") or a.get("_testo"))):
+            # 10 dic, caso Milano: evidenzia con soli lat/lng usciva exit_code=1 (non ha id da accendere) e costava un giro.
+            # Chi da' una posizione vuole quel posto sulla mappa: lo fa centra, con lo stesso esito che il modello sa leggere.
+            azione = "centra"
 
         if azione in ("centra", "focus", "vola"):
             try:
