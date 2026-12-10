@@ -66,5 +66,5 @@ def test_non_string_row_falls_back_to_empty_cell():
 
 @pytest.mark.skipif(not _HAS_NODE, reason="node binary not on PATH")
 def test_escaped_pipe_is_a_literal_pipe_not_a_column_break():
-    assert _split("| 1 | SDR \| KiwiSDR |") == ["1", "SDR | KiwiSDR"]
-    assert _split("| a | b \|") == ["a", "b |"]
+    assert _split(r"| 1 | SDR \| KiwiSDR |") == ["1", "SDR | KiwiSDR"]
+    assert _split(r"| a | b \|") == ["a", "b |"]
