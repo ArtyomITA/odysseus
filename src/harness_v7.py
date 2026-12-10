@@ -1483,13 +1483,49 @@ def _riga_ordinale_senza_id(storia, dom: str, frase: str, n: int) -> str:
     return ""
 
 
-def righe_storia(messaggi, dom: str) -> list:
+_SEGUITO_E = re.compile(
+    r"(?i)^\s*(?:e|and|ma|anche|pure|what\s+about)\s+(?:(?:a|ad|in|su|di|presso|vicino|intorno|attorno|near|around|at|over)\b"
+    r"|(?:[^.?!]{0,50}\b(?:ce\s+ne\s+sono|ce\s+n['’]?\s*[eè]|ne\s+trovi|any|anything|something|vede|vedi|rilev\w+)\b))")
+
+
+def _ultima_chiamata(storia):
+    """(nome, argomenti) dell'ultima chiamata di strumento dell'assistente nella storia, (None, {}) se non c'e'."""
+    for x in reversed(storia):
+        if x.get("role") == "assistant":
+            for c in reversed(x.get("tool_calls") or []):
+                f = c.get("function") or {}
+                try:
+                    a = json.loads(f.get("arguments") or "{}")
+                except (ValueError, TypeError):
+                    a = {}
+                return str(f.get("name") or ""), a if isinstance(a, dict) else {}
+    return None, {}
+
+
+def _riga_seguito_radar(storia, dom: str, fl) -> str:
+    """"sar3", U84 (VERIFICA T27): dopo una domanda sul radar, "e vicino a Odessa ce ne sono?" non nomina il radar e il 2B passava a
+    osint_zona e osint_militare, che il radar non lo guardano, per poi dire "nessuna anomalia radar" senza averla cercata. Solo un
+    seguito breve ("e ...") che da solo non chiama nessuno strumento 4b e dopo una chiamata di osint_sar sulle anomalie."""
+    if "sar3" not in fl or not _SEGUITO_E.match(dom or "") or len(dom.split()) > 14 or _SAR.search(h.pulisci(dom)):
+        return ""
+    nome, arg = _ultima_chiamata(storia)
+    if nome != "osint_sar" or arg.get("azione", "anomalie") != "anomalie" or nomi_4b(dom, fl):
+        return ""
+    return ("- Your last question was a radar-detection check (osint_sar anomalie). This message asks the same for another place: "
+            "call osint_sar(azione='anomalie', luogo=that place) now. osint_zona and osint_militare do not see the radar: never say "
+            "'no radar anomalies' for a place you did not look up with osint_sar.")
+
+
+def righe_storia(messaggi, dom: str, fl=None) -> list:
     """Righe per i suggerimenti del turno ("storia"): ordinali risolti dall'ultima lista (numerata dal gestore o scritta
     dall'assistente sopra un esito JSON) e risposta breve alla domanda dell'assistente. Solo dalla storia prima del turno in
     corso. Mai solo un aiuto: errore = nessuna riga."""
     try:
+        fl = flag() if fl is None else fl
         storia = storia_prima(messaggi or [])
         righe = []
+        if riga := _riga_seguito_radar(storia, dom, fl):
+            righe.append(riga)
         ordinali = ordinali_domanda(dom)
         if ordinali:
             risolvi = _risolutore_ordinali(storia)
@@ -2017,7 +2053,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "chiedi" in fl and any(_nome(t) == "ask_user" for t in p.get("tools") or []) and deittico_senza_appoggio(dom, m, fl):
             righe.append(RICETTA_CHIEDI)  # LOTTO 0 S5: un posto o un elenco che non si hanno = ask_user, non un dato inventato
         if "storia" in fl and k is not None:  # LOTTO 0 S2: ordinali e risposte brevi dalla storia, prima del turno in corso
-            righe += righe_storia(m, dom)
+            righe += righe_storia(m, dom, fl)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente
