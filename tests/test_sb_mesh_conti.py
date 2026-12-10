@@ -48,8 +48,8 @@ def test_la_coda_dei_conti_e_nella_ricetta_solo_con_radio4_e_corta():
     con = v7.ricette_4b(["osint_mesh"], fl=R4)
     assert con == [v7.RICETTA_MESH + v7.RICETTA_MESH2] and len(v7.RICETTA_MESH2) < 600
     for frase in ("osint_mesh(azione='nodi'", "totale_nel_raggio", "dal_vivo", "dalla_mappa", "one number", "no split",
-                  "world total", "osint_radio totali"):
-        assert frase in v7.RICETTA_MESH2, frase
+                  "world total", "osint_radio totali", "For a place", "it does give the map and the live parts"):
+        assert frase in v7.RICETTA_MESH2, frase  # REVISORE #1856 (4): il totale del mondo la divisione la da'
     assert "only the nodes heard live" not in v7.RICETTA_MESH2 and "never 'no nodes here'" not in v7.RICETTA_MESH2  # REVISORE #1851
 
 

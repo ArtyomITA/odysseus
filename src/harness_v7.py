@@ -1342,9 +1342,9 @@ RICETTA_MESH = ("- Meshtastic / LoRa mesh network, READ ONLY: osint_mesh(azione=
 _MESH_CONTI = re.compile(r"(?i)quant[ei]\s+(?:\w+\s+)?nodi|how\s+many\s+(?:\w+\s+){0,2}nodes?|numero\s+di\s+nodi")
 _MESH_SOLO_CODA = re.compile(r"(?!)")  # nessuna frase: la voce di _ESTENSIONI_4B porta solo la coda, il lessico e' _MESH
 RICETTA_MESH2 = (" 'How many Meshtastic nodes are there near a place' = osint_mesh(azione='nodi', luogo[, raggio_km]): read "
-                 "totale_nel_raggio, dal_vivo and dalla_mappa in the result and say them as written. osint_radio totali gives one number "
-                 "for the live and the map nodes together: no split, no bridge state, no ages. The world total, or a count per "
-                 "radio type, is osint_radio totali.")
+                 "totale_nel_raggio, dal_vivo and dalla_mappa in the result and say them as written. For a place, osint_radio totali "
+                 "gives one number for the live and the map nodes together: no split, no bridge state, no ages. The world total, or "
+                 "a count per radio type, is osint_radio totali (it does give the map and the live parts).")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("intorno", "osint_intorno", _INTORNO, _INTORNO_NO, RICETTA_INTORNO),
                 ("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
