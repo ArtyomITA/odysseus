@@ -2063,6 +2063,10 @@ def serve_obbligo(domanda: str, testo: str, esteso: bool = False, chiedi: bool =
     t = str(testo or "")
     if chiedi and deittico_senza_appoggio(domanda, messaggi, fl):
         return False
+    # U98 (VERIFICA #1337, log 04:22:32): "Metti la chiave Shodan ..." e' un'azione, il rifiuto "non posso" e' la risposta GIUSTA;
+    # costringerlo a chiamare qualcosa faceva scegliere mcp__windows__App e il testo buono finiva sotto una carta di approvazione
+    if fl and "chiave" in fl and chiave_in_chat(domanda):
+        return False
     return bool(_AZIONE.search(str(domanda or "")) and ("?" in t or _FATTO.search(t) or _PASSI.search(t)
                                                         or (esteso and _RIFIUTO.search(t))))
 

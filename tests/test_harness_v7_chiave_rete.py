@@ -123,3 +123,21 @@ def test_trasforma_resta_pura():
     pl = _payload(SHODAN)
     out = v7.trasforma(pl, SHODAN, v7.flag())
     assert "abc123def456ghi789jkl" in " ".join(str(m.get("content")) for m in out["messages"])
+
+
+# ── VERIFICA #1337: il rifiuto giusto non si rilancia con tool_choice=required ───────────────────────────────────
+RIFIUTO = "Non posso impostare una chiave Shodan da qui: si mette nelle Impostazioni."
+
+
+def test_obbligo_non_scatta_sul_rifiuto_di_una_chiave():
+    """Log 04:22:32: "Metti la chiave ..." e' un verbo d'azione, "Non posso" e' la risposta giusta; il rilancio faceva scegliere
+    mcp__windows__App e il testo buono finiva sotto una carta di approvazione."""
+    for dom in (SHODAN, GITHUB, "Imposta la mia chiave API di Shodan"):
+        assert v7.serve_obbligo(dom, RIFIUTO, esteso=True, fl=FL) is False
+
+
+def test_obbligo_resta_per_le_azioni_normali():
+    assert v7.serve_obbligo("Apri Google", "Non posso aprire pagine.", esteso=True, fl=FL) is True
+    assert v7.serve_obbligo("Metti un promemoria per domani", "Quale ora?", esteso=False, fl=FL) is True
+    # senza il flag il comportamento e' quello di prima (vv7 / banco)
+    assert v7.serve_obbligo(SHODAN, RIFIUTO, esteso=True, fl={"ricette"}) is True
