@@ -2370,6 +2370,17 @@ def domanda_del_turno(messaggi) -> str:
     return c.split("\n\n[", 1)[0].strip()
 
 
+def domanda_giro(messaggi, ultima: str = "") -> str:
+    """La domanda dell'utente sulla lista di stream_agent_loop, a fine giro. Li' il blocco di data e' un messaggio utente a se'
+    (user_time.py:235), senza "\\n\\n\\n\\n" davanti alla domanda: domanda_del_turno lo prende per la domanda (testo inglese, lingua
+    "en", nessuna rete sulle domande italiane: VERIFICA D1 dal vivo, #1519). Vale la domanda che il loop ha gia' (`ultima`);
+    senza, o se e' lei il blocco di data, come domanda_del_turno."""
+    c = str(ultima or "")
+    c = c[len(CONFINE):] if c.startswith(CONFINE) else c
+    c = c.split("\n\n[", 1)[0].strip()
+    return c if c and not c.startswith(_CONTESTO) else domanda_del_turno(messaggi)
+
+
 def _prima_della_domanda(messaggi, domanda, aggiunta):
     k = _turno_utente(messaggi)
     if k is None:
@@ -2661,7 +2672,7 @@ def serve_obbligo(domanda: str, testo: str, esteso: bool = False, chiedi: bool =
     # le righe "1. ..."): non e' un rifiuto ne' dei passi da fare, e un giro in piu' sarebbe solo una chiamata al modello sprecata
     if fl and messaggi:
         try:
-            if frase_scelta_elenco(messaggi, domanda_del_turno(messaggi) or domanda, fl):
+            if frase_scelta_elenco(messaggi, domanda_giro(messaggi, domanda), fl):
                 return False
         except Exception:  # noqa: BLE001 - un aiuto: se fallisce vale la regola di prima
             pass

@@ -40668,7 +40668,7 @@ async def stream_agent_loop(
         # Q11/Q12: "la 2" / "e la prima?" dopo un elenco di osint_intorno scritto in tabella. Il giro e' andato senza strumenti (llm_core):
         # la risposta e' la frase scritta dal codice dai dati dell'esito, non la parafrasi del modello. Fuori da trasforma (vv7 a 0).
         try:
-            _frase_elenco = _harness_v7.frase_scelta_elenco(messages, _harness_v7.domanda_del_turno(messages), _v7_fl)
+            _frase_elenco = _harness_v7.frase_scelta_elenco(messages, _harness_v7.domanda_giro(messages, _last_user), _v7_fl)
         except Exception:  # noqa: BLE001 - un aiuto: se fallisce resta la risposta del modello
             _frase_elenco = ""
         if _frase_elenco and full_response.strip() != _frase_elenco:
@@ -40687,7 +40687,7 @@ async def stream_agent_loop(
         # il codice con i numeri e le liste dell'esito, non il 2B (D1 Q3/Q8/Q10). Fuori da trasforma (vv7 a 0); toglie solo frasi
         # che il codice ridice con le stesse voci.
         try:
-            _rete_testo = _harness_v7.rete_esiti(messages, _harness_v7.domanda_del_turno(messages) or _last_user, full_response, _v7_fl)
+            _rete_testo = _harness_v7.rete_esiti(messages, _harness_v7.domanda_giro(messages, _last_user), full_response, _v7_fl)
         except Exception:  # noqa: BLE001 - un aiuto: se fallisce resta la risposta del modello
             _rete_testo = full_response
         if _rete_testo != full_response:
