@@ -818,6 +818,28 @@ RICETTA_QUADRO2 = (" Exception to 'no probability of war': prediction-market quo
                    "an empty answer means you have no quotes, never 'no market' or 'low probability'. Never put your own number "
                    "on war. 'fornitori' = a fixed list of Tier 1/2 chip, electronics, car and battery suppliers with their risk "
                    "level (NORMAL = no threat seen, not a guarantee), not the user's supply chain.")
+# mercati (U96 di VERIFICA, LEAD #1189): "Cosa dicono Polymarket e Kalshi sul cessate il fuoco?" mandava il 2B su osint_notizie + osint_web
+# (Polymarket letto come "azienda in notizia") e un articolo diventava "il 3% di probabilita'" del mercato. Con il flag, sulla domanda
+# di QUOTE dei mercati di previsione restano fuori notizie e web: l'unica fonte e' osint_quadro(probabilita), che se la raccolta e' spenta lo dice.
+_MERCATI = re.compile(r"(?i)\b(?:polymarket|kalshi|prediction[\s-]markets?"
+                      r"|mercat\w+\s+(?:di|delle?|dei)\s+(?:previsione|predizione|scommesse))\b")
+_MERCATI_NO = re.compile(r"(?i)(?:\b(?:notizie|news|articol\w+|ultime|sito|site|cos['’]\s*[eè]|what\s+is|chi\s+[eè]|who\s+(?:is|owns|runs)"
+                         r"|regolament\w+|regulat\w+|legal\w*|illegal\w*|vietat\w+|bann?(?:ed)?|blocc\w+|inchiest\w+|lawsuit)\b"
+                         r"|\b(?:cosa|che\s+cosa)\s+(?:è|e['’]))")
+RICETTA_MERCATI = ("- Polymarket and Kalshi quotes exist only in osint_quadro(azione='probabilita'[, tema='english keywords']). A news "
+                   "article or a web page is not a quote: never give a percentage from an article as what the market says. "
+                   "No quotes (collection off) = say so.")
+_NO_MERCATI = {"osint_notizie", "osint_web"}
+
+
+def vuole_quote_mercati(domanda: str, fl) -> bool:
+    """Flag "mercati": la domanda chiede le quote di Polymarket/Kalshi (e non la storia, la legalita' o le notizie sulla piattaforma)."""
+    if "mercati" not in fl:
+        return False
+    t = h.pulisci(domanda)
+    return bool(_MERCATI.search(t)) and not _MERCATI_NO.search(t) and not _QUADRO2_NO.search(t)
+
+
 _LUOGO = re.compile(
     r"(?i)\b(?:parlami\s+(?:di\s+)?(?:questo|quel)\s+(?:posto|luogo|paese)|tell\s+me\s+about\s+this\s+(?:place|town|city)"
     r"|che\s+(?:posto|luogo)\s+(?:[eè]|e['’])|cos['’]\s*[eè]\s+(?:questo|quel)\s+posto"
@@ -1815,6 +1837,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         t = h.pulisci(dom)
         via = {"manage_memory"} | (set() if _RECON.search(t) or _CYBER.search(t) else set(_NOMI_RECON))
         p["tools"] = [x for x in p.get("tools") or [] if _nome(x) not in via]
+    if vuole_quote_mercati(dom, fl):  # U96: prima di pulisci (righe fantasma); osint_quadro entra da ricette_4b / schemi_4b come prima
+        p["tools"] = [x for x in p.get("tools") or [] if _nome(x) not in _NO_MERCATI]
     if "pulisci" in fl:
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
@@ -1881,6 +1905,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         righe = [h.RICETTE[d] for d in h.domini(dom) if d in h.RICETTE]
         if "mappa2" in fl:
             righe = [r.replace(*MAPPA2_RICETTA) for r in righe]
+        if vuole_quote_mercati(dom, fl):  # U96: la riga delle notizie nomina strumenti che in questo turno non ci sono
+            righe = [r for r in righe if not any(n in r for n in _NO_MERCATI)]
         if "chiave" in fl and chiave_in_chat(dom):  # U98: per prima, e' la regola che vale
             righe.insert(0, RICETTA_CHIAVE)
         if "memoria" in fl and _RICORDA.search(dom):
@@ -1898,6 +1924,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
         righe += ricette_4b({_nome(t) for t in p.get("tools") or []}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in p.get("tools") or []):
+            righe.append(RICETTA_MERCATI)
         if "chiedi" in fl and any(_nome(t) == "ask_user" for t in p.get("tools") or []) and deittico_senza_appoggio(dom, m, fl):
             righe.append(RICETTA_CHIEDI)  # LOTTO 0 S5: un posto o un elenco che non si hanno = ask_user, non un dato inventato
         if "storia" in fl and k is not None:  # LOTTO 0 S2: ordinali e risposte brevi dalla storia, prima del turno in corso
