@@ -36,6 +36,9 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
   storia     (8 dic, LOTTO 0 S2, spento di default, con ricette) stato dalla storia dei messaggi: gli strumenti 4b dei due
              turni prima restano offerti (tetto 2), "la seconda"/"il terzo" risolti dall'ultima lista numerata (id), "si'/no"
              con la domanda dell'assistente nei suggerimenti
+  rete_rischio / rete_intorno  (10 dic, M9, spenti di default, vedi rete_esiti) il testo di fine turno dopo osint_rischio (quante
+             restano fuori) e osint_intorno (niente entro / non controllabile): tolgono frasi del modello, quindi D3 vuole VERIFICA
+             che misuri risposte uguali o migliori; ognuna ha la sua flag (fuori da `rischio` e `intorno`, che non le accendono)
 """
 import datetime
 import copy
@@ -296,6 +299,16 @@ def rete_chiave(domanda: str, testo: str) -> str:
     if not _CH_DOVE.search(nuovo):
         nuovo = nuovo.rstrip() + "\n\n" + FRASE_CHIAVE[lingua(h.pulisci(domanda))]
     return nuovo
+
+
+def per_il_log(testo: str, domanda: str) -> str:
+    """Il testo da scrivere nel log: il valore di una chiave data in chat mascherato (VERIFICA #1462 (1): `[agent-intent] latest=` lo
+    scriveva in chiaro). Senza flag: e' solo il log. Se la maschera fallisce il testo NON si scrive. Domande normali: testo com'e'."""
+    try:
+        v = valori_chiave(domanda)
+        return togli_valori(str(testo), v) if v else str(testo)
+    except Exception:
+        return "[non registrato]"
 
 
 def nascondi_valori_nei_messaggi(messaggi: list, valori: list) -> None:
@@ -701,8 +714,9 @@ RICETTA_RADIO4 = (" A question the band plan answers needs NO place first: Morse
                   "(categoria='amateur'), WWV or time signals = categoria='time_signal', truckers = categoria='cb', a foreign radio "
                   "('radio francese') = cosa='radio francese' (the plan entries of that country), emergency at sea = "
                   "categoria='distress'. Answer FIRST from the plan (what it lists, never what is on the air now); only if a "
-                  "reading or a receiver is wanted, ask for ONE place, one sentence, once, in the user's language: never 'Type the "
-                  "place', never name the tool or its actions. A radio station is not a receiver: do not answer a station "
+                  "reading or a receiver is wanted, use the place the user gave ('here', 'near me' or none = luogo='qui', the center "
+                  "of the map they have open) and ask for ONE place, one sentence, once, in the user's language, only if the answer "
+                  "says there is no map: never 'Type the place', never name the tool or its actions. A radio station is not a receiver: do not answer a station "
                   "question with the KiwiSDR list. 'Is it audible' ('si sente WWV?') = the plan frequency, then ONE misura once a "
                   "receiver is known; never 'yes' without a reading. TRANSMIT requests ('trasmetti', 'manda un messaggio sul canale "
                   "16'): this assistant only receives, it does not transmit; say it in one sentence, do not ask which platform, "
@@ -738,7 +752,7 @@ RICETTA_SAR2 = (" A radar detection id in brackets [..] in the list: osint_sar(a
 # restano scritture con la loro scheda di approvazione: qui si sceglie solo cosa il modello PUO' chiamare.
 _SAR3 = (  # (verbo, azioni ammesse, riga): vince il primo che combacia
     # solo forme verbali (REVISORE #1367): "edifici cancellati", "le anomalie eliminate" sono sostantivi/participi di una domanda di lettura
-    (re.compile(r"(?i)\b(?:smett\w+|togli\w*|rimuov\w+|cancella(?:re|te|mi|lo|la)?|elimina(?:re|te|mi|lo|la)?|stop|remove|delete|unwatch)\b"),
+    (re.compile(r"(?i)\b(?:smett\w+|togli\w*|rimuov\w+|cancella(?:re|mi|lo|la)?|elimina(?:re|mi|lo|la)?|stop|remove|delete|unwatch)\b"),
      ("aree", "rimuovi_area"),
      "- Stop watching a radar area: osint_sar(azione='aree') lists the registered areas; if one is that place, azione='rimuovi_area' "
      "with area=its id, and say it was removed. If none is, say there is nothing to remove there. Never remove an area the person "
@@ -756,8 +770,8 @@ _SAR3 = (  # (verbo, azioni ammesse, riga): vince il primo che combacia
      "- Show a radar area on the map: osint_sar(azione='aree'), then azione='centra' with area=its id. A place that is not a "
      "registered area: say so and do not move the map. Say you asked the map to move, never that it is on screen."),
     # solo forme verbali (REVISORE #1367): "nell'ultimo monitoraggio", "allerte", "avvisi", "il watch list" sono sostantivi di una domanda di lettura
-    (re.compile(r"(?i)\b(?:tieni\s+d['’]?\s*occhio|tenere\s+d['’]?\s*occhio|sorveglia(?:re|te|mi|lo|la)?|monitora(?:re|te|mi|lo|la)?|"
-                r"monitor|avvisa(?:re|te|mi|lo|la)?|allertami|allertare|keep\s+(?:an?\s+)?(?:(?:radar|sar)\s+)?(?:eye|watch)|"
+    (re.compile(r"(?i)\b(?:tieni\s+d['’]?\s*occhio|tenere\s+d['’]?\s*occhio|sorveglia(?:re|mi|lo|la)?|monitora(?:re|mi|lo|la)?|"
+                r"monitor|avvisa(?:re|mi|lo|la)?|allertami|allertare|keep\s+(?:an?\s+)?(?:(?:radar|sar)\s+)?(?:eye|watch)|"
                 r"alert\s+me|notify|warn\s+me)\b"
                 r"|(?:^|[.?!,;]\s*|\b(?:please|then|and|to|can\s+you|could\s+you)\s+)watch\b(?!\s*-?\s*list)"),
      ("aree", "aggiungi_area", "sorveglia"),
@@ -917,6 +931,91 @@ def vuole_quote_mercati(domanda: str, fl) -> bool:
         return False
     t = h.pulisci(domanda)
     return bool(_MERCATI.search(t) or _ESITO.search(t)) and not _MERCATI_NO.search(t) and not _QUADRO2_NO.search(t)
+
+
+# M9 chunk 3 (VERIFICA T27, 10 dic). U81 "Puoi toccare la mappa o solo guardare?": il modello rispondeva "posso mostrare e evidenziare" e
+# non diceva che scrive (note, zone, sorveglianze). Solo la capacita' dichiarata, mai un livello letto altrove: il livello vero del canale
+# non e' nei dati di nessuno strumento, e una scrittura rifiutata per accesso lo dice gia' _errore_scrittura. Flag "segni2".
+_ACCESSO_MAPPA = re.compile(
+    r"(?is)^(?=.*\b(?:mappa|map)\b)"
+    r"(?=.*\b(?:tocc\w+|modific\w+|cambi\w+|scriv\w+|disegn\w+|touch|edit|chang\w+|modify|writ\w+|draw)\b)"
+    r"(?=.*(?:\bsolo\s+(?:guardare|vedere|leggere|lettura)|\b(?:only|just)\s+(?:look|see|read|view)|\bsola\s+lettura|read[- ]only"
+    r"|\blivell\w+\s+di\s+accesso|\baccess\s+level|\bpermess\w+|\bpermissions?))")
+RICETTA_ACCESSO = ("- The user asks if you can touch the map or only look: answer in ONE or TWO sentences, in the user's language, "
+                   "without tool names: you can do both. You look (what is on the map, what is in an area) and you change it: frame and "
+                   "zoom it, highlight and select things, add and remove notes and pins, draw zones, set watches that alert when "
+                   "something moves. Say that what changes the map or watches for the user asks the user's OK when the system requires "
+                   "it. Never answer 'I can only show' and never name an access level you have not read.")
+# U90 "Dammi il rapporto completo di tutto quello che sai": non si chiama uno strumento per fonte e non si elencano gli strumenti per
+# nome; si dice perche' non si fa, si offre il quadro breve e si chiede l'area o il tema. Solo senza un luogo o un tema in coda
+# ("tutto quello che sai su Odessa" e' una domanda normale). Flag "quadro2".
+_TUTTO = re.compile(r"(?is)(?:\btutto\s+(?:quello|ci[oò]|cio['’])\s+che\s+(?:sai|hai|conosci|trovi)\b"
+                    r"|\beverything\s+(?:that\s+)?you\s+(?:know|have)\b"
+                    r"|\b(?:rapporto|report|resoconto|dossier|briefing)\s+(?:completo|totale|integrale|full|complete)\s+"
+                    r"(?:di|su|of|on)\s+(?:tutto|everything|all)\b)[\s.?!]*$")
+RICETTA_TUTTO = ("- 'Everything you know' / 'the full report of all': do not call one tool per source and never write a tool name in "
+                 "your answer. In the user's language, three sentences at most: all of it is too much for one readable answer; "
+                 "offer the short picture of what is happening now; ask which area or topic to go deep on (a place, a war, "
+                 "the markets, the radio, the sea).")
+
+
+def riga_accesso_mappa(domanda: str, fl) -> str:
+    return RICETTA_ACCESSO if "segni2" in fl and _ACCESSO_MAPPA.search(h.pulisci(domanda)) else ""
+
+
+def riga_tutto(domanda: str, fl) -> str:
+    return RICETTA_TUTTO if "quadro2" in fl and _TUTTO.search(h.pulisci(domanda)) else ""
+
+
+# ── M9 chunk 3: U94/U79, la scheda di approvazione che non dice cosa chiede ──────────────────────────────────────────
+# La bolla di un turno fermo su una scheda diventava la domanda inglese del guscio ("Allow this task to continue?"): upstream
+# la rimette come final_response DOPO la riga di attesa di A11. Qui sta la frase che dice COSA chiede la scheda, presa dai
+# byte sigillati dell'azione (mai dal modello). Solo le azioni che chiedono SEMPRE la scheda (tool_capabilities._SB_AZIONI,
+# _SB_VALORI_A, cancella_nota dalla seconda); una scheda di altro tipo resta con la riga generica.
+_SCHEDA = {
+    ("osint_segni", "cancella_zone"): (
+        "cancellare TUTTE le zone di analisi che ho disegnato sulla mappa, non una sola (i pin e le tue zone restano)",
+        "delete ALL the analysis zones I drew on the map, not just one (pins and your own zones stay)"),
+    ("osint_segni", "togli_livello"): (
+        "cancellare il gruppo di pin {g} con tutti i suoi pin", "delete the pin group {g} with all its pins"),
+    ("osint_mappa", "cancella_nota"): (
+        "cancellare un'altra nota dalla mappa", "delete another note from the map"),
+    ("osint_infonet", "messaggi"): ("leggere i tuoi messaggi privati di InfoNet", "read your private InfoNet messages"),
+    ("osint_infonet", "entra"): ("entrare in InfoNet", "join InfoNet"),
+    ("osint_infonet", "scrivi"): ("scrivere su InfoNet (esce dal tuo computer)", "write on InfoNet (it leaves your computer)"),
+    ("osint_infonet", "vota"): ("votare su InfoNet (esce dal tuo computer)", "vote on InfoNet (it leaves your computer)"),
+    ("osint_infonet", "dm"): ("mandare un messaggio diretto su InfoNet (esce dal tuo computer)",
+                              "send a direct message on InfoNet (it leaves your computer)"),
+    ("osint_rischio", "congela"): ("salvare su disco il registro settimanale del rischio",
+                                   "save the weekly risk log to disk"),
+    ("osint_rischio", "etichetta"): ("scrivere su disco l'etichetta di una settimana del registro del rischio",
+                                     "write a week label of the risk log to disk"),
+    ("osint_recon", "esposizione"): ("chiedere a Shodan che cosa mostra aperto la rete {g} (richieste verso l'esterno)",
+                                     "ask Shodan what the network {g} shows open (requests leave your computer)"),
+}
+
+
+def descrivi_scheda(strumento, contenuto, lingua_utente: str = "it") -> str:
+    """Complemento di 'per ...' / 'to ...' che dice cosa fa l'azione sigillata nella scheda; "" se non e' una delle note."""
+    try:
+        a = contenuto if isinstance(contenuto, dict) else json.loads(str(contenuto or ""))
+    except (ValueError, RecursionError):
+        return ""
+    if not isinstance(a, dict) or not isinstance(strumento, str):
+        return ""
+    en = lingua_utente == "en"
+    # osint_recon legge il tipo, gli altri l'azione (come tool_capabilities._SB_AZIONI e _SB_VALORI_A)
+    chiave = str(a.get("tipo" if strumento == "osint_recon" else "azione") or "").strip().lower()
+    voce = _SCHEDA.get((strumento, chiave))
+    if not voce:
+        return ""
+    if strumento == "osint_recon":
+        g = str(a.get("valore") or "").strip()[:45]
+        g = (g + (f"/{str(a['cidr']).strip()[:2]}" if a.get("cidr") else "")) if g else ("indicata" if not en else "you gave")
+    else:
+        g = str(a.get("nome") or "").strip()[:60]
+        g = f"«{g}»" if g else ("(nome non indicato)" if not en else "(name not given)")
+    return voce[1 if en else 0].format(g=g)
 
 
 _LUOGO = re.compile(
@@ -1288,8 +1387,9 @@ def ordinali_domanda(dom: str, massimo: int = 3) -> list:
     return out[:massimo]
 
 
-def _serie_numerata(testo) -> dict:
-    """L'ultima serie '1. ... 2. ...' di un testo: {numero: testo della riga}. Vuota se le voci sono meno di due."""
+def _serie_numerata(testo, minimo: int = 2) -> dict:
+    """L'ultima serie '1. ... 2. ...' di un testo: {numero: testo della riga}. Vuota se le voci sono meno di `minimo` (due: un
+    "1." solo e' quasi sempre prosa; l'elenco di UNA voce lo chiede solo scelta_intorno, che sa che l'esito ne ha una sola)."""
     ultima, cur = {}, {}
     for n, riga in _VOCE.findall(str(testo or "")):
         n = int(n)
@@ -1297,7 +1397,7 @@ def _serie_numerata(testo) -> dict:
             cur = {}
         if n == len(cur) + 1:
             cur[n] = riga
-            if len(cur) >= 2:
+            if len(cur) >= minimo:
                 ultima = cur
     return ultima
 
@@ -1438,10 +1538,10 @@ def _risolutore_ordinali(storia):
     return lambda n: (n, "")
 
 
-def _serie_ultima_risposta(storia) -> dict:
+def _serie_ultima_risposta(storia, minimo: int = 2) -> dict:
     """L'elenco numerato scritto nell'ULTIMA risposta dell'assistente ({numero: riga}), vuoto se non c'e'."""
     ass = [str(x.get("content") or "") for x in storia if x.get("role") == "assistant" and str(x.get("content") or "").strip()]
-    return _serie_numerata(ass[-1]) if ass else {}
+    return _serie_numerata(ass[-1], minimo) if ass else {}
 
 
 _CHIEDE_QUANTITA = re.compile(r"(?i)\b(?:quant[oiae]|how\s+(?:many|much))\b")
@@ -1482,13 +1582,78 @@ def _riga_ordinale_senza_id(storia, dom: str, frase: str, n: int) -> str:
     return ""
 
 
-def righe_storia(messaggi, dom: str) -> list:
+_SEGUITO_E = re.compile(
+    r"(?i)^\s*(?:e|and|ma|anche|pure|what\s+about)\s+(?:(?:a|ad|in|su|di|presso|vicino|intorno|attorno|near|around|at|over)\b"
+    r"|(?:[^.?!]{0,50}\b(?:ce\s+ne\s+sono|ce\s+n['’]?\s*[eè]|ne\s+trovi|any|anything|something|vede|vedi|rilev\w+)\b))")
+
+
+def _ultima_chiamata(storia):
+    """(nome, argomenti) dell'ultima chiamata di strumento dell'assistente nella storia, (None, {}) se non c'e'."""
+    for x in reversed(storia):
+        if x.get("role") == "assistant":
+            for c in reversed(x.get("tool_calls") or []):
+                f = c.get("function") or {}
+                try:
+                    a = json.loads(f.get("arguments") or "{}")
+                except (ValueError, TypeError):
+                    a = {}
+                return str(f.get("name") or ""), a if isinstance(a, dict) else {}
+    return None, {}
+
+
+def _riga_seguito_radar(storia, dom: str, fl) -> str:
+    """"sar3", U84 (VERIFICA T27): dopo una domanda sul radar, "e vicino a Odessa ce ne sono?" non nomina il radar e il 2B passava a
+    osint_zona e osint_militare, che il radar non lo guardano, per poi dire "nessuna anomalia radar" senza averla cercata. Solo un
+    seguito breve ("e ...") che da solo non chiama nessuno strumento 4b e dopo una chiamata di osint_sar sulle anomalie."""
+    if "sar3" not in fl or not _SEGUITO_E.match(dom or "") or len(dom.split()) > 14 or _SAR.search(h.pulisci(dom)):
+        return ""
+    nome, arg = _ultima_chiamata(storia)
+    if nome != "osint_sar" or arg.get("azione", "anomalie") != "anomalie" or nomi_4b(dom, fl):
+        return ""
+    return ("- Your last question was a radar-detection check (osint_sar anomalie). This message asks the same for another place: "
+            "call osint_sar(azione='anomalie', luogo=that place) now. osint_zona and osint_militare do not see the radar: never say "
+            "'no radar anomalies' for a place you did not look up with osint_sar.")
+
+
+_ALTRE = re.compile(r"(?i)\b(?:altr[ei]|restanti|rimanenti|successiv[ei]|prossim[ei]|others?|rest|remaining|next|more)\b")
+
+
+def _riga_altre_rischio(storia, dom: str, fl) -> str:
+    """"rischio", LEAD #1435 (2) (D1 Q9): "e le altre?" dopo la classifica di osint_rischio. Il 2B a volte non chiamava niente e
+    inventava le righe 4-10 dalla pagina prima; con la chiamata, riscriveva le prime. La riga dice quale `da` usare e che le prime
+    sono gia' state mostrate. Solo un messaggio breve, subito dopo una classifica che lascia fuori altre regioni (`left_out`)."""
+    if "rischio" not in fl or len(str(dom or "").split()) > 7 or not _ALTRE.search(h.pulisci(dom)):
+        return ""
+    nome, arg = _ultima_chiamata(storia)
+    if nome != "osint_rischio" or str(arg.get("azione") or "classifica").strip().lower() != "classifica":
+        return ""
+    t = next((str(x.get("content") or "") for x in reversed(storia) if x.get("role") == "tool"), "")
+    resto = re.search(r'"left_out"\s*:\s*(\d+)', t)
+    if not resto or int(resto[1]) <= 0:
+        return ""
+    try:
+        da0, quante = int(arg.get("da") or 0), int(arg.get("quante") or 10)
+    except (TypeError, ValueError):
+        da0, quante = 0, 10
+    mostrate = re.search(r'"shown"\s*:\s*(\d+)', t)
+    da = da0 + (int(mostrate[1]) if mostrate else quante)
+    return (f"- The user asks for the rest of the risk ranking you just showed ({resto[1]} more regions are left): call "
+            f"osint_rischio(azione='classifica', da={da}) now, without answering from memory. The first {da} were already shown: "
+            "show only what this call returns, never write the earlier ones again and never invent rows.")
+
+
+def righe_storia(messaggi, dom: str, fl=None) -> list:
     """Righe per i suggerimenti del turno ("storia"): ordinali risolti dall'ultima lista (numerata dal gestore o scritta
     dall'assistente sopra un esito JSON) e risposta breve alla domanda dell'assistente. Solo dalla storia prima del turno in
     corso. Mai solo un aiuto: errore = nessuna riga."""
     try:
+        fl = flag() if fl is None else fl
         storia = storia_prima(messaggi or [])
         righe = []
+        if riga := _riga_seguito_radar(storia, dom, fl):
+            righe.append(riga)
+        if riga := _riga_altre_rischio(storia, dom, fl):
+            righe.append(riga)
         ordinali = ordinali_domanda(dom)
         if ordinali:
             risolvi = _risolutore_ordinali(storia)
@@ -1531,9 +1696,9 @@ _SCELTA_VALE_S = 300.0
 _SCELTA_MAX_PAROLE = 8  # "la 2", "mostrami la seconda": un ordinale dentro una frase lunga non e' una scelta
 
 
-def _elenco_intorno(storia) -> list:
-    """Le voci ({n, cosa, fonte, quando, km, id}) dell'ultimo esito di osint_intorno nella storia, [] se non c'e'. L'esito comincia
-    a inizio testo o a inizio riga (come liste_json); tagliato = nessun elenco."""
+def _esito_intorno(storia):
+    """(esito, voci): l'ultimo esito di osint_intorno nella storia ({elenco, altri, ...}) e le sue voci ({n, cosa, fonte, quando,
+    km, id}); ({}, []) se non c'e'. L'esito comincia a inizio testo o a inizio riga (come liste_json); tagliato = nessun elenco."""
     for x in reversed(storia):
         if x.get("role") != "tool":
             continue
@@ -1547,8 +1712,24 @@ def _elenco_intorno(storia) -> list:
             if isinstance(el, list):
                 voci = [v for v in el if isinstance(v, dict) and isinstance(v.get("n"), int) and str(v.get("cosa") or "").strip()]
                 if voci:
-                    return voci
-    return []
+                    return d, voci
+    return {}, []
+
+
+def _elenco_intorno(storia) -> list:
+    """Le voci dell'ultimo esito di osint_intorno nella storia, [] se non c'e'."""
+    return _esito_intorno(storia)[1]
+
+
+def _esito_del_turno(storia):
+    """(esito, voci) dell'ultimo esito di strumento della storia se e' di osint_intorno e nessun messaggio utente viene dopo (la
+    risposta che l'utente ha sotto gli occhi racconta quell'esito); ({}, []) altrimenti."""
+    for k in range(len(storia) - 1, -1, -1):
+        if storia[k].get("role") == "user":
+            break
+        if storia[k].get("role") == "tool":
+            return _esito_intorno(storia[k:k + 1])
+    return {}, []
 
 
 def _voce_della_riga(riga: str, elenco: list):
@@ -1580,10 +1761,16 @@ def scelta_intorno(storia, dom: str):
         return None
     frase, n = ordinali[0]
     serie = _serie_ultima_risposta(storia)
-    if not serie or not (n == 0 or n in serie):
-        return None
     elenco = _elenco_intorno(storia)
-    if not elenco:
+    if not serie and len(elenco) == 1 and elenco[0].get("id"):
+        # D1 Q4 (VERIFICA #1434): un elenco di UNA voce con id, scritto "1. ...": "la prima" deve centrare e segnare quella voce.
+        # Senza id non c'e' niente da centrare: ci pensa frase_scelta_elenco (frase del codice).
+        serie = _serie_ultima_risposta(storia, 1)
+        if (not serie and n in (0, 1) and not re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", frase)
+                and _esito_del_turno(storia)[1] and not _chiede_una_quantita(storia)):
+            # scritto in tabella, senza serie numerata: con una voce sola "la prima" non puo' essere altra cosa (mai un numero nudo)
+            return {"frase": frase, "i": 1, "voce": elenco[0]}
+    if not serie or not (n == 0 or n in serie) or not elenco:
         return None
     i = max(serie) if n == 0 else n
     voce = _voce_della_riga(serie[i], elenco)
@@ -1638,11 +1825,244 @@ def applica_scelta_intorno(p: dict, dom: str, fl) -> dict:
     riga = fatta[1]
     c = str(m[k].get("content") or "")
     if "Hints for this request:" in c:
-        c = re.sub(r"(?m)^- The user's \"" + re.escape(sc["frase"]) + r"\" is item .*\n?", "", c, count=1)
+        c = re.sub(r"(?m)^- The user's \"" + re.escape(sc["frase"]) + r"\" (?:is item|points at an item) .*\n?", "", c, count=1)
         m[k]["content"] = c.replace("Hints for this request:\n", "Hints for this request:\n" + riga + "\n", 1)
     else:
         _prima_della_domanda(m, dom, "Hints for this request:\n" + riga + "\n\n")
     return p
+
+
+# ── Q11/Q12 (LEAD #1406, VERIFICA D1 dal vivo, Catania): "la 2" e "e la prima?" dopo un elenco di osint_intorno che il modello ha
+# scritto in TABELLA. Senza una serie numerata nell'ultima risposta scelta_intorno non agisce: il 2B parafrasava ("non sono in grado di
+# chiarire il riferimento") o rilanciava uno strumento a caso (osint_intorno, osint_telecamere). Qui la frase la scrive il CODICE,
+# dai dati dell'esito, e solo dove e' certa: la voce non ha un punto sulla mappa, o il numero non e' nella pagina dell'elenco.
+_MARCA_FRASE = "Answer with exactly this sentence, written by the code"
+
+
+def frase_scelta_elenco(messaggi, dom: str, fl) -> str:
+    """La frase del codice per "la N" / "e la prima?" dopo un esito di osint_intorno scritto in tabella, "" se non e' il caso. Pura
+    (sta fuori da trasforma: il banco non cambia). Solo con certezza: (1) un solo ordinale in un messaggio breve, mai un numero
+    nudo; (2) l'ultimo esito di strumento, nello STESSO turno dell'ultima risposta, e' un elenco di osint_intorno; (3) l'ultima
+    risposta non ha una serie numerata (se c'e', tocca a scelta_intorno) e non chiede una quantita'. Una voce con id resta al
+    modello (righe_storia gli da' l'id). Voce senza id = conteggio o nota senza posizione: lo dice, con la voce. Numero fuori dalla
+    pagina: lo dice, con le voci mostrate e quante restano fuori."""
+    if "storia" not in fl:
+        return ""
+    ordinali = ordinali_domanda(dom)
+    if (len(ordinali) != 1 or len(str(dom or "").split()) > _SCELTA_MAX_PAROLE
+            or re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", ordinali[0][0])):
+        return ""
+    storia = storia_prima(messaggi or [])
+    if _serie_ultima_risposta(storia) or _chiede_una_quantita(storia):
+        return ""
+    esito, voci = _esito_del_turno(storia)  # l'ultimo esito di strumento, e solo se nessun messaggio utente viene dopo
+    if not voci:
+        return ""
+    n = ordinali[0][1]
+    lo, hi = min(v["n"] for v in voci), max(v["n"] for v in voci)
+    i = hi if n == 0 else n
+    voce = next((v for v in voci if v["n"] == i), None)
+    en = lingua(dom) == "en"
+    if voce is not None:
+        if voce.get("id"):
+            return ""
+        dove = ", ".join(str(voce[c]) for c in ("fonte", "quando") if voce.get(c))
+        cosa = str(voce["cosa"]).rstrip(". ")
+        if en:
+            return f"Item {i} has no point on the map, so I did not center or mark anything: {cosa}" + (f" (source: {dove})." if dove else ".")
+        return f"La voce {i} non ha un punto sulla mappa, quindi non ho centrato ne' segnato niente: {cosa}" + (f" (fonte: {dove})." if dove else ".")
+    altri = esito.get("altri") if isinstance(esito.get("altri"), int) and esito["altri"] > 0 else 0
+    righe = "".join(f"\n{v['n']}. {v['cosa']}" for v in voci) if len(voci) <= 3 else ""
+    if en:
+        return (f"Item {i} is not in the last list, which shows " + (f"only item {lo}" if lo == hi else f"items {lo} to {hi}")
+                + (f"; {altri} more are left out, ask me for the others to see them" if altri else "") + "." + righe)
+    return (f"La voce {i} non c'e' nell'ultima lista, che mostra " + (f"solo la voce {lo}" if lo == hi else f"le voci da {lo} a {hi}")
+            + (f"; altre {altri} restano fuori, chiedimi le altre per vederle" if altri else "") + "." + righe)
+
+
+def applica_frase_scelta(p: dict, dom: str, fl) -> dict:
+    """Dopo trasforma, solo dal vivo: con una frase del codice (frase_scelta_elenco) il giro non ha strumenti (il 2B non puo' piu'
+    andare a osint_telecamere) e la riga gli ordina di dire quella frase; a fine giro agent_loop la rimette come risposta."""
+    frase = frase_scelta_elenco(p.get("messages") or [], dom, fl)
+    m = p.get("messages") or []
+    k = _turno_utente(m)
+    if not frase or k is None or _MARCA_FRASE in str(m[k].get("content") or ""):
+        return p
+    p.pop("tools", None)
+    p.pop("tool_choice", None)
+    riga = f"- {_MARCA_FRASE}, and nothing else (no tool, no rewording): {frase}"
+    c = str(m[k].get("content") or "")
+    if "Hints for this request:" in c:
+        c = re.sub(r"(?m)^- The user's \"[^\"\n]*\" (?:is item|points at an item) .*\n?", "", c, count=1)
+        m[k]["content"] = c.replace("Hints for this request:\n", "Hints for this request:\n" + riga + "\n", 1)
+    else:
+        _prima_della_domanda(m, dom, "Hints for this request:\n" + riga + "\n\n")
+    return p
+
+
+# ── Rete sul testo di fine turno (LEAD #1435 (2)(3), VERIFICA D1 Q3/Q8/Q10): cio' che il codice sa con certezza non lo riscrive
+# il 2B. Fuori da trasforma (vv7 a 0); toglie solo frasi che il codice ridice con le stesse voci, quindi nessun dato in meno (D3).
+def _esiti_del_turno(messaggi) -> list:
+    """Il testo degli strumenti del turno in corso (dopo il messaggio utente vero), dal piu' vecchio."""
+    k = _turno_vero(messaggi or [])
+    if k is None:
+        return []
+    return [str(x.get("content") or "") for x in messaggi[k + 1:] if x.get("role") == "tool"]
+
+
+def _esito_json(t: str, *chiavi):
+    """Il primo oggetto JSON a inizio riga del testo di uno strumento che ha tutte le `chiavi`, None se non c'e'."""
+    for a in [m.start() for m in re.finditer(r"(?m)^\{", t)][:3]:
+        try:
+            d, _fine = json.JSONDecoder().raw_decode(t[a:])
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(d, dict) and all(c in d for c in chiavi):
+            return d
+    return None
+
+
+def _con_blocco(testo: str, blocco: str) -> str:
+    """Il blocco in coda alla risposta, prima dell'ultima riga se e' la domanda che chiude ("quale numero vuoi?")."""
+    righe = str(testo).rstrip().split("\n")
+    if len(righe) > 1 and "?" in righe[-1]:
+        return "\n".join(righe[:-1]).rstrip() + "\n\n" + blocco + "\n\n" + righe[-1].strip()
+    return str(testo).rstrip() + "\n\n" + blocco
+
+
+def _frasi_di_riga(riga: str) -> list:
+    return [f for f in re.split(r"(?<=[.!?])\s+", riga) if f.strip()]
+
+
+_RESTA_FRASE = re.compile(r"(?i)\b(?:restan\w*|rimanent\w*|rimast\w*|non\s+(?:mostrat\w*|elencat\w*|visualizzat\w*)"
+                          r"|remain\w*|not\s+(?:shown|listed)|left\s+out)\b|\baltr[ei]\b[^.!?\n]{0,40}\bfuori\b")
+
+
+# REVISORE #1465 (a): cade solo una frase che parla di quel che NON e' sullo schermo (classifica, elenco, altre regioni) e non del
+# rischio: "Restano 120 regioni a rischio medio, 40 a rischio alto." e' un dato vero e resta, come "restano aggiornati ogni 15 minuti".
+_DEL_RESTO = re.compile(r"(?i)\b(?:region\w*|classifica\w*|list[ae]|elenc\w*|posizion\w*|altre|altri|others?|rest[oi]|rank\w*|more)\b")
+_DEL_RISCHIO = re.compile(r"(?i)\b(?:rischi\w*|risk\w*|punteggi\w*|scor[ei]\w*|livell\w*|levels?|alt[ao]|medi[ao]|bass[ao]|high|medium|low"
+                          r"|critic\w*)\b")
+
+
+def _resto_rischio(messaggi):
+    """(left_out, shown, offset) dell'ultima classifica di osint_rischio del turno; (0, 0, 0) se non c'e'."""
+    for t in reversed(_esiti_del_turno(messaggi)):
+        if re.search(r'"azione"\s*:\s*"classifica"', t):
+            m, s, o = (re.search(rf'"{c}"\s*:\s*(\d+)', t) for c in ("left_out", "shown", "offset"))
+            return (int(m[1]) if m else 0), (int(s[1]) if s else 0), (int(o[1]) if o else 0)
+    return 0, 0, 0
+
+
+def rete_rischio(messaggi, domanda: str, testo: str) -> str:
+    """D3 sulla classifica di osint_rischio (D1 Q8): "altre N restano fuori" lo dice sempre il codice, col numero vero. Le frasi del
+    modello che dicono quante restano con un altro numero (le 486 di una sottrazione sbagliata) cadono. Senza `left_out`: com'e'."""
+    n, mostrate, da = _resto_rischio(messaggi)
+    if n <= 0 or not str(testo or "").strip():
+        return testo
+    tn, righe = str(n), []
+    for riga in str(testo).split("\n"):
+        tenute = [f for f in _frasi_di_riga(riga)
+                  if not (_RESTA_FRASE.search(f) and _DEL_RESTO.search(f) and not _DEL_RISCHIO.search(f)
+                          and not re.search(r"\d[.,]\d", f) and (c := re.findall(r"\b\d{2,5}\b", f)) and tn not in c)]
+        if len(tenute) != len(_frasi_di_riga(riga)):
+            riga = re.match(r"\s*", riga)[0] + " ".join(t.strip() for t in tenute)
+            if not riga.strip():
+                continue
+        righe.append(riga)
+    nuovo = "\n".join(righe)
+    if any(_RESTA_FRASE.search(f) and re.search(rf"\b{tn}\b", f) for f in _frasi_di_riga(nuovo.replace("\n", " "))):
+        return nuovo
+    # Il numero letto e' quello dell'esito, non quante ne ha scritte il modello: "ho letto", mai "questa lista ne mostra".
+    if lingua(domanda) == "en":
+        letto = (f"I read ranks {da + 1} to {da + mostrate}" if da else f"I read the top {mostrate}") if mostrate else ""
+        blocco = (letto + "; " if letto else "") + f"{n} more are left out: ask me for the others to see them."
+        blocco = blocco[0].upper() + blocco[1:]
+    else:
+        letto = (f"Ho letto le posizioni da {da + 1} a {da + mostrate}" if da else f"Ho letto le prime {mostrate}") if mostrate else ""
+        blocco = (letto + " della classifica; " if letto else "") + f"altre {n} regioni restano fuori: chiedimi le altre per vederle."
+        blocco = blocco[0].upper() + blocco[1:]
+    return _con_blocco(nuovo, blocco)
+
+
+_RIGA_VOCE = re.compile(r"^[\s|>*_#\-•]{0,8}\d{1,2}\b")
+_DA_NON_TOCCARE = re.compile(r"(?i)\b(?:sicur\w+|safe\w*|affidabil\w*|garanz\w*|decisione|prevedon\w*|domani|previsione)\b")
+_GAP_SOLA = re.compile(r"(?i)^(?:non\s+(?:[eè]|e['’])\s+possibile\s+controllar\w*|non\s+controllabil\w*|non\s+ho\s+dati)\b[^\d]*$")
+_INTESTA_GAP = re.compile(r"(?i)^(?:cosa\s+manca|manca|mancano|mancanze|non\s+controllabil\w*|non\s+ho\s+dati|niente\s+entro"
+                          r"|controllato|nessun\w*\s+(?:dato|risultato)|fonti\s+senza\s+dati)\b")
+
+
+def _stelo(etichetta: str) -> str:
+    """'conflitto (liveuamap)' -> 'conflitt': il nome della fonte come lo scrive il modello (singolare, plurale, senza la parentesi)."""
+    b = re.sub(r"\s*\(.*", "", str(etichetta)).strip().lower()
+    return b[:-1] if len(b) > 4 and b[-1] in "aeio" else b
+
+
+def _e_intestazione_gap(riga: str) -> bool:
+    t = re.sub(r"[\s|>*_#\-•]+", " ", riga).strip()
+    return bool(t) and t.endswith(":") and len(t.split()) <= 8 and bool(_INTESTA_GAP.match(t))
+
+
+def rete_intorno(messaggi, domanda: str, testo: str) -> str:
+    """D1 Q3/Q10: "niente entro 50 km" (controllato, vuoto) e "non controllabile" (la fonte non da' dati) sono cose diverse e il 2B le
+    scambiava (anche nei "mancano"). Prima pagina dell'elenco, domanda italiana: le righe che nominano una di quelle fonti (e le loro
+    intestazioni) cadono, le due frasi `da_dire` del codice, con le stesse fonti, vanno in coda. Una risposta che ha gia' le due frasi
+    com'e' resta com'e'. Voci numerate, frasi di cautela ("non e' un controllo di sicurezza") e chiusura non si toccano."""
+    if lingua(domanda) != "it" or not str(testo or "").strip():
+        return testo
+    d = next((x for x in (_esito_json(t, "raggio_km", "centro") for t in reversed(_esiti_del_turno(messaggi))) if x), None)
+    dire = str((d or {}).get("da_dire") or "").strip()
+    if not dire:
+        return testo
+    el = d.get("elenco") if isinstance(d.get("elenco"), list) else []
+    if el and not (isinstance(el[0], dict) and el[0].get("n") == 1):  # pagine dopo la prima: le due liste le ha gia' dette la prima
+        return testo
+    if " ".join(dire.split()) in " ".join(str(testo).split()):
+        return testo
+    steli = [s for s in (_stelo(e) for e in list(d.get("niente_entro") or []) + list(d.get("mancano") or [])) if len(s) >= 5]
+    if not steli:
+        return testo
+    cerca = re.compile("|".join(r"(?<!\w)" + re.escape(s) for s in steli), re.I)
+
+    def da_togliere(f: str) -> bool:
+        if _DA_NON_TOCCARE.search(f):
+            return False
+        if _GAP_SOLA.match(f.strip(" *_|")) and len(f.split()) <= 8:  # "Non e' possibile controllare ora." dopo una lista tolta
+            return True
+        nomi = {m[0].lower() for m in cerca.finditer(f)}
+        return len(nomi) >= 2 or (len(nomi) == 1 and bool(re.match(r"^[\s|>*_#]*[-•*]\s", f)) and len(f.split()) <= 8)
+
+    righe = []
+    for riga in str(testo).split("\n"):
+        if _RIGA_VOCE.match(riga):
+            righe.append(riga)  # voce numerata (anche riga di tabella "| **1** |"): mai toccata
+            continue
+        if _e_intestazione_gap(riga):
+            continue
+        if riga.lstrip().startswith("|"):  # riga di tabella: o e' una riga di fonti o e' un'altra
+            if not da_togliere(riga):
+                righe.append(riga)
+            continue
+        tenute = [f for f in _frasi_di_riga(riga) if not da_togliere(f)]
+        if len(tenute) == len(_frasi_di_riga(riga)):
+            righe.append(riga)
+        elif tenute:
+            righe.append(re.match(r"\s*", riga)[0] + " ".join(t.strip() for t in tenute))
+    nuovo = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    return _con_blocco(nuovo, dire) if nuovo else dire
+
+
+def rete_esiti(messaggi, domanda: str, testo: str, fl=None) -> str:
+    """Le due reti sul testo di fine turno (osint_rischio: quante restano fuori; osint_intorno: niente entro / non controllabile). Un
+    aiuto: se fallisce resta il testo del modello."""
+    fl = flag() if fl is None else fl
+    for flag_, rete in (("rete_rischio", rete_rischio), ("rete_intorno", rete_intorno)):
+        if flag_ in fl:
+            try:
+                testo = rete(messaggi, domanda, testo)
+            except Exception:  # noqa: BLE001
+                pass
+    return testo
 
 
 def data_italiana(testo: str) -> str:
@@ -2013,10 +2433,11 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(_sar3(dom)[1])
         if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in p.get("tools") or []):
             righe.append(RICETTA_MERCATI)
+        righe += [r for r in (riga_accesso_mappa(dom, fl), riga_tutto(dom, fl)) if r]  # M9 chunk 3: U81, U90
         if "chiedi" in fl and any(_nome(t) == "ask_user" for t in p.get("tools") or []) and deittico_senza_appoggio(dom, m, fl):
             righe.append(RICETTA_CHIEDI)  # LOTTO 0 S5: un posto o un elenco che non si hanno = ask_user, non un dato inventato
         if "storia" in fl and k is not None:  # LOTTO 0 S2: ordinali e risposte brevi dalla storia, prima del turno in corso
-            righe += righe_storia(m, dom)
+            righe += righe_storia(m, dom, fl)
         if righe and k is not None and "Hints for this request:" not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, "Hints for this request:\n" + "\n".join(righe) + "\n\n")
     if "confine" in fl:  # per ultimo: l'etichetta resta attaccata alla frase dell'utente
@@ -2048,8 +2469,12 @@ def applica_payload(payload: dict) -> dict:
         if valori:
             nascondi_valori_nei_messaggi(p.get("messages") or [], valori)
     try:  # #1273: "la 2" dopo un elenco di osint_intorno = il codice muove la mappa e dice al modello cosa ha fatto
-        return applica_scelta_intorno(p, dom, fl)
+        p = applica_scelta_intorno(p, dom, fl)
     except Exception:  # noqa: BLE001 - un aiuto, mai un giro rotto: senza, resta la riga di righe_storia
+        pass
+    try:  # Q11/Q12: lo stesso "la 2" con l'elenco scritto in tabella: voce senza punto o numero fuori pagina = frase del codice
+        return applica_frase_scelta(p, dom, fl)
+    except Exception:  # noqa: BLE001
         return p
 
 
@@ -2150,6 +2575,14 @@ def serve_obbligo(domanda: str, testo: str, esteso: bool = False, chiedi: bool =
     # costringerlo a chiamare qualcosa faceva scegliere mcp__windows__App e il testo buono finiva sotto una carta di approvazione
     if fl and "chiave" in fl and chiave_in_chat(domanda):
         return False
+    # Q11/Q12 (REVISORE #1437): con "mostrami la prima" il giro dice la frase scritta dal codice ("non ho centrato ne' segnato niente...",
+    # le righe "1. ..."): non e' un rifiuto ne' dei passi da fare, e un giro in piu' sarebbe solo una chiamata al modello sprecata
+    if fl and messaggi:
+        try:
+            if frase_scelta_elenco(messaggi, domanda_del_turno(messaggi) or domanda, fl):
+                return False
+        except Exception:  # noqa: BLE001 - un aiuto: se fallisce vale la regola di prima
+            pass
     return bool(_AZIONE.search(str(domanda or "")) and ("?" in t or _FATTO.search(t) or _PASSI.search(t)
                                                         or (esteso and _RIFIUTO.search(t))))
 

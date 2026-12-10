@@ -149,7 +149,8 @@ _AIUTO_EVIDENZIA = (
     "osint_mappa evidenzia takes ids that came from a previous tool result in this "
     "conversation (for example `gdelt:32e4e3`, or the `id` of a contract from "
     "fin_appalti), or a place name with azione='centra'. Stock tickers and company "
-    "names are not map ids. To draw a chart, do not call a tool: answer with a "
+    "names are not map ids. To put a position given as coordinates on the map, call "
+    "azione='centra' with lat and lng. To draw a chart, do not call a tool: answer with a "
     "```chart fenced block."
 )
 
@@ -307,14 +308,33 @@ class NotizieTool(_Base):
         return _consegna(r)
 
 
+def _leggi_militare(r: Dict[str, Any]) -> str:
+    """U84, U89, U76 (VERIFICA T27 chunk 3): somme che non tornano (328/336/224/112), un raggio di 50 km inventato, 'quota 4 572
+    km' (e' in metri), 176 navi civili accanto a 'nessuna nave' (raggi diversi), nessuna ora. Il dato e' gia' tutto nel risultato."""
+    centro = r.get("centro") if isinstance(r.get("centro"), dict) else None
+    area = (f"The counts cover {centro.get('raggio_km')} km around {centro.get('nome')} (centro.raggio_km): say that radius, "
+            "never another one." if centro else "No centro: the counts are for the whole world.")
+    return ("totali.di_cui_militari_o_governativi is THE count to give (tracked aircraft with an alert, military or government). "
+            "voli_militari_da_adsb is another feed that may include the same aircraft: never add the totals together, never "
+            "write a grand total, never split the main count into parts that do not sum to it. Give the time (ora_utc) with "
+            f"the count. quota_m is metres, not km. {area} Civilian ships and aircraft (navi_civili_escluse, "
+            "esclusi_perche_civili) are in that same radius: they exist, this tool only does not list them; if a reading of a "
+            "smaller radius (osint_zona) found none, say both radii instead of 'no ships'. For anomalies the radar sees "
+            "(osint_sar), this tool says nothing: never answer 'no radar anomalies' from it.")
+
+
 class MilitareTool(_Base):
     def run(self, a, ctx):
+        from src import harness_v7
         from src.shadowbroker import briefing
-        return _consegna(briefing.militare(
+        r = briefing.militare(
             luogo=a.get("luogo") or a.get("_testo"),
             raggio_km=_raggio_chiesto(a.get("raggio_km"), 10, 10000),
             quanti=int(_numero(a.get("quanti"), 15, 3, 40)),
-        ))
+        )
+        if "zona2" in harness_v7.flag() and isinstance(r, dict) and "totali" in r:
+            r["leggi_cosi"] = _leggi_militare(r)
+        return _consegna(r)
 
 
 class AllerteTool(_Base):
@@ -721,6 +741,12 @@ class MappaTool(_Base):
         azione = str(a.get("azione") or "").strip().lower()
         client = get_client()
 
+        if (azione in ("evidenzia", "highlight") and a.get("lat") is not None and a.get("lng") is not None
+                and not (a.get("ids") or a.get("id") or a.get("_testo"))):
+            # 10 dic, caso Milano: evidenzia con soli lat/lng usciva exit_code=1 (non ha id da accendere) e costava un giro.
+            # Chi da' una posizione vuole quel posto sulla mappa: lo fa centra, con lo stesso esito che il modello sa leggere.
+            azione = "centra"
+
         if azione in ("centra", "focus", "vola"):
             try:
                 bounds = _bounds_chiesti(a.get("bounds"))
@@ -916,6 +942,15 @@ class MappaTool(_Base):
             fuori = {"azione": "evidenzia", "quanti": len(punti),
                      "evidenziati": [{"id": p["id"], "etichetta": p["etichetta"]}
                                      for p in punti]}
+            from src import harness_v7
+            if "segni2" in harness_v7.flag():  # U76: ids di eventi gdelt accesi per "le navi" e detti navi
+                for v in fuori["evidenziati"]:
+                    v["tipo"] = v["id"].split(":", 1)[0] if ":" in v["id"] else "?"
+                fuori["leggi_cosi"] = ("tipo = the layer each id comes from (gdelt = news events, ships = ships, "
+                                       "tracked_flights and military_flights = aircraft). Tell the user exactly WHAT you lit "
+                                       "(its tipo and etichetta). If it is not what they asked for (for example events when "
+                                       "they asked for ships), say so: never call events 'ships'. Ids for ships come only from "
+                                       "the ships a tool listed; if none were listed, there is nothing to highlight.")
             if non_risolti:
                 fuori["non_trovati"] = non_risolti
             fuori["esito"] = r
@@ -1320,6 +1355,33 @@ def _rischio_etichetta(c, a: Dict[str, Any]) -> Dict[str, Any]:
                        "so. A label is a human judgement of what really happened.")})
 
 
+def _dossier_letto(reg, d):
+    """U88 (VERIFICA, 10 dic): il dossier di una regione senza segnali diventava "rischio medio-basso" (e' il valore di partenza
+    del modello) e due grappoli di altri paesi erano presentati come del Sudan. Il dato resta tutto: ogni grappolo prende
+    `della_regione`, e `leggi_cosi` dice cosa e' il numero. Solo con rischio2. Ritorna (dossier, leggi_cosi o None)."""
+    from src import harness_v7
+    if "rischio2" not in harness_v7.flag() or not isinstance(d, dict) or d.get("enabled") is False:
+        return d, None
+    chiave = str(reg).strip().lower()
+    d = dict(d)
+    rischi = d.get("domain_risks") if isinstance(d.get("domain_risks"), dict) else {}
+    leggi = ""
+    if not d.get("recent_signals") and rischi and len(set(rischi.values())) == 1:
+        leggi = (f"{reg}: recent_signals is empty and every domain_risks value is equal = the model has NO data on this region. "
+                 "The number is the model's fixed starting value, the same for every region without signals, NOT a measured "
+                 "risk: never call it low, medium-low or moderate, never turn the domains into 'tensions' or 'potential' risks, "
+                 "never conclude anything about the real situation. Say the model has no signal on it. The model's regions are "
+                 "lat,lng points: for a country, osint_rischio azione='classifica' lists them (vicino_a = a nearby town).")
+    grappoli = [x for x in d.get("herding_clusters") or [] if isinstance(x, dict)]
+    if grappoli:
+        d["herding_clusters"] = [dict(x, della_regione=chiave in (x.get("members") or []) or chiave in (x.get("regions") or []))
+                                 for x in grappoli]
+        leggi += (" herding_clusters are the model's clusters of the WHOLE map, not of this region: della_regione false = "
+                  f"'{reg}' is not in it, so it is somewhere else (name it by its coordinates) or leave it out; never present "
+                  "it as the region's, its coordinates are not the region's.")
+    return d, leggi.strip() or None
+
+
 class RischioTool(_Base):
     """Modello di rischio geopolitico (GT analytics). Facciata sui comandi gt_*.
 
@@ -1347,7 +1409,11 @@ class RischioTool(_Base):
                 if not reg:
                     return _errore("osint_rischio dossier: serve una regione")
                 d = c.comando("gt_dossier", {"region": str(reg)}, timeout=30)
-                return _consegna({"azione": "dossier", "regione": reg, "dossier": d})
+                d, leggi = _dossier_letto(reg, d)
+                fuori = {"azione": "dossier", "regione": reg, "dossier": d}
+                if leggi:
+                    fuori["leggi_cosi"] = leggi
+                return _consegna(fuori)
             if azione in ("ricalcola", "analizza", "aggiorna"):
                 d = c.comando("gt_analyze", {}, timeout=60)
                 return _consegna({"azione": "ricalcola", "risultato": d})
@@ -1825,6 +1891,10 @@ _LEGGI_FREQUENZE = ("The plan lists the bands from cited listings (schedules cha
                     "'come_averli' (same question with da=...). 'orari_utc' are the UTC times of a shortwave station from the "
                     "EiBi schedule (it changes every season, some transmissions are off air): say 'according to the EiBi "
                     "schedule', never that it is on air now; '+N altre' = more time slots exist.")
+_LEGGI_FREQUENZE4 = (" A voce with kiwisdr = 'si' is HF (0-30 MHz): a KiwiSDR can receive it (azione='ricevitori' with that "
+                     "freq_khz, then 'misura' for a reading); 'in parte' = only its HF frequencies; 'no' = VHF/UHF, outside a "
+                     "KiwiSDR. When the user asks what can be heard, say which entries are HF and which are VHF/UHF, never leave "
+                     "the VHF/UHF ones out in silence.")
 _MAX_FREQ_ORARI = 6  # frequenze con gli orari, per voce: le altre si chiedono con freq_khz
 _MAX_FASCE = 3  # fasce orarie per frequenza: le altre sono dette ("+N altre")
 _LEGGI_SCANNER = ("Scanner feeds (OpenMHz/Broadcastify) near the place: networks of public services, rete privata. Say in one "
@@ -1870,8 +1940,37 @@ def _banda_testo(b: Any) -> str:
     return "non dichiarata"
 
 
+_POSIZIONE_MAPPA = ("the place is the center of the map the user has open: say 'vicino a dove stai guardando sulla mappa', never "
+                    "a city you picked, never 'your position'")
+_QUI_RADIO = {"qui", "qua", "here", "vista", "mappa", "map", "view", "dove sto guardando", "qui vicino", "vicino a me", "near me",
+              "nearby", "intorno a me", "attorno a me"}
+_SENZA_POSIZIONE = ("serve un luogo (nome o 'lat,lng'): the user has no map open, so nothing says where they are. Ask ONE short "
+                    "question once ('In che citta' sei?'); never 'Type the place', never name this tool, and do not ask again "
+                    "if the user already named a place in this conversation: use it")
+
+
+def _punto_radio(c, a: Dict[str, Any]):
+    """radio4 (RA5/RA6/RA8): 'qui', 'vicino a me' o nessun luogo = il centro della mappa aperta (get_view_state, sola lettura);
+    prima 'qui' veniva geocodificato come un nome di citta'. Mappa chiusa o vecchia = si chiede UNA volta dove, mai un centro di
+    default. Senza il flag resta `_punto_da`."""
+    from src import harness_v7
+    luogo = str(a.get("luogo") or "").strip()
+    if ("radio4" not in harness_v7.flag() or a.get("lat") is not None or a.get("lng") is not None or a.get("_testo")
+            or (luogo and luogo.lower() not in _QUI_RADIO)):
+        return _punto_da(a)
+    try:
+        v = vista_leggibile(c.comando("get_view_state", {}, timeout=8))
+    except Exception:
+        raise ValueError(_SENZA_POSIZIONE)
+    centro = (v.get("vista") or {}).get("center") or {}
+    if v.get("vecchia") or not isinstance(centro.get("lat"), (int, float)) or not isinstance(centro.get("lng"), (int, float)):
+        raise ValueError(_SENZA_POSIZIONE)
+    a["_dalla_mappa"] = True
+    return float(centro["lat"]), float(centro["lng"])
+
+
 def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
-    pt = _punto_da(a)
+    pt = _punto_radio(c, a)
     if pt is None:
         raise ValueError("serve un luogo (nome o 'lat,lng')")
     lat, lng = pt
@@ -1917,6 +2016,8 @@ def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
         out["fuori_banda"] = (f"{freq:g} kHz is above 30 MHz: a KiwiSDR cannot receive it, a VHF/UHF receiver is needed; "
                               "say so, do not offer a KiwiSDR for it")
     out["leggi_cosi"] = _LEGGI_RICEVITORI
+    if a.get("_dalla_mappa"):
+        out["posizione"] = _POSIZIONE_MAPPA
     if voci:
         out["mappa"] = _ricevitori_sulla_mappa(c, voci, lat, lng)
     return out
@@ -1959,10 +2060,14 @@ def _ricevitori_sulla_mappa(c, voci: list, lat: float, lng: float) -> Dict[str, 
                 "nota": "the map did not answer: the receivers are NOT shown on it, say only that the list is here"}
     if "highlight" not in non_riusciti:
         _segni_messi(punti, 300)
+    # #1283 (REVISORE): il livello e la vista sono passi a parte; se uno cade e il segno riesce, la nota non dice "il livello e' acceso"
+    livello = ("the KiwiSDR layer is on and the receivers are" if "set_layers" not in non_riusciti else
+               "the KiwiSDR layer could NOT be turned on (do not say it is on), but the receivers are")
+    vista = "" if "map_focus" not in non_riusciti else " The view was not moved to the area: the user may have to pan the map."
     esito: Dict[str, Any] = {"segnati": len(punti) if "highlight" not in non_riusciti else 0,
-                             "nota": ("the KiwiSDR layer is on and the receivers are marked on the user's ShadowBroker map with "
+                             "nota": (f"{livello} marked on the user's ShadowBroker map with "
                                       "the same numbers as the list (marks stay about 5 minutes); the user picks one there "
-                                      "or from the list. Say so in one short sentence."
+                                      f"or from the list. Say so in one short sentence.{vista}"
                                       if "highlight" not in non_riusciti else
                                       "some map steps failed (see non_riusciti): say only what worked")}
     if non_riusciti:
@@ -1990,6 +2095,7 @@ _COSA_PAESE = (  # (codice ITU come nel piano, parole): solo nazioni che hanno v
     ("UKR", r"ucrain\w+|ukrain\w+"), ("ROU", r"romen\w+|romania"), ("GRC", r"grec\w+|grecia|greek|greece"),
     ("CVA", r"vatican\w+"), ("HOL", r"olandes\w+|olanda|dutch|netherlands"), ("IND", r"indian\w+|india"))
 _COSA_PAESE_RX = tuple((cod, re.compile(r"(?i)\b(?:" + p + r")\b")) for cod, p in _COSA_PAESE)
+_CANALI_NEL_NOME = re.compile(r"(?i)\b(?:channel|canale)\s+\d+\b.*\b(?:channel|canale)\s+\d+\b")
 _COSA_STRANIERA = re.compile(r"(?i)\b(?:radio\s+(?:straniere?|estere?|internazionali)|(?:foreign|international)\s+(?:radio|stations?)"
                              r"|onde\s+(?:corte|medie|lunghe)|short\s*wave|broadcast\w*)\b")
 
@@ -2015,8 +2121,9 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
     cat = str(a.get("categoria") or a.get("category") or "").strip()
     freq = _radio_khz(a.get("freq_khz"))
     nota_cosa, paese = "", None
+    r4 = "radio4" in harness_v7.flag()
     cosa = _pulito(a.get("cosa"), 80)
-    if cosa and not cat and freq is None and "radio4" in harness_v7.flag():
+    if cosa and not cat and freq is None and r4:
         cat, paese, nota_cosa = _cosa_radio(cosa)
     if cat:
         par["category"] = cat
@@ -2063,9 +2170,16 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
         numeri = [x for x in (fr if isinstance(fr, list) else []) if isinstance(x, (int, float)) and not isinstance(x, bool)]
         if numeri and min(numeri) > _KIWISDR_MAX_KHZ:
             v["kiwisdr"] = "no: sopra i 30 MHz, serve un ricevitore VHF/UHF"
+        elif numeri and r4:  # RA1/RA3 (M9): HF e VHF si distinguono dal DATO, non dal ragionamento del modello
+            v["kiwisdr"] = ("si: HF sotto i 30 MHz, lo riceve un KiwiSDR" if max(numeri) <= _KIWISDR_MAX_KHZ else
+                            "in parte: un KiwiSDR riceve solo le frequenze sotto i 30 MHz, quelle sopra no (VHF/UHF)")
         if not breve:
             v["cosa"] = _pulito(e.get("what"), 220)
             v["fonte"] = _pulito(e.get("source"), 120)
+        elif r4 and _CANALI_NEL_NOME.search(str(e.get("name") or "")) and e.get("what"):
+            # RA9 (M9): "channel 16 and channel 70" con [156525, 156800] in ordine crescente: senza il `what` il modello abbina per
+            # posizione e scambia i due canali; con piu' di 8 voci il `what` cadeva
+            v["cosa"] = _pulito(e.get("what"), 220)
         # gli orari (EiBi) servono quando la domanda li chiede (freq_khz) o le voci sono poche; sopra 8 voci senza freq_khz
         # restano fuori e `dettagli` lo dice
         orari = _orari_utc(e, freq) if (freq is not None or not breve) else None
@@ -2106,6 +2220,12 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if d.get("note"):
         out["nota"] = _pulito(d.get("note"), 300)
     out["leggi_cosi"] = _LEGGI_FREQUENZE
+    if r4:
+        out["leggi_cosi"] += _LEGGI_FREQUENZE4
+        if str(a.get("luogo") or "").strip() or a.get("lat") is not None:
+            out["luogo_ignorato"] = (f"the band plan is not per place: '{_pulito(a.get('luogo'), 40)}' did not filter anything. Each "
+                                     "entry is valid where its own name says (e.g. a Shannon VOLMET is Shannon's), never say an "
+                                     "entry is 'for' the user's city unless its name says so")
     return out
 
 
@@ -2216,7 +2336,7 @@ def _tri(v: Any):
 
 
 def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
-    pt = _punto_da(a)
+    pt = _punto_radio(c, a)
     if pt is None:
         raise ValueError("serve un luogo (nome o 'lat,lng')")
     lat, lng = pt
@@ -2363,6 +2483,8 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if d.get("status"):
         out["stato"] = _pulito(d.get("status"), 30)
     out["leggi_cosi"] = _leggi_reti(fonti)
+    if a.get("_dalla_mappa"):
+        out["posizione"] = _POSIZIONE_MAPPA
     # D3 (T49, REVISORE #1283): _consegna taglia la CODA oltre _MAX_CARATTERI, e la coda e' la parte fissa (leggi_cosi, nota,
     # non_coperto, avviso_rete, fonti) mentre le righe ISED pesano ~1000 car l'una. Si tolgono le righe dalla CODA finche' tutto
     # entra, dette in 'altri' e 'come_averli' (da=): il resto fisso arriva sempre intero, quello che manca e' contato.
@@ -2414,12 +2536,24 @@ def _num_o_none(v: Any):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _senza_ricevitore() -> str:
+    """RA2/RA8 (M9): 'si sente WWV?' arrivava qui senza ricevitore e il modello chiedeva la citta' o rispondeva 'si' a vuoto;
+    con radio4 l'errore dice la strada: ricevitori con la frequenza (luogo 'qui' = la mappa aperta se l'utente non ha detto dove)."""
+    base = "serve ricevitore: l'url o il nome esatto di uno dato da azione='ricevitori'"
+    from src import harness_v7
+    if "radio4" not in harness_v7.flag():
+        return base
+    return (base + ". Do it now, in the same turn: azione='ricevitori' with this freq_khz (luogo = the place the user gave; "
+            "'here', 'near me' or none = luogo='qui'), then the action again on the first receiver of that list. "
+            "Never answer 'yes, it is audible' without a reading, never ask the user for a receiver.")
+
+
 def _radio_misura(c, a: Dict[str, Any]) -> Dict[str, Any]:
     """UNA lettura di 2 secondi del livello di una frequenza del piano su UN ricevitore pubblico (radio_smeter di SB):
     solo ascolto, audio scartato. Il ricevitore e' quello dell'elenco di 'ricevitori' (url o nome esatto)."""
     ric = _pulito(a.get("ricevitore") or a.get("receiver"), 200)
     if not ric:
-        raise ValueError("serve ricevitore: l'url o il nome esatto di uno dato da azione='ricevitori'")
+        raise ValueError(_senza_ricevitore())
     freq = _radio_khz(a.get("freq_khz"))
     if freq is None:
         raise ValueError("serve freq_khz: una frequenza del piano (azione='frequenze'), in kHz")
@@ -2495,7 +2629,7 @@ def _radio_sintonizza(c, a: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("serve freq_khz: la frequenza in kHz (una del piano, azione='frequenze')")
     ric = _pulito(a.get("ricevitore") or a.get("receiver"), 200)
     if not ric and freq <= _KIWISDR_MAX_KHZ:  # sopra 30 MHz nessun ricevitore da scegliere: SB risponde "non richiesto"
-        raise ValueError("serve ricevitore: l'url o il nome esatto di uno dato da azione='ricevitori'")
+        raise ValueError(_senza_ricevitore())
     par: Dict[str, Any] = {"freq_khz": freq}
     if ric:
         par["receiver"] = ric

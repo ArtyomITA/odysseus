@@ -207,6 +207,17 @@ def test_ricevitori_mappa_che_non_risponde_l_elenco_resta_e_il_modello_lo_sa(mon
     assert d["mappa"]["segnati"] == 0 and list(d["mappa"]["non_riusciti"]) == ["highlight"] and "only what worked" in d["mappa"]["nota"]
 
 
+def test_ricevitori_il_livello_che_non_si_accende_non_e_detto_acceso(monkeypatch, r3):
+    """REVISORE #1283: set_layers cade, highlight riesce: i segni ci sono ma la nota non dice 'il livello e' acceso'."""
+    _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(2)}, {"set_layers": RuntimeError("no")}))
+    n = _dati(_run({"luogo": BOLOGNA}))["mappa"]
+    assert n["segnati"] == 2 and list(n["non_riusciti"]) == ["set_layers"]
+    assert "could NOT be turned on" in n["nota"] and "layer is on" not in n["nota"] and "ShadowBroker map" in n["nota"]
+    _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(2)}, {"map_focus": RuntimeError("no")}))
+    n = _dati(_run({"luogo": BOLOGNA}))["mappa"]
+    assert "layer is on" in n["nota"] and "pan the map" in n["nota"]
+
+
 def test_ricevitori_errore_di_sb_non_e_un_rifiuto(monkeypatch, r3):
     _con(monkeypatch, Finto(errori={"radio_receivers_near": RuntimeError("ShadowBroker 'radio_receivers_near': bad arguments: lat")}))
     e = _run({"luogo": BOLOGNA})["error"]

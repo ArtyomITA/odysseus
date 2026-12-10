@@ -140,7 +140,8 @@ def _supported_prose(text: str, ledger: EvidenceLedger, decision: CompletionDeci
     return prose, removed
 
 
-def completion_answer(text: str, ledger: EvidenceLedger, decision: CompletionDecision) -> tuple[str, str]:
+def completion_answer(text: str, ledger: EvidenceLedger, decision: CompletionDecision,
+                      italiano: bool = False) -> tuple[str, str]:
     """Keep explanatory prose; remove unsupported assertions and attach facts.
 
     Exit status proves neither test counts nor coverage. A bad assertion is
@@ -149,7 +150,7 @@ def completion_answer(text: str, ledger: EvidenceLedger, decision: CompletionDec
     Unverified external effects are always stated by the server, so no
     surviving prose can present a reported remote success as a verified one.
     """
-    answer, reason = _completion_answer(text, ledger, decision)
+    answer, reason = _completion_answer(text, ledger, decision, italiano)
     return _disclose(answer, ledger), reason
 
 
@@ -167,7 +168,25 @@ def _disclosure(answer: str, ledger: EvidenceLedger) -> str:
     return ('\n\n' + summary) if answer.strip() else summary
 
 
-def _completion_answer(text: str, ledger: EvidenceLedger, decision: CompletionDecision) -> tuple[str, str]:
+def _avviso_italiano(istruzione: str) -> bool:
+    """Vergilius: con l'harness v7 acceso e una domanda in italiano l'avviso e' in italiano.
+
+    Solo con VERGILIUS_HARNESS=v7 e almeno una parola italiana riconosciuta (un testo vuoto o
+    inglese resta sull'avviso inglese di sempre, che i test upstream fissano)."""
+    try:
+        from src import harness_v7 as h
+        return bool(h.attivo() and h._IT.search(istruzione or '') and h.lingua(istruzione) == 'it')
+    except Exception:
+        return False
+
+
+# Motivi che si possono dire in italiano senza perdere niente; gli altri restano com'erano.
+_MOTIVO_IT = {'Model request failed':
+              "una richiesta al modello e' fallita; quello che segue puo' essere parziale"}
+
+
+def _completion_answer(text: str, ledger: EvidenceLedger, decision: CompletionDecision,
+                       italiano: bool = False) -> tuple[str, str]:
     incomplete = decision.reason if not decision.can_complete and decision.status != CompletionStatus.AWAITING_USER else ''
     execution_required = _execution_obligation(ledger.requirements)
     prose, removed = _supported_prose(text, ledger, decision)
@@ -175,7 +194,10 @@ def _completion_answer(text: str, ledger: EvidenceLedger, decision: CompletionDe
         reason = incomplete or removed
         missing = (' Missing artifacts: ' + ', '.join(decision.missing_artifacts) + '.'
                    if decision.missing_artifacts else '')
-        notice = 'The task is incomplete: ' + reason.rstrip('.') + '.' + missing
+        if italiano and reason.rstrip('.') in _MOTIVO_IT:
+            notice = 'Compito incompleto: ' + _MOTIVO_IT[reason.rstrip('.')] + '.' + missing
+        else:
+            notice = 'The task is incomplete: ' + reason.rstrip('.') + '.' + missing
         recorded = [path for path in ledger.requirements.required_artifacts
                     if ledger._supports_artifact_claim(EvidenceKind.ARTIFACT_MUTATION, (path,))]
         if removed and recorded:
@@ -216,6 +238,7 @@ def with_completion_gate(func):
         messages = bound.get('messages') or []
         instruction = next((m.get('content', '') for m in reversed(messages)
                             if m.get('role') == 'user' and isinstance(m.get('content'), str)), '')
+        italiano = _avviso_italiano(instruction)
         context = bound.get('client_runtime_context') or {}
         requirements = requirements_from_runtime_context(context, instruction=instruction)
         from src.tool_execution import vet_workspace
@@ -337,7 +360,7 @@ def with_completion_gate(func):
             # Exhaustion limits execution; factual source synthesis can remain
             # useful and must not be replaced merely because the budget ended.
             presentation_decision = ledger.evaluate(awaiting_user=awaiting) if exhausted and not provider_error else decision
-            filtered_answer, reason = _completion_answer(answer, ledger, presentation_decision)
+            filtered_answer, reason = _completion_answer(answer, ledger, presentation_decision, italiano)
             safe_answer = _disclose(filtered_answer, ledger)
             # Evaluate each earlier draft as well as the final replacement.
             # Never replay an unsupported intermediate success claim.
@@ -347,7 +370,7 @@ def with_completion_gate(func):
             _, unsafe_draft = completion_answer(draft, ledger, presentation_decision)
             if not answer.strip() and unsafe_draft:
                 reason = reason or unsafe_draft
-                safe_answer, _ = completion_answer(draft, ledger, presentation_decision)
+                safe_answer, _ = completion_answer(draft, ledger, presentation_decision, italiano)
             if reason and _execution_obligation(requirements) and decision.can_complete and decision.status == CompletionStatus.UNVERIFIED:
                 decision = CompletionDecision(CompletionStatus.UNVERIFIED, False, reason,
                                               decision.evidence_ids, decision.missing_artifacts)

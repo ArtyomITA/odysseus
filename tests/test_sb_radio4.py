@@ -50,7 +50,7 @@ def _run(a):
 @pytest.mark.parametrize("cosa,cat", [
     ("morse", "amateur"), ("Morse code", "amateur"), ("radioamatori", "amateur"), ("radio amatori", "amateur"), ("CW", "amateur"),
     ("WWV", "time_signal"), ("segnale orario", "time_signal"), ("dcf77", "time_signal"), ("ora esatta", "time_signal"),
-    ("camionisti", "cb"), ("truckers", "cb"), ("banda cb", "cb"), ("mayday", "distress"), ("naufragio", "distress"),
+    ("camionisti", "cb"), ("truckers", "cb"), ("banda cb", "cb"), ("mayday", "distress"), ("naufragio", "distress"), ("frequenze soccorsi in mare", "distress"),
     ("meteo per gli aerei", "aero_weather"), ("volmet", "aero_weather"), ("navtex", "maritime_weather"),
 ])
 def test_cosa_sceglie_la_categoria_del_piano(monkeypatch, r4, cosa, cat):
@@ -118,6 +118,119 @@ def test_cosa_vuota_o_con_spazi_non_cambia_nulla(monkeypatch, r4):
     c = _con(monkeypatch, Finto(PIANO))
     d = _run({"cosa": "   "})
     assert c.chiamate == [("radio_band_plan", {})] and "filtrata_per" not in d
+
+
+def test_hf_e_vhf_si_distinguono_dal_dato_con_radio4(monkeypatch, r4):
+    """RA1/RA3: il KiwiSDR riceve 0-30 MHz; ogni voce dice si / in parte / no, senza il flag il campo non cambia."""
+    piano = [_voce(1, "VOLMET Shannon", category="aero_weather", range_khz=None, freqs_khz=[3413, 5505, 8957, 13264]),
+             _voce(2, "ATIS Linate", category="aero_weather", range_khz=None, freqs_khz=[118300]),
+             _voce(3, "Mista", category="distress", range_khz=None, freqs_khz=[2182, 156800]),
+             _voce(4, "CB 27 MHz", category="cb", range_khz=[26965, 27405])]
+    _con(monkeypatch, Finto(piano))
+    k = [v["kiwisdr"] for v in _run({"cosa": "meteo per gli aerei"})["voci"]]
+    assert k[0].startswith("si:") and k[1].startswith("no:") and k[2].startswith("in parte:") and k[3].startswith("si:")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    v = _run({})["voci"]
+    assert "kiwisdr" not in v[0] and "kiwisdr" not in v[2] and v[1]["kiwisdr"].startswith("no:")
+
+
+def test_due_canali_nel_nome_tengono_il_cosa_anche_nell_elenco_compatto(monkeypatch, r4):
+    """RA9: 'channel 16 and channel 70' con [156525, 156800]: il modello li scambiava; il `what` del piano dice quale e' quale."""
+    canali = _voce(99, "Marine VHF distress: channel 16 and channel 70", category="distress", range_khz=None,
+                   freqs_khz=[156525, 156800], what="Channel 16 (156.8 MHz) is the voice distress channel; channel 70 (156.525 MHz) is DSC.")
+    piano = [canali] + [_voce(i, f"Altra {i}", range_khz=None, freqs_khz=[2182]) for i in range(1, 11)]
+    _con(monkeypatch, Finto(piano))
+    v = _run({"cosa": "mayday"})["voci"]
+    assert "Channel 16 (156.8 MHz)" in v[0]["cosa"] and all("cosa" not in x for x in v[1:])
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    assert "cosa" not in _run({})["voci"][0]  # senza il flag l'elenco compatto resta com'era
+
+
+def test_il_piano_non_e_per_luogo_lo_dice_l_esito(monkeypatch, r4):
+    """RA1: "meteo aerei Milano" non rende Shannon 'relativo a Milano': luogo non filtra il piano e l'esito lo dice."""
+    _con(monkeypatch, Finto([_voce(1, "VOLMET Shannon", category="aero_weather")]))
+    d = _run({"cosa": "meteo per gli aerei", "luogo": "Milano"})
+    assert "not per place" in d["luogo_ignorato"] and "Milano" in d["luogo_ignorato"]
+    assert "HF and which are VHF/UHF" in d["leggi_cosi"]
+    assert "luogo_ignorato" not in _run({"cosa": "meteo per gli aerei"})
+
+
+class FintoMappa:
+    """get_view_state + una lista vuota di ricevitori/reti: serve solo a vedere DA DOVE parte la posizione."""
+
+    def __init__(self, vista):
+        self.vista, self.chiamate = vista, []
+
+    def comando(self, nome, args=None, timeout=None):
+        self.chiamate.append((nome, dict(args or {})))
+        if nome == "get_view_state":
+            if isinstance(self.vista, Exception):
+                raise self.vista
+            return self.vista
+        if nome == "radio_networks_near":
+            return {"networks": [], "count": 0, "center": [args["lat"], args["lng"]], "radius_km": 15}
+        return {"receivers": [], "matched": 0, "in_radius": 0, "radius_km": args.get("radius_km")}
+
+    comando_rapido = comando
+
+
+MAPPA_APERTA = {"view": {"center": {"lat": 44.49, "lng": 11.34}, "bounds": [10.9, 44.2, 11.8, 44.8]}}
+
+
+def _azione(azione, **k):
+    r = T.RadioTool().run(dict(azione=azione, **k), {})
+    return r, (json.loads(r["output"]) if r.get("exit_code") == 0 else None)
+
+
+@pytest.mark.parametrize("azione", ["misura", "sintonizza"])
+def test_misura_o_sintonia_senza_ricevitore_dice_la_strada_e_non_chiama_sb(monkeypatch, r4, azione):
+    """RA2/RA8: 'si sente WWV?' senza ricevitore: l'errore manda a ricevitori con la frequenza ('qui' senza luogo), mai 'si' a vuoto."""
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    r, _ = _azione(azione, freq_khz=10000)
+    assert r["exit_code"] == 1 and "serve ricevitore:" in r["error"] and "luogo='qui'" in r["error"]
+    assert "without a reading" in r["error"] and c.chiamate == []
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")  # senza il flag il messaggio resta quello di prima
+    r, _ = _azione(azione, freq_khz=10000)
+    assert r["error"].endswith("azione='ricevitori'") and "luogo='qui'" not in r["error"]
+
+
+@pytest.mark.parametrize("azione,comando", [("ricevitori", "radio_receivers_near"), ("reti", "radio_networks_near")])
+@pytest.mark.parametrize("k", [{"luogo": "qui"}, {}, {"luogo": "vicino a me"}, {"luogo": "Near me"}])
+def test_qui_o_nessun_luogo_usa_il_centro_della_mappa_e_non_il_geocoder(monkeypatch, r4, azione, comando, k):
+    """RA5/RA6/RA8: 'qui' non e' una citta' da geocodificare; la posizione e' il centro della mappa, e l'esito lo dice."""
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    monkeypatch.setattr(T, "_punto_da", lambda a: pytest.fail("il geocoder non deve vedere 'qui'"))
+    r, d = _azione(azione, **k)
+    assert d is not None, r
+    dopo = [x for x in c.chiamate if x[0] == comando]
+    assert dopo and dopo[0][1]["lat"] == 44.49 and dopo[0][1]["lng"] == 11.34
+    assert "center of the map" in d["posizione"] and "never a city you picked" in d["posizione"]
+
+
+@pytest.mark.parametrize("vista", [RuntimeError("ShadowBroker 'get_view_state': no dashboard connected"),
+                                   {"view": {"center": {"lat": 44.49, "lng": 11.34}}, "stale": True}, {"view": {}}])
+def test_senza_mappa_chiede_il_luogo_una_volta_e_senza_inventarlo(monkeypatch, r4, vista):
+    c = _con(monkeypatch, FintoMappa(vista))
+    r, d = _azione("ricevitori", luogo="qui")
+    assert r["exit_code"] == 1 and "Ask ONE short question once" in r["error"] and "never name this tool" in r["error"]
+    assert not [x for x in c.chiamate if x[0] == "radio_receivers_near"]  # nessun centro di default
+
+
+def test_un_luogo_nominato_non_legge_la_mappa(monkeypatch, r4):
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    monkeypatch.setattr(T, "_punto_da", lambda a: (45.46, 9.19))
+    _r, d = _azione("ricevitori", luogo="Milano")
+    assert "posizione" not in d and not [x for x in c.chiamate if x[0] == "get_view_state"]
+    assert [x for x in c.chiamate if x[0] == "radio_receivers_near"][0][1]["lat"] == 45.46
+
+
+def test_senza_il_flag_radio4_la_posizione_resta_come_prima(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    visti = []
+    monkeypatch.setattr(T, "_punto_da", lambda a: visti.append(a.get("luogo")) or (1.0, 2.0))
+    _azione("ricevitori", luogo="qui")
+    assert visti == ["qui"] and not [x for x in c.chiamate if x[0] == "get_view_state"]
 
 
 def test_nessuna_trasmissione_nei_comandi_chiesti(monkeypatch, r4):
