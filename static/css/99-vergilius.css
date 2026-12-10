@@ -534,6 +534,8 @@ body.sb-dock-active .sb-dock-grip { display: block; }
 /* n.25: la pillola "Nobody" a opacita' .25 spariva nel fondo; piu' leggibile, piena al passaggio del mouse. */
 #welcome-screen .incognito-btn:not(.active) { opacity: .6; font-size: 12px; }
 #welcome-screen .incognito-btn:not(.active):hover { opacity: .95; }
+/* n.26: l'etichetta del modello ("llama-swap (locale) · lfm", 169 px) era tagliata a 120 px con i puntini. */
+.model-picker-btn #model-picker-label { max-width: 220px; }
 /* Mappa agganciata a destra su uno schermo medio: la chat resta stretta (443 px a 1366). Le tessere
    vanno su due colonne, senza la riga di spiegazione, la barra dei modi perde il punto e l'etichetta
    del modello (la barra era larga 645 px in 411 e usciva a sinistra sotto la barra laterale), e la
