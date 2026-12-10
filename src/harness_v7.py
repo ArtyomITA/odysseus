@@ -60,6 +60,10 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
              domanda senza verbo resta l'enum pieno. Costo: una domanda col verbo dopo una generica vede 9 azioni invece di 2-3 (la
              riga di ricetta dice quale usare); vantaggio: lo schema di osint_sar cambia solo quando cresce l'insieme delle azioni, non a ogni
              domanda col verbo (e al massimo fino a 9: l'enum pieno)
+  coda_fissa (10 dic, cache, spento di default; serve con `lista_fissa`) stessi strumenti, ma in fondo alla lista, nell'ordine relativo di
+             prima: vista_*/mcp__windows__, browser_*, osint_sar. Il resto (OSINT e base) e' un prefisso fisso; con `fissa_pc`, `sar_unione`
+             chi entra o cambia rompe la cache solo dalla coda in poi (+ sistema e storia). Cambia l'ordine in cui il modello vede gli
+             strumenti (non quali)
 """
 import datetime
 import copy
@@ -873,6 +877,16 @@ _SAR3 = (  # (verbo, azioni ammesse, riga): vince il primo che combacia
      "nome=the place name; the answer gives the area id), then azione='sorveglia' with area=that id. Say what was registered (area "
      "and watch) and that ShadowBroker was asked to alert on new anomalies there; never promise a message or a phone call."),
 )
+
+
+def _coda_in_fondo(tools: list) -> list:
+    """"coda_fissa": lo stesso insieme di strumenti, ma vista_*/mcp__windows__, poi browser_*, poi osint_sar (l'enum di sar3) in fondo, ognuno
+    nell'ordine relativo di prima. Il template scrive gli strumenti prima di sistema e storia: quando cambia la coda, la cache tiene tutto
+    il prefisso OSINT e rifa' solo la coda piu' sistema e storia, non l'intero blocco strumenti."""
+    def rango(t):
+        n = _nome(t) or ""
+        return 3 if n == "osint_sar" else 2 if n.startswith("browser_") else 1 if n.startswith(("vista_", "mcp__windows__")) else 0
+    return sorted(tools, key=rango)  # sorted e' stabile
 
 
 _SAR3_ANOMALIE = re.compile(r"(?i)\banomal\w+|\brilevament\w+|\bdetections?\b")
@@ -2667,6 +2681,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             except Exception:
                 sar_doms = [dom]
         _sar3_restringi(p, dom, sar_doms)
+    if "coda_fissa" in fl and nomi_q is not None:  # "lista_fissa": quello che puo' cambiare sta in fondo, il resto e' un prefisso fisso
+        p["tools"] = _coda_in_fondo(p.get("tools") or [])
     if "pulisci" in fl:
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
