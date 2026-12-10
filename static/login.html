@@ -38,9 +38,9 @@
     ume:'petals', cute:'sparkles'
   };
   var THEME_DEFAULT_EFFECT_COLOR = {
-    midnight:'#ffffff', organs:'#451616', cute:'#ff8cb8', ume:'#f5a0c0'
+    midnight:'#ffffff', cyberpunk:'#62c4c7', organs:'#451616', cute:'#ff8cb8', ume:'#f5a0c0'
   };
-  var THEME_DEFAULT_INTENSITY = { midnight:0.5, terminal:0.8, organs:0.65 };
+  var THEME_DEFAULT_INTENSITY = { midnight:0.5, cyberpunk:0.55, terminal:0.8, organs:0.65 };
   try {
     var t = JSON.parse(localStorage.getItem('odysseus-theme'));
     var s = document.documentElement.style;
@@ -81,10 +81,14 @@
     // login feels consistent with the rest of the app). Per-theme
     // bgEffectColor/Intensity defaults still apply so the random
     // pattern picks up theme-appropriate tinting.
-    var name = (t && t.name) || '';
+    // Senza tema salvato vale quello predefinito (cyberpunk, come in theme.js).
+    var name = t && t.colors ? (t.name || '') : 'cyberpunk';
     // perlin-flow excluded — too visually intense for a login screen.
     var PATTERNS = ['dots','synapse','rain','constellations','petals','sparkles','embers'];
     var pattern = PATTERNS[Math.floor(Math.random() * PATTERNS.length)];
+    // Il tema scelto vince sul caso: lo sfondo salvato, o quello del predefinito.
+    var voluto = (t && t.colors) ? t.bgPattern : THEME_DEFAULT_PATTERN[name];
+    if (voluto && PATTERNS.indexOf(voluto) !== -1) pattern = voluto;
     var effColor = (t && t.bgEffectColor) || THEME_DEFAULT_EFFECT_COLOR[name] || '';
     var effInt = (t && t.bgEffectIntensity !== undefined)
       ? t.bgEffectIntensity
@@ -111,8 +115,8 @@
      localStorage — renders the login page in the same palette as the rest
      of the app instead of a different greys+offwhite scheme. */
   :root {
-    --bg: #282c34; --fg: #9cdef2; --panel: #111; --border: #355a66;
-    --red: #e06c75; --green: #50fa7b;
+    --bg: #0a0a0f; --fg: #0ff0fc; --panel: #12101a; --border: #9b30ff;
+    --red: #e040fb; --green: #50fa7b;
     --bg-effect-intensity: 1;
   }
   /* Background patterns — mirrors the main app "Background Patterns" styles

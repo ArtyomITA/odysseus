@@ -53,6 +53,9 @@
   #cat-search{flex:0 0 auto;margin:14px 18px 0;padding:8px 12px;background:var(--bg,#000);
     border:1px solid var(--border,#355a66);border-radius:8px;color:var(--fg,#ddd);font:inherit;font-size:.85rem;outline:none}
   #cat-search:focus{border-color:var(--brand-color,var(--red,#c678dd))}
+  /* un input prende il 100% di larghezza dalle regole globali: con i margini di 18 px sbordava e il pannello,
+     a fuoco, scorreva di 18 px a sinistra (titolo attaccato al bordo). */
+  #cat-search{box-sizing:border-box;width:calc(100% - 36px)}
 
   #cat-intro{flex:0 0 auto;margin:12px 18px 4px;padding:10px 12px;
     border:1px solid var(--border,#355a66);border-radius:8px;background:var(--bg,#000);
@@ -64,6 +67,11 @@
   #cat-body::-webkit-scrollbar-thumb{background:var(--border,#355a66);border-radius:5px}
   #cat-body::-webkit-scrollbar-track{background:transparent}
 
+  /* Le regole globali di details/summary (03-agent-chat.css) usano il colore delle stringhe del codice (ambra) e
+     una freccia propria: qui servono i colori del tema e la sola freccia del pannello. */
+  .cat-cat>summary,.cat-face>summary{color:var(--fg,#ddd);background:transparent;border-bottom:0}
+  .cat-cat>summary:hover,.cat-face>summary:hover{background:color-mix(in srgb,var(--brand-color,var(--red,#c678dd)) 10%,transparent)}
+  .cat-cat>summary::before,.cat-face>summary::before{content:none}
   /* livello 1: categoria */
   .cat-cat{border:1px solid var(--border,#355a66);border-radius:10px;margin:8px 0;overflow:hidden;background:var(--bg,#000)}
   .cat-cat>summary{list-style:none;cursor:pointer;display:flex;align-items:center;
@@ -176,7 +184,8 @@
       if (!facce.length) return;
       visti += facce.length;
       var summary = el("summary", null, [
-        el("span", { class: "lbl", text: c.categoria }),
+        // il catalogo porta un'emoji davanti al nome: nel tema dell'app le icone sono in linea, non emoji
+        el("span", { class: "lbl", text: c.categoria.replace(/^[^\p{L}\p{N}]+/u, "") }),
         el("span", { class: "cnt", text: String(facce.length) }),
         el("span", { class: "car", text: "▸" })
       ]);

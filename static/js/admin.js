@@ -1569,7 +1569,7 @@ async function loadEndpoints() {
     console.error('Failed to load endpoints', e);
     return false;
   }
-  initModelCustomization();
+  if (typeof initModelCustomization === 'function') initModelCustomization(); // nel fork non e' definita: senza la guardia loadEndpoints lancia ReferenceError
   return true;
 }
 

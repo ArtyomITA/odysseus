@@ -109,6 +109,32 @@
 /* Chiusa ma gia' caricata: invisibile e senza clic, con le sue misure vere, cosi' MapLibre si prepara
    prima che la chat la usi (con display:none avrebbe misura zero e non disegnerebbe). */
 .sb-panel.hidden { visibility: hidden; pointer-events: none; }
+/* 10 dic 2026 (catalogo T47, n.1 n.2 n.4): da 1280 px in su la finestra parte agganciata alla meta' destra,
+   a tutta altezza, e la chat resta intera a sinistra (si veda `body.sb-dock-active` sotto). Sotto resta mobile.
+   Chi la sposta o la ridimensiona (shadowbroker.js) la stacca e la ritrova com'era. */
+@media (min-width: 1280px) {
+  .sb-panel {
+    top: 0; right: 0;
+    width: clamp(560px, 50vw, calc(100vw - 380px)); height: 100vh; height: 100dvh;
+    border-radius: 0; border-width: 0 0 0 1px;
+  }
+}
+.sb-panel.sb-libera { border-radius: 10px; border-width: 1px; }
+/* Agganciata a destra a tutta altezza: la chat cede il posto con un margine, come per le finestre agganciate
+   (06-admin-settings.css, `right-dock-active`), ma con classe e variabile proprie: modalSnap e tileManager
+   azzerano `right-dock-active` quando chiudono una loro finestra. */
+body.sb-dock-active .chat-container { margin-right: var(--sb-dock-w, 0px); }
+body.sb-dock-active .sb-panel { resize: none; }
+/* Selettore del modello: la sua scheda sta a z-index 250, sopra la finestra mappa (60) quando la finestra
+   la copre. Con la mappa aperta scende sotto la finestra. */
+body.shadowbroker-active .chat-input-top > .model-picker-wrap { z-index: 55; }
+/* Maniglia sul bordo sinistro della finestra agganciata: tira per dare piu' o meno spazio alla mappa. */
+.sb-dock-grip {
+  display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; z-index: 5;
+  cursor: ew-resize; touch-action: none;
+}
+.sb-dock-grip:hover, .sb-panel.sb-trascina .sb-dock-grip { background: color-mix(in srgb, var(--border, #355a66) 70%, transparent); }
+body.sb-dock-active .sb-dock-grip { display: block; }
 .sb-panel-bar { cursor: move; user-select: none; }
 .sb-panel.sb-trascina .sb-frame { pointer-events: none; }
 
@@ -491,6 +517,48 @@
   #welcome-screen:has(#ver-skill) { top: 4%; }
   .ver-tess .vt-es { display: none; }
   .ver-tess { padding: 8px 10px; }
+}
+/* n.22 (catalogo T47): a 1920x1080 il benvenuto stava in alto e la casella in basso, con 200 px di vuoto
+   in mezzo. Sopra i 900 px di altezza e senza mappa agganciata il blocco scende al 14% e la casella lo
+   segue: la sua distanza dal fondo e' calcolata dall'altezza del blocco (circa 534 px dall'attacco),
+   cosi' lo stacco resta di una trentina di pixel a 1080 e a 1440. */
+@media (min-width: 1501px) and (min-height: 900px) {
+  body:not(.sb-dock-active) #welcome-screen:has(#ver-skill) { top: 14%; }
+  body:not(.sb-dock-active) .chat-container.welcome-active:has(#ver-skill) .chat-input-bar { margin-bottom: calc(86vh - 534px); }
+}
+/* n.23: a 1366x768 (chat intera, 1126 px) le tessere si disponevano 4 + 2 con un buco a destra. Sotto gli 780 px
+   di altezza, con la chat larga, restano tre colonne come a 1920. */
+@media (max-height: 780px) and (min-width: 1041px) {
+  #ver-skill { grid-template-columns: repeat(3, 1fr); }
+}
+/* n.25: la pillola "Nobody" a opacita' .25 spariva nel fondo; piu' leggibile, piena al passaggio del mouse. */
+#welcome-screen .incognito-btn:not(.active) { opacity: .6; font-size: 12px; }
+#welcome-screen .incognito-btn:not(.active):hover { opacity: .95; }
+/* n.26: l'etichetta del modello ("llama-swap (locale) · lfm", 169 px) era tagliata a 120 px con i puntini. */
+.model-picker-btn #model-picker-label { max-width: 220px; }
+/* n.24: la barra in alto ha overflow:hidden e white-space:nowrap: il menu della pillola profilo ("Full") restava
+   tagliato (invisibile) e, senza il taglio, largo 516 px su una riga sola (a 1366 usciva dallo schermo). Aperto,
+   la barra lascia uscire il menu, che va a capo. I chip delle modalita' erano a 10,5 px: 12 px. */
+.chat-meta-overlay:has(#prof-menu.on) { overflow: visible; }
+body:has(#prof-menu.on) #cat-launch { opacity: 0; pointer-events: none; }
+body:not(.sb-dock-active) #modo-bar .mchip[data-modo][aria-pressed] { font-size: 12px; padding: 5px 11px; }
+body:not(.sb-dock-active) #modo-bar .mmod { font-size: 12px; }
+/* Mappa agganciata a destra su uno schermo medio: la chat resta stretta (443 px a 1366). Le tessere
+   vanno su due colonne, senza la riga di spiegazione, la barra dei modi perde il punto e l'etichetta
+   del modello (la barra era larga 645 px in 411 e usciva a sinistra sotto la barra laterale), e la
+   casella dei messaggi scende sotto le tessere invece di coprirle. */
+@media (max-width: 1500px) {
+  body.sb-dock-active #ver-skill { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-top: 14px; }
+  body.sb-dock-active #welcome-screen:has(#ver-skill) { top: 4%; width: calc(100% - 32px); }
+  body.sb-dock-active .ver-tess .vt-riga { display: none; }
+  body.sb-dock-active #modo-bar { gap: 3px; margin-right: 4px; }
+  body.sb-dock-active #modo-bar .mchip[data-modo][aria-pressed] { padding: 5px 6px; font-size: 9.5px; letter-spacing: .02em; }
+  body.sb-dock-active .chat-meta-overlay { left: 8px; right: 8px; max-width: calc(100% - 16px); }
+  body.sb-dock-active #modo-bar .mchip .dot, body.sb-dock-active #modo-bar .msep, body.sb-dock-active #modo-bar .mmod { display: none; }
+  body.sb-dock-active #prof-wrap { margin-right: 4px; }
+}
+@media (max-width: 1500px) and (max-height: 820px) {
+  body.sb-dock-active .chat-container.welcome-active:has(#ver-skill) .chat-input-bar { margin-bottom: 14vh; }
 }
 /* Sul telefono il benvenuto resta quello di prima: le tessere non ci stanno. */
 @media (max-width: 768px) {

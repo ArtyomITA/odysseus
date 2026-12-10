@@ -7,7 +7,7 @@
   <!-- Segno di Vergilius: l'orizzonte e la V che lo rompe. Tre segmenti, regge a 16px. -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 8h24' stroke='%23C9A063' stroke-width='2' opacity='0.45'/%3E%3Cpath d='M8 8l8 18' stroke='%23C9A063' stroke-width='3'/%3E%3Cpath d='M24 8l-8 18' stroke='%23C9A063' stroke-width='3' opacity='0.55'/%3E%3C/svg%3E">
   <link rel="manifest" href="/static/manifest.json">
-  <meta name="theme-color" content="#282c34">
+  <meta name="theme-color" content="#0a0a0f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <!-- Disable iOS / Android auto-linkifying of numbers (phone/date/address)
@@ -226,7 +226,7 @@
             start_url: path,
             scope: '/',
             display: 'standalone',
-            background_color: '#0e0e10',
+            background_color: '#0a0a0f',
             theme_color: ac,
             icons: [
               { src: href, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
@@ -320,7 +320,7 @@
 </head>
 <body>
   <!-- Loading overlay — hides all flashing until app is ready -->
-  <div id="app-loader" style="position:fixed;inset:0;z-index:99999;background:var(--bg,#282c34);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;transition:opacity .3s">
+  <div id="app-loader" style="position:fixed;inset:0;z-index:99999;background:var(--bg,#0a0a0f);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;transition:opacity .3s">
     <div id="loader-wave" style="color:color-mix(in srgb, #9cdef2 62%, var(--brand-color,var(--red,#e06c75)));font-family:monospace;font-size:11px;opacity:.5;position:relative;padding-top:10px;line-height:1;white-space:pre">▁▂▃</div>
   </div>
   <script nonce="{{CSP_NONCE}}">
@@ -1452,6 +1452,7 @@
          resta vivo: MapLibre ci mette 15-20 s a scaldare tessere e livelli, e le azioni della chat non
          devono aspettarlo. -->
     <section id="shadowbroker-panel" class="sb-panel hidden" aria-label="ShadowBroker">
+      <div class="sb-dock-grip" id="sb-dock-grip" title="Trascina per cambiare la larghezza della mappa"></div>
       <header class="sb-panel-bar">
         <span class="sb-panel-title">SHADOWBROKER</span>
         <span class="sb-panel-sub">Global Threat Intercept</span>

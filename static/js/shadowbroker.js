@@ -327,6 +327,7 @@ export async function open() {
   if (railBtn) railBtn.classList.add('rail-active');
   _aggiornaPulsante();
   _aggiornaSelettoreModello();
+  _riservaSpazio();
   await _mount();
   // Cheap liveness ticker while the panel is visible; stopped on close so a
   // backgrounded workspace costs nothing.
@@ -354,6 +355,7 @@ export function close() {
   if (railBtn) railBtn.classList.remove('rail-active');
   _aggiornaPulsante();
   _aggiornaSelettoreModello();
+  _riservaSpazio();
   if (_probeTimer) { clearInterval(_probeTimer); _probeTimer = null; }
   // The iframe stays in the DOM: reloading it would re-warm MapLibre tiles and
   // restart the telemetry poll from zero every single time.
@@ -701,28 +703,89 @@ async function _daStrumento(ev) {
 // ── finestra mobile e precarico (30 nov 2026, Adrian) ─────────────────────
 const PREF_FINESTRA = 'odysseus.sb.finestra';
 
+const MIN_CHAT = 380;     // larghezza minima che la chat tiene accanto alla mappa agganciata (come modalSnap)
+const MIN_MAPPA = 420;
+
+/** Larghezza massima della mappa agganciata: alla chat resta almeno MIN_CHAT (barra laterale esclusa). */
+function _maxMappa() {
+  const c = document.querySelector('.chat-container');
+  const sinistra = c ? c.getBoundingClientRect().left : 0;
+  return Math.max(MIN_MAPPA, window.innerWidth - sinistra - MIN_CHAT);
+}
+
+/** Finestra a filo del bordo destro e a tutta altezza (la misura di serie da 1200 px in su, o trascinata li'). */
+function _agganciata(panel) {
+  const r = panel.getBoundingClientRect();
+  return _open && r.width >= 300 && r.top <= 1 && r.bottom >= window.innerHeight - 1 && r.right >= window.innerWidth - 1;
+}
+
+/** Agganciata: la chat cede lo spazio (classe e variabile lette da 99-vergilius.css), la maniglia compare. */
+function _riservaSpazio() {
+  const { panel } = _els();
+  if (!panel) return;
+  const agg = _agganciata(panel);
+  document.body.classList.toggle('sb-dock-active', agg);
+  panel.classList.toggle('sb-libera', !agg);
+  if (agg) document.documentElement.style.setProperty('--sb-dock-w', Math.round(panel.getBoundingClientRect().width) + 'px');
+  else document.documentElement.style.removeProperty('--sb-dock-w');
+}
+
 /** Trascina la finestra dalla barra; misure e posizione restano in localStorage. */
 function _rendiMobile(panel) {
   const bar = panel.querySelector('.sb-panel-bar');
   try {
     const f = JSON.parse(localStorage.getItem(PREF_FINESTRA) || 'null');
-    if (f && f.w > 300 && f.h > 200) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (f && f.dock) {
+      // Agganciata: si ricorda solo la larghezza, e solo se oggi lascia posto alla chat.
+      if (f.w >= MIN_MAPPA && f.w <= _maxMappa()) panel.style.width = f.w + 'px';
+    } else if (f && f.w > 300 && f.h > 200 && f.x >= 0 && f.y >= 0 && f.x + f.w <= vw + 1 && f.y + 40 <= vh) {
+      // Una misura salvata a un'altra risoluzione e fuori dallo schermo di oggi si butta: vale quella di serie.
       Object.assign(panel.style, { left: f.x + 'px', top: f.y + 'px', right: 'auto', width: f.w + 'px', height: f.h + 'px' });
     }
   } catch (_) {}
   const salva = () => {
     const r = panel.getBoundingClientRect();
-    try { localStorage.setItem(PREF_FINESTRA, JSON.stringify({ x: r.left, y: r.top, w: r.width, h: r.height })); } catch (_) {}
+    try {
+      localStorage.setItem(PREF_FINESTRA, JSON.stringify(_agganciata(panel)
+        ? { dock: true, w: Math.round(r.width) }
+        : { x: r.left, y: r.top, w: r.width, h: r.height }));
+    } catch (_) {}
   };
   if (bar) bar.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('button')) return;
     const r = panel.getBoundingClientRect();
     const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    // Staccandola dall'aggancio la finestra smette di essere a tutta altezza.
+    const altezza = _agganciata(panel) ? Math.min(Math.round(window.innerHeight * 0.7), r.height) : null;
     panel.classList.add('sb-trascina');   // l'iframe non si prende il mouse mentre si trascina
     const muovi = (ev) => {
       const x = Math.min(Math.max(0, ev.clientX - dx), window.innerWidth - 120);
       const y = Math.min(Math.max(0, ev.clientY - dy), window.innerHeight - 40);
       Object.assign(panel.style, { left: x + 'px', top: y + 'px', right: 'auto' });
+      if (altezza) panel.style.height = altezza + 'px';
+      _riservaSpazio();
+    };
+    const fine = () => {
+      panel.classList.remove('sb-trascina');
+      window.removeEventListener('pointermove', muovi);
+      window.removeEventListener('pointerup', fine);
+      _riservaSpazio();
+      salva();
+    };
+    window.addEventListener('pointermove', muovi);
+    window.addEventListener('pointerup', fine);
+    e.preventDefault();
+  });
+  // Maniglia sul bordo sinistro (solo agganciata): cambia la larghezza della mappa.
+  const grip = document.getElementById('sb-dock-grip');
+  if (grip) grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    panel.classList.add('sb-trascina');
+    const muovi = (ev) => {
+      const w = Math.min(Math.max(window.innerWidth - ev.clientX, MIN_MAPPA), _maxMappa());
+      panel.style.width = w + 'px';
+      _riservaSpazio();
     };
     const fine = () => {
       panel.classList.remove('sb-trascina');
@@ -734,10 +797,11 @@ function _rendiMobile(panel) {
     window.addEventListener('pointerup', fine);
     e.preventDefault();
   });
-  // Ridimensionamento nativo (resize: both): si salva quando cambia.
+  // Ridimensionamento nativo (resize: both) o della finestra del browser: si riserva lo spazio e si salva.
+  window.addEventListener('resize', _riservaSpazio);
   if (window.ResizeObserver) {
     let t = null;
-    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (_open) salva(); }, 400); }).observe(panel);
+    new ResizeObserver(() => { _riservaSpazio(); clearTimeout(t); t = setTimeout(() => { if (_open) salva(); }, 400); }).observe(panel);
   }
 }
 

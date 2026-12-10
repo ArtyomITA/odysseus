@@ -175,7 +175,7 @@
     border:1px solid var(--brand-color,var(--red,#c678dd))}\
   #prof-btn:hover{background:color-mix(in srgb,var(--brand-color,var(--red,#c678dd)) 18%,transparent)}\
   #prof-btn .car{font-size:10px;opacity:.8}\
-  #prof-menu{position:absolute;left:0;top:calc(100% + 6px);z-index:9600;min-width:260px;display:none;\
+  #prof-menu{position:absolute;left:0;top:calc(100% + 6px);z-index:9600;min-width:260px;max-width:min(300px,calc(100vw - 32px));white-space:normal;display:none;\
     background:var(--panel,#111);border:1px solid var(--brand-color,var(--red,#c678dd));border-radius:10px;\
     box-shadow:0 12px 34px rgba(0,0,0,.55);padding:6px;font:var(--font-family,inherit)}\
   #prof-menu.on{display:block}\

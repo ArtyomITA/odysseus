@@ -1034,17 +1034,40 @@ export function initThemeUI() {
       const colors = THEMES[DEFAULT_THEME];
       applyColors(colors);
       syncPickers(colors);
+      // Torna al tema predefinito per intero (sfondo synapse compreso), non a "nessuno sfondo".
+      const n = DEFAULT_THEME;
+      const p = THEME_DEFAULT_PATTERN[n] || 'none';
+      const ec = THEME_DEFAULT_EFFECT_COLOR[n] || '';
+      const ei = THEME_DEFAULT_INTENSITY[n] !== undefined ? THEME_DEFAULT_INTENSITY[n] : 1;
+      const sz = THEME_DEFAULT_SIZE[n] !== undefined ? THEME_DEFAULT_SIZE[n] : 1;
+      const sp = THEME_DEFAULT_SPEED[n] !== undefined ? THEME_DEFAULT_SPEED[n] : 1;
+      const fr = THEME_DEFAULT_FROSTED[n] === true;
       applyFontDensity(DEFAULT_FONT, DEFAULT_DENSITY);
-      applyBgPattern('none');
+      applyBgEffectColor(ec);
+      applyBgEffectIntensity(ei);
+      applyBgEffectSize(sz);
+      applyBgEffectSpeed(sp);
+      applyFrostedGlass(fr);
+      applyBgPattern(p);
       const fs = document.getElementById('theme-font-select');
       const ds = document.getElementById('theme-density-select');
       const ps = document.getElementById('theme-bg-pattern-select');
+      const ecs = document.getElementById('theme-bg-effect-color');
+      const eis = document.getElementById('theme-bg-intensity');
+      const szs = document.getElementById('theme-bg-size');
+      const sps = document.getElementById('theme-bg-speed');
+      const frs = document.getElementById('theme-frosted-toggle');
       if (fs) fs.value = DEFAULT_FONT;
       if (ds) ds.value = DEFAULT_DENSITY;
-      if (ps) ps.value = 'none';
+      if (ps) ps.value = p;
+      if (ecs) ecs.value = ec || colors.fg || '#9cdef2';
+      if (eis) eis.value = String(Math.round(ei * 100));
+      if (szs) szs.value = String(Math.round(sz * 100));
+      if (sps) sps.value = String(Math.round(sp * 100));
+      if (frs) frs.checked = fr;
       grid.querySelectorAll('.theme-swatch').forEach(s => s.classList.remove('active'));
-      const darkSwatch = grid.querySelector('[data-theme="dark"]');
-      if (darkSwatch) darkSwatch.classList.add('active');
+      const defSwatch = grid.querySelector('[data-theme="' + n + '"]');
+      if (defSwatch) defSwatch.classList.add('active');
     });
   }
 
