@@ -575,6 +575,9 @@ body:not(.sb-dock-active) #modo-bar .mmod { font-size: 12px; }
 @media (min-height: 821px) and (max-height: 1100px) and (min-width: 769px) {
   .cal-day-detail { height: var(--cal-detail-h, 220px); }
 }
+/* Le finestre di servizio (Cookbook, Galleria, Confronta, Attivita') usavano Inter e il resto dell'app e' in Fira Code
+   (n.31): stesso carattere dappertutto, senza la spaziatura stretta di Inter. */
+.modal-content { font-family: var(--font-family, 'Fira Code', monospace); letter-spacing: normal; }
 /* Conteggi nei titoli delle finestre ("0 memories", "11 tasks"): lo stile in linea li porta a 8,4 px (n.32). */
 h2 .memory-count, h4 .memory-count { font-size: max(10.5px, 0.6em) !important; }
 .settings-sidebar-build { font-size: 10.5px; }
