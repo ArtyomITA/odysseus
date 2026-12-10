@@ -43,6 +43,7 @@ from src.llm_core import (
     stream_llm,
     stream_llm_with_fallback,
     _is_degenerate_stream_error,
+    _is_empty_output_error,
     _strip_visible_chat_template_artifacts,
     _is_ollama_native_url,
     _normalize_http_status,
@@ -29117,8 +29118,13 @@ async def stream_agent_loop(
                     time.time() - _round_start,
                     chunk[:500],
                 )
-                if _is_degenerate_stream_error(chunk) and _ripetizione_rilanci < 1:
-                    # Vergilius: a bad sample, not a failed request. Same messages, one more round.
+                if (
+                    _is_degenerate_stream_error(chunk)
+                    or (_is_empty_output_error(chunk) and "retry_vuoto" in _v7_fl)
+                ) and _ripetizione_rilanci < 1:
+                    # Vergilius: a bad sample, not a failed request (a repetition loop, or, with the v7 flag
+                    # `retry_vuoto`, an empty reply: the 2B sometimes ends a round with no text and no call).
+                    # Same messages, one more round, warmer. One retry per turn for both: a second one stops.
                     _ripetizione_rilanci += 1
                     _giro_caldo, _force_tool_next = True, bool(_tool_choice_giro)
                     break
@@ -29439,6 +29445,9 @@ async def stream_agent_loop(
                             if _workspace_read_requires_mutation
                             else "The model provider returned no usable output. No workspace change was made."
                         )
+                        if "retry_vuoto" in _v7_fl and _is_empty_output_error(chunk):
+                            # the retry already happened (same counter): say it in the user's language, not in silence
+                            _failure_text = _harness_v7.frase_giro_vuoto(_harness_p5.pulisci(_last_user))
                     yield f'data: {json.dumps({"type": "final_response", "content": _failure_text})}\n\n'
                 # A terminal provider/request failure is not a completed Agent
                 # round.  Stop before empty-response synthesis, metrics,
@@ -29778,7 +29787,7 @@ async def stream_agent_loop(
         _think_first_ts = None
         _think_last_ts = None
         if _giro_caldo:
-            logger.warning("[agent] repetition loop on round %s: one more try", round_num)
+            logger.warning("[agent] repetition loop or empty reply on round %s: one more try", round_num)
             full_response = _full_inizio_giro
             yield f'data: {json.dumps({"type": "agent_step", "round": round_num + 1, "grounding_retry": True})}\n\n'
             continue
