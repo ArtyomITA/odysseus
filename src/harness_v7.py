@@ -51,6 +51,10 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
              mostra_sulla_mappa), in ordine fisso, meno i `disabilitati` del profilo; niente browser_*/vista_* tolti per la domanda.
              Le ricette e i suggerimenti restano quelli della domanda (come se la lista fosse quella di oggi). Solo chiave, mercati,
              appunti e sar3 cambiano ancora la lista per una domanda. offri_meteo e' sempre vero con meteo2 (get_weather stabile)
+  fissa_pc   (10 dic, cache, spento di default; serve con `lista_fissa`) browser_* e vista_*/mcp__windows__ escono DAVVERO dalla lista
+             fissa se nessuna domanda della conversazione (le precedenti, come `prefisso`, e quella in corso) li vuole, con le regole
+             di oggi (_NAVIGA, vista_toglie_pc): niente browser_open a vuoto, lista piu' corta; quando una domanda li vuole entrano
+             e restano (una rottura della cache al massimo per ingresso). Le ricette restano quelle della sola domanda
 """
 import datetime
 import copy
@@ -2614,10 +2618,28 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             p["tools"] = [t for t in p.get("tools") or [] if not no(_nome(t))]
         if nomi_q is not None:
             nomi_q.difference_update([n for n in nomi_q if no(n)])
-    if "browser" in fl and all(not _NAVIGA.search(d) or vuole_solo_articolo(d, fl) or vuole_solo_vista(d, fl) for d in doms):  # prima di pulisci (righe fantasma)
+    pc_doms = doms  # "fissa_pc": la famiglia PC esce DAVVERO dalla lista fissa, ma solo se nessuna domanda della conversazione la vuole
+    if "fissa_pc" in fl and "lista_fissa" in fl and m:
+        try:
+            pc_doms = [d for d, _ in domande_precedenti(m)] + [dom]
+        except Exception:
+            pc_doms = doms
+
+    def nav_no(d):  # la domanda d non vuole browser_* (le regole di oggi)
+        return not _NAVIGA.search(d) or vuole_solo_articolo(d, fl) or vuole_solo_vista(d, fl)
+
+    def pc_fuori(no, nessuna):
+        """Con "fissa_pc" (e "lista_fissa") toglie da p["tools"] la famiglia `no` se `nessuna(pc_doms)`: la lista e' una per conversazione e
+        cambia al massimo quando la famiglia entra o esce, non a ogni domanda. Le ricette (nomi_q) restano quelle della sola domanda."""
+        if "fissa_pc" in fl and nomi_q is not None and nessuna(pc_doms):
+            p["tools"] = [t for t in p.get("tools") or [] if not no(_nome(t))]
+    if "browser" in fl and all(nav_no(d) for d in doms):  # prima di pulisci (righe fantasma)
         togli(lambda n: n.startswith("browser_"), False)
+    if "browser" in fl:
+        pc_fuori(lambda n: n.startswith("browser_"), lambda ds: all(nav_no(d) for d in ds))
     if all(vista_toglie_pc(d, fl) for d in doms):  # prima di pulisci (righe fantasma)
         togli(lambda n: n.startswith(("vista_", "mcp__windows__")), False)
+    pc_fuori(lambda n: n.startswith(("vista_", "mcp__windows__")), lambda ds: all(vista_toglie_pc(d, fl) for d in ds))
     if "chiave" in fl and chiave_in_chat(dom):  # U98: una chiave data in chat non si salva; osint_recon resta solo con una vera ricerca
         t = h.pulisci(dom)
         via = {"manage_memory"} | (set() if _RECON.search(t) or _CYBER.search(t) else set(_NOMI_RECON))
