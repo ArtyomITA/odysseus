@@ -252,7 +252,7 @@ def test_banco_reti_radio_private_a_5_km_da_houston(monkeypatch, r3):
     f = d["fonti"][0]
     assert f["private_nascoste"] == 20 and f["private_probabili_nascoste"] == 17  # le persone si contano, non si elencano
     assert not any("persona" in json.dumps(v).lower() for v in d["reti"])
-    assert "NONE of these is listenable from here" in d["leggi_cosi"]
+    assert "NONE of these is listenable from here" in d["leggi_cosi"] and "WHOLE register, not of this zone" in d["leggi_cosi"]  # REVISORE #1736
 
 
 def test_banco_e_di_polizia_o_soccorso(monkeypatch, r3):
