@@ -3916,14 +3916,8 @@ function startOdysseusApp() {
   // Rail: settings button
   const _railSettings = el('rail-settings');
   if (_railSettings) {
-    _railSettings.addEventListener('click', () => {
-      const sidebar = document.getElementById('sidebar');
-      if (sidebar) sidebar.classList.remove('hidden');
-      syncRailSide();
-      // Scroll to bottom where settings typically are
-      const sidebarInner = document.querySelector('.sidebar-inner');
-      if (sidebarInner) sidebarInner.scrollTo({ top: sidebarInner.scrollHeight, behavior: 'smooth' });
-    });
+    // Apre le Impostazioni come l'ingranaggio della barra intera (prima riapriva solo la barra e serviva un secondo clic).
+    _railSettings.addEventListener('click', () => settingsModule.open());
   }
 
   // Rail: admin button
