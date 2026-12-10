@@ -370,12 +370,30 @@ def vuole_telecamere(domanda: str) -> bool:
     return bool(_CAM_PAROLA.search(t) and _CAM_CONTESTO.search(t) and not _CAM_NO.search(t))
 
 
-def schemi_telecamere(domanda: str) -> list:
-    """osint_telecamere (copia) se la domanda parla di telecamere pubbliche; [] se no."""
-    if not vuole_telecamere(domanda):
-        return []
+def _schema_camere() -> list:
     from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_CAMERE]
+
+
+def schemi_telecamere(domanda: str) -> list:
+    """osint_telecamere (copia) se la domanda parla di telecamere pubbliche; [] se no."""
+    return _schema_camere() if vuole_telecamere(domanda) else []
+
+
+# "fotocamera" (D7a, open_camera di ShadowBroker): "apri la seconda" dopo un elenco di telecamere non ha la parola telecamera, ma
+# osint_telecamere deve restare in lista: l'elenco e' appena stato scritto dallo stesso strumento (storia prima del turno in
+# corso, uguale a ogni giro del turno). Solo con l'interruttore acceso; senza, la lista e' quella di prima.
+RICETTA_APRI_CAMERA = ("- 'Open / show me camera N' or 'the second' after a list of cameras: osint_telecamere(azione='apri', id=that "
+                       "camera's id) (without an id it takes the nearest still-image camera of luogo). The call queues the camera on "
+                       "the dashboard (say 'sent to the dashboard', never 'it is already open') and, only when the result says the "
+                       "picture is attached, you see that picture: say what it shows and which camera; never identify people or "
+                       "read plates. If the result says no picture reached you, say only that it was sent and that you did not see it.")
+
+
+def camera_nella_storia(messaggi) -> bool:
+    """Un'assistente ha chiamato osint_telecamere negli ultimi due turni prima di quello in corso."""
+    return any((c.get("function") or {}).get("name") == _NOME_CAMERE
+               for x in storia_prima(messaggi or []) if x.get("role") == "assistant" for c in (x.get("tool_calls") or []))
 
 
 # "articolo" (7 dic notte, T9): osint_articolo apre sul cruscotto il dossier di una notizia del feed. Entra solo se la
@@ -2155,6 +2173,11 @@ def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
         lista += [s for s in schemi_recon(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "telecamere" in flag():  # solo sulle domande di telecamere pubbliche (T8); dopo recon, prima dell'intento
         lista += [s for s in schemi_telecamere(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
+    if "fotocamera" in flag() and messaggi and _NOME_CAMERE not in via and not any(_nome(t) == _NOME_CAMERE for t in lista):
+        try:  # D7a: "apri la seconda" dopo un elenco di telecamere; un aiuto, mai rompere il giro
+            lista += _schema_camere() if camera_nella_storia(messaggi) else []
+        except Exception:
+            pass
     if "articolo" in flag():  # solo sulle domande "apri la notizia / l'articolo" (T9); dopo le telecamere
         lista += [s for s in schemi_articolo(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "percorso" in flag():  # solo sulle domande di strada fra due luoghi (T10)
@@ -2424,6 +2447,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
                 righe.append(RICETTA_RECON2)
         if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # T8: solo se offerta
             righe.append(RICETTA_CAMERE2 if "camere2" in fl else RICETTA_CAMERE)
+        if "fotocamera" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # D7a: solo se offerta
+            righe.append(RICETTA_APRI_CAMERA)
         if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in p.get("tools") or []):  # T9: solo se offerto
             righe.append(RICETTA_ARTICOLO)
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
@@ -2648,6 +2673,8 @@ def riga_focus(risultato, domanda: str, nome: str) -> str:
     out = str((risultato or {}).get("output") or "") if isinstance(risultato, dict) else str(risultato or "")
     t = h.pulisci(domanda)
     if vuole_mappa(t) or _CONTA.search(t) or ordinali_domanda(t):
+        return ""
+    if nome == _NOME_CAMERE and re.search(r'"azione":\s*"apri"', out):  # D7a: ha gia' aperto una telecamera, niente "non aprire"
         return ""
     return RIGA_FOCUS if _da_scegliere(nome, out) else ""
 

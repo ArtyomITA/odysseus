@@ -845,6 +845,16 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "aerei da un ricevitore vicino'); azione='reti' lists the radio networks known in a zone from open sources (OpenStreetMap, "
         "RadioID), nearest first, each row a GROUP of sites of one kind and one operator ('che reti radio ci sono a Torino?', 'ci sono "
         "ripetitori radioamatori vicino a me?'). Receive-only: it never transmits.")),
+    # D7a (9 dic, Adrian: tre azioni senza scheda): la telecamera aperta sul cruscotto con il suo fotogramma in mano al modello.
+    "fotocamera": ("osint_telecamere", (), {
+        "azione": {"type": "string", "enum": ["elenco", "apri"],
+                   "description": "'elenco' (default) = list the cameras near luogo; 'apri' = send the card of ONE camera to the "
+                                  "user's dashboard and look at its picture"},
+    }, ("azione='apri' sends the card of ONE camera to the user's dashboard and you SEE its picture ('apri la seconda', 'fammi "
+        "vedere la telecamera di X'): pass the id of a camera of the list you gave (luogo is then not used), or luogo alone for the "
+        "nearest one. It only QUEUES the card: say 'sent to the dashboard', never 'it is open'. If the answer says the picture was "
+        "not seen (immagine_vista false: a clip, a live stream, a source that is down, an image over 2 MB), say so and do not "
+        "describe the scene.")),
 }
 
 
