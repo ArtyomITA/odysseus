@@ -1932,6 +1932,41 @@ _LEGGI_RADIO = ("It counts what the loaded feeds hold, not every real antenna: s
                 + _NELLA_LINGUA)
 
 
+# radio4 (LEAD #1840, mk2 di VERIFICA; testi corretti dopo il fact check di REVISORE #1851, misura dal vivo su Odessa, Kyiv e Firenze):
+# near_summary legge il layer "sigint" gia' unito (nodi dal vivo piu' mappa pubblica) e da' lo STESSO numero di osint_mesh, ma un
+# numero solo: senza la divisione dal vivo/mappa, senza lo stato del ponte, senza le eta' delle posizioni e senza l'elenco. Per i
+# nodi vicino a un luogo risponde osint_mesh (stesso conto, piu' campi); qui, se il modello chiama comunque totali con tipo meshtastic
+# e un luogo, la risposta viene da li'. Uno 0 e' uno 0 vero del layer unito: nessuna frase insegna a non crederci.
+_SENZA_DIVISIONE = (", nodi dal vivo e della mappa pubblica insieme, senza dire quali sono dal vivo ne' l'eta' delle posizioni "
+                    "(osint_mesh lo dice)")
+_LEGGI_MESH_UNITO = (" The Meshtastic row adds the nodes heard live and those of the public node map in one number: it does not say "
+                     "which are live, whether the radio bridge is on, how old the positions are or who they are. That split, the "
+                     "ages and the list of the nodes near a place are read with osint_mesh when you have it.")
+_NOTA_DA_MESH = ("osint_radio totali con tipo meshtastic e un luogo: il registro radio da un solo numero (nodi dal vivo e della "
+                 "mappa pubblica insieme, senza divisione ne' eta' delle posizioni). Questa risposta viene da osint_mesh (azione "
+                 "'nodi'), che li divide: usa 'totale_nel_raggio', 'dal_vivo' e 'dalla_mappa'.")
+
+
+def _totali_meshtastic_con_luogo(a: Dict[str, Any]) -> bool:
+    try:
+        tipo = _radio_tipo(a.get("tipo"))
+    except ValueError:
+        return False
+    return tipo == "meshtastic" and bool(str(a.get("luogo") or "").strip() or (a.get("lat") is not None and a.get("lng") is not None))
+
+
+def _con_nota_da_mesh(r: Any) -> Any:
+    if not isinstance(r, dict) or not isinstance(r.get("output"), str):
+        return r  # un errore resta com'e'
+    try:
+        dati = json.loads(r["output"])
+    except ValueError:
+        dati = None  # output tagliato al tetto: la nota va in testa come testo
+    if isinstance(dati, dict):
+        return {**r, **_consegna({"passato_da": _NOTA_DA_MESH, **dati})}
+    return {**r, "output": f"passato_da: {_NOTA_DA_MESH}\n{r['output']}"}
+
+
 def _radio_tipo(valore: Any) -> Optional[str]:
     s = _NORM_RADIO.sub("", str(valore or "").lower())
     if not s:
@@ -1962,6 +1997,8 @@ def _radio_totali(c, a: Dict[str, Any]) -> Dict[str, Any]:
                 "non_contati": "KiwiSDR, scanner, SatNOGS, TinyGS e PSK Reporter hanno un conteggio solo con un luogo",
                 "leggi_cosi": _LEGGI_RADIO}
     lat, lng = pt
+    from src import harness_v7
+    r4 = "radio4" in harness_v7.flag()
     raggio = _numero(a.get("raggio_km"), 50, 1, 500)
     chiavi = [tipo] if tipo else [k for k, _e, _s in _TIPI_RADIO]
     d = c.comando("near_summary", {"lat": lat, "lng": lng, "radius_km": raggio, "kinds": chiavi, "limit": 0}, timeout=40)
@@ -1973,10 +2010,14 @@ def _radio_totali(c, a: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(x, dict):
             continue
         n_riga += 1
-        righe.append(f"{n_riga}. {etichetta[k]}: {x.get('n', 0)} entro {raggio:g} km (su {x.get('of', 0)} in tutto)")
+        righe.append(f"{n_riga}. {etichetta[k]}: {x.get('n', 0)} entro {raggio:g} km (su {x.get('of', 0)} in tutto)"
+                     + (_SENZA_DIVISIONE if k == "meshtastic" and r4 else ""))
     senza = [etichetta.get(k, _pulito(k, 30)) for k in (d.get("no_data") or []) if isinstance(k, str)]
+    leggi = _LEGGI_RADIO
+    if r4 and any(k == "meshtastic" for k in chiavi):
+        leggi += _LEGGI_MESH_UNITO
     return {"azione": "totali", "ambito": "luogo", "lat": lat, "lng": lng, "raggio_km": raggio, "conteggi": righe,
-            "senza_dati": senza, "leggi_cosi": _LEGGI_RADIO}
+            "senza_dati": senza, "leggi_cosi": leggi}
 
 
 # ── osint_radio azioni "ricevitori" e "frequenze" (LOTTO 2, radio3) ───────────────────────────────────────────────────────
@@ -2135,10 +2176,101 @@ def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
         out["fuori_banda"] = (f"{freq:g} kHz is above 30 MHz: a KiwiSDR cannot receive it, a VHF/UHF receiver is needed; "
                               "say so, do not offer a KiwiSDR for it")
     out["leggi_cosi"] = _LEGGI_RICEVITORI
+    from src import harness_v7
+    if "radio4" in harness_v7.flag():
+        riga = _ricevitori_da_dire(out["raggio_km"], trovati, nel_raggio, voci, occupati)
+        if riga:  # RA3 (M9): "raggio di 49 km" con ricevitori fino a 84 km: i numeri veri li scrive il codice
+            out["da_dire"] = riga
+            out["leggi_cosi"] += (" 'da_dire' has the exact counts and the real distances of this list: say them as written "
+                                  "(translate if the user does not write Italian), never a radius or a distance of your own.")
+        if freq is not None:
+            piano = _piano_della_frequenza(c, freq)
+            if piano:
+                out["frequenza_nel_piano"] = piano
+                out["leggi_cosi"] += (" 'frequenza_nel_piano' says what the band plan lists at this frequency: name that band "
+                                      "(e.g. 'CB 27 MHz') in the answer; 'rete' tells public or private; a 'posizione' says the frequency is inside "
+                                      "the band but is not one of its channels: say so, with the nearest channels.")
     if a.get("_dalla_mappa"):
         out["posizione"] = _POSIZIONE_MAPPA
     if voci:
         out["mappa"] = _ricevitori_sulla_mappa(c, voci, lat, lng)
+    return out
+
+
+def _ricevitori_da_dire(raggio, trovati, nel_raggio, voci, occupati) -> Optional[str]:
+    """RA3 (VERIFICA T27 RADIO4): il 2B scriveva "raggio di 49 km" e poi elencava ricevitori fino a 84 km. I numeri veri (quanti
+    nel raggio chiesto, quanti elencati, il piu' vicino e il piu' lontano della lista) li scrive il codice, il modello li copia."""
+    kms = [v["km"] for v in voci if isinstance(v.get("km"), (int, float)) and not isinstance(v.get("km"), bool)]
+    if not voci or not kms:
+        return None
+    r = f"{raggio:g}" if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) else str(raggio)
+    riga = f"Nel raggio di {r} km: {trovati} ricevitori"
+    if nel_raggio > trovati and not occupati:
+        riga += f" utilizzabili (con uno slot libero, e sulla frequenza se indicata) su {nel_raggio} in tutto"
+    riga += (f"; ne elenco {len(voci)}, dal piu' vicino ({min(kms):g} km) al piu' lontano ({max(kms):g} km)"
+             + (f"; altri {trovati - len(voci)} restano fuori." if trovati > len(voci) else "; non ce ne sono altri."))
+    if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) and max(kms) > raggio:
+        riga += f" Il piu' lontano e' oltre il raggio di {r} km: non dire che sono tutti entro {r} km."
+    return riga
+
+
+# shortcut: solo le categorie del piano con una griglia di canali (oggi la sola CB 27 MHz, 40 canali con buchi tra uno e l'altro);
+# se il piano ne avra' un'altra va aggiunta qui. Le altre liste del piano sono frequenze di singole stazioni, non bande.
+_CATEGORIE_A_CANALI = ("cb",)
+
+
+def _nella_banda(c, freq) -> Optional[Dict[str, Any]]:
+    """Una frequenza tra due canali di una banda a griglia (27000 kHz tra il 26985 e il 27005 della CB) non e' "coperta" da
+    radio_band_plan (tolleranza 0,5 kHz) ma sta dentro la banda: la voce lo dice, il modello non scrive "non coperta"."""
+    for cat in _CATEGORIE_A_CANALI:
+        try:
+            d = c.comando("radio_band_plan", {"category": cat, "limit": 20}, timeout=10)
+        except Exception:  # noqa: BLE001 - un di piu': senza resta la nota "non coperta, non vuol dire libera"
+            continue
+        for e in (d.get("entries") if isinstance(d, dict) and isinstance(d.get("entries"), list) else []):
+            fr = [float(x) for x in (e.get("freqs_khz") if isinstance(e, dict) and isinstance(e.get("freqs_khz"), list) else [])
+                  if isinstance(x, (int, float)) and not isinstance(x, bool)]
+            if len(fr) < 10 or not (min(fr) <= freq <= max(fr)):
+                continue
+            sotto, sopra = max(x for x in fr if x <= freq), min(x for x in fr if x >= freq)
+            return {"nome": _pulito(e.get("name"), 80), "categoria": _pulito(e.get("category"), 30), "rete": _rete(e.get("rete")),
+                    "posizione": (f"dentro la banda ({min(fr):g}-{max(fr):g} kHz) ma {freq:g} kHz non e' un suo canale: "
+                                  f"i canali piu' vicini sono {sotto:g} e {sopra:g} kHz")}
+    return None
+
+
+def _piano_della_frequenza(c, freq) -> Optional[Dict[str, Any]]:
+    """RA3 (M9): "i camionisti" -> 27000 kHz, ma la risposta non diceva che e' la banda CB. Il piano dice cosa copre la frequenza
+    chiesta (una lettura in piu', solo lettura, mai bloccante: se cade l'elenco dei ricevitori resta valido): nome, categoria e
+    rete delle voci; nessuna voce = lo dice, senza dedurre che sia libera."""
+    try:
+        d = c.comando("radio_band_plan", {"freq_khz": freq, "limit": 5}, timeout=10)
+    except Exception:  # noqa: BLE001 - un di piu': senza non si perde nulla
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("entries"), list):
+        return None
+    righe = [e for e in d["entries"] if isinstance(e, dict)]
+    if not righe:
+        voce = _nella_banda(c, freq)  # REVISORE #1837: 27000 kHz (i camionisti) cade tra due canali CB, il piano non la "copre"
+        if voce:
+            righe = []
+            voci = [voce]
+        else:
+            return {"voci": [], "nota": f"{freq:g} kHz non e' coperta da nessuna voce del piano: rete non classificata, "
+                                         "non vuol dire che sia libera"}
+    else:
+        voci = [{"nome": _pulito(e.get("name"), 80), "categoria": _pulito(e.get("category"), 30), "rete": _rete(e.get("rete"))}
+                for e in righe[:3]]
+    out: Dict[str, Any] = {"voci": voci}
+    try:
+        altre = int(d.get("count")) - len(voci)
+    except (TypeError, ValueError):
+        altre = len(righe) - len(voci)
+    if altre > 0:
+        out["altre"] = altre
+    avviso = _avviso_rete(v["rete"] for v in voci)
+    if avviso:
+        out["avviso_rete"] = avviso
     return out
 
 
@@ -2654,6 +2786,14 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if d.get("status"):
         out["stato"] = _pulito(d.get("status"), 30)
     out["leggi_cosi"] = _leggi_reti(fonti)
+    from src import harness_v7
+    if "radio4" in harness_v7.flag():
+        riga = _reti_da_dire(out, fonti)
+        if riga:  # RA11-RA13 (M9): il "non completo" e il "non coperto" li scrive il codice; il 2B li saltava (Montreal, Houston)
+            out["da_dire"] = riga
+            out["leggi_cosi"] += (" 'da_dire' says which source did not answer and what this tool does not read: say it as written "
+                                  "(translate if the user does not write Italian), also when the list is empty or short; an empty "
+                                  "or short list is never 'no radio here'.")
     if a.get("_dalla_mappa"):
         out["posizione"] = _POSIZIONE_MAPPA
     # D3 (T49, REVISORE #1283): _consegna taglia la CODA oltre _MAX_CARATTERI, e la coda e' la parte fissa (leggi_cosi, nota,
@@ -2674,9 +2814,38 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
             out.pop("avviso_rete", None)
     if tolte:  # le chiavi nuove stanno al posto di sempre, non in fondo dopo leggi_cosi
         testa = ("azione", "centro", "raggio_km", "trovate", "mostrate", "prima_dei_filtri", "reti", "da", "fatti", "avviso_rete",
-                 "altri", "come_averli")
+                 "da_dire", "altri", "come_averli")
         out = {**{k: out[k] for k in testa if k in out}, **{k: x for k, x in out.items() if k not in testa}}
     return out
+
+
+# motivi di SB (radio_networks.SourceDown, IndexNotReady) che passano da soli: riprovare tra poco serve; gli altri no
+_MOTIVI_PASSEGGERI = ("cooling_down", "busy", "timeout", "unreachable", "refused", "bad_answer", "error", "building", "build_failed")
+
+
+def _reti_da_dire(out: Dict[str, Any], fonti: list) -> Optional[str]:
+    """RA11-RA13 (VERIFICA T27 RADIO3): "completo: false" e "non_coperto" arrivavano nell'esito ma il 2B li saltava (lo diceva solo
+    per Londra). La frase la scrive il codice dal DATO: quali fonti non hanno risposto e perche', cosa fare, e cosa lo strumento
+    non legge (D3: cio' che resta fuori si dice). Nessuna fonte caduta e nessun "non coperto" = nessuna frase."""
+    giu = [f for f in fonti if f.get("nome") and not f.get("ok")]
+    parti = []
+    if giu:
+        elenco = ", ".join(f"{f['nome']} ({f['motivo']})" if f.get("motivo") else str(f["nome"]) for f in giu)
+        parti.append(f"Elenco NON completo, fonti non lette: {elenco}; le loro reti mancano da questa lista (zero comprese).")
+        motivi = [str(f.get("motivo") or "") for f in giu]
+        if any(m in _MOTIVI_PASSEGGERI or m.startswith("index_") for m in motivi):
+            parti.append("Riprova tra un minuto o con un raggio piu' piccolo.")
+        if any(m == "too_big" for m in motivi):
+            parti.append("La risposta era troppo grande: chiedi un raggio piu' piccolo.")
+        if any(m in ("not_on_disk", "registry_unreadable", "unreadable", "bad_format") for m in motivi):
+            parti.append("Non e' un guasto che passa da solo: il registro non e' caricato o leggibile su questa macchina.")
+    elif out.get("completo") is False:
+        parti.append("Elenco NON completo: una fonte non ha risposto, riprova tra un minuto.")
+    nc = str(out.get("non_coperto") or "").strip()
+    if nc:
+        parti.append("Non letto da questo strumento: " + (nc if len(nc) <= 260 else nc[:260].rsplit(" ", 1)[0] + "...")
+                     + " (una rete che esiste ma non e' in queste fonti non e' una rete che non esiste).")
+    return " ".join(parti) or None
 
 
 def _come_averli_reti(da: int) -> str:
@@ -2862,6 +3031,9 @@ class RadioTool(_Base):
         try:
             if azione in ("totali", "conteggio", "conteggi"):
                 try:
+                    if "radio4" in harness_v7.flag() and _totali_meshtastic_con_luogo(a):
+                        return _con_nota_da_mesh(MeshTool().run({"azione": "nodi", "luogo": a.get("luogo"), "lat": a.get("lat"),
+                                                                 "lng": a.get("lng"), "raggio_km": a.get("raggio_km")}, ctx))
                     return _consegna(_radio_totali(c, a))
                 except ValueError as e:
                     return _errore(f"osint_radio totali: {e}")

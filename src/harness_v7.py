@@ -1254,6 +1254,36 @@ RICETTA_SEGNI2 = (" A note is deleted by its id, not by the number the user says
                   "azione='note' lists them first (the number is the position in that list). Ask which one if more than one "
                   "fits. Say it before the second deletion of the conversation: an approval card will appear and nothing is "
                   "deleted until the user approves it.")
+# M9 chunk 3, U67 (VERIFICA T27): "Aggiungi Mariupol al livello dei porti" non offriva osint_segni (nessuna parola della famiglia) e il 2B
+# andava a osint_geocode chiedendo "quale gruppo". Flag "segni2", lessico stretto: un verbo che aggiunge E "al/nel/sul livello" (o "to the
+# ... layer"), senza un numero ("al livello 3") ne' un livello di qualcosa ("livello di <qualunque cosa>", "al livello massimo/successivo/
+# superiore/facile/base"). Il _NO della famiglia vale anche qui (WhatsApp, chat, calendario...). Resta fuori (D3): "al gruppo", "allo strato",
+# "ai livelli", i verbi non elencati, "al livello di <parola>" anche se e' un nome di gruppo (si dice "al livello dei porti"), e i falsi
+# positivi con "del/della/dei" ("al livello del cluster"): costano una riga e uno strumento in piu', mai un'azione. La riga
+# va nei suggerimenti SOLO a chi la chiede (non nella coda della ricetta, che esce a ogni domanda con osint_segni).
+_SEGNI_LIVELLO_VIETATO = (r"(?!\s+(?:\d|pi[u\u00f9]\b|(?:alto|alta|basso|bassa|medio|media|massimo|massima|minimo|minima|giusto|base|iniziale"
+                          r"|finale|successiv\w+|superior\w+|inferior\w+|precedent\w+|seguent\w+|prossim\w+|facil\w+|difficil\w+"
+                          r"|avanzat\w+|intermedi\w+)\b|di\s+\w+))")
+_SEGNI_LIVELLO = re.compile(
+    r"(?i)\b(?:aggiung\w+|inserisc\w+|mett\w+)\b[^.?!\n]{1,60}?\b(?:al|allo|nel|nello|sul|sullo)\s+(?:(?:il|lo)\s+)?livell[oi]\b"
+    + _SEGNI_LIVELLO_VIETATO
+    + r"|\b(?:add|put|insert|place)\b[^.?!\n]{1,60}?\b(?:to|into|onto|on)\s+"
+    r"(?!(?:the\s+|my\s+)?(?:map|data|base|tile|satellite|weather)\s+layer)(?:the\s+|my\s+)?(?:[\w'’-]+\s+){0,3}?layer\b")
+RICETTA_SEGNI_LIVELLO = ("- 'Add a place to a layer' (the user's own group of pins, not a data layer): osint_segni azione='livelli' "
+                         "first, then azione='livello' with nome = the exact name of the group in that list and luogo = the place "
+                         "(or punti). If no group has that name, say so and ask which one fits or whether to create it: a new name "
+                         "creates a new group (the result says 'creato'). Never answer this from osint_geocode alone and never say "
+                         "it was added unless the result shows it.")
+
+
+def riga_aggiungi_livello(domanda: str, fl, offerti) -> str:
+    """U67: la riga per "aggiungi X al livello Y", solo con segni2 e osint_segni offerto, e solo se la famiglia non la scarta."""
+    if "segni2" not in fl or "osint_segni" not in offerti:
+        return ""
+    t = h.pulisci(domanda)
+    return RICETTA_SEGNI_LIVELLO if _SEGNI_LIVELLO.search(t) and not _SEGNI_NO.search(t) else ""
+
+
 # D1 MACRO (T38, LEAD #947/#957): la domanda vaga di chi e' in emergenza o in guerra ("che succede qui", "e' sicuro andare a
 # Kherson", "c'e' pericolo vicino a me"). Il codice fa la catena (osint_intorno: un giro, una lista), il modello sceglie.
 # Solo "a <Citta'>": "in" porta paesi e regioni ("in Medio Oriente", "in Ucraina"), troppo larghi per un raggio di 50 km.
@@ -1306,6 +1336,17 @@ RICETTA_MESH = ("- Meshtastic / LoRa mesh network, READ ONLY: osint_mesh(azione=
                 "proof that nobody talks: the bridge may be off, say so. You cannot send, connect, disconnect or switch anything "
                 "on; a 'root' is a filter of what the bridge hears, not an antenna. If 'altri' is above 0, say it and offer the "
                 "next page. 'How many nodes in the world or per type' is osint_radio totali.")
+# radio4 (10 dic, LEAD #1840, mk2 di VERIFICA): "quanti nodi Meshtastic ci sono intorno a Odessa" restava a osint_radio totali, e il
+# banco voleva osint_mesh. Fact check di REVISORE #1851 (misura dal vivo): osint_radio totali da' lo stesso numero di osint_mesh
+# (legge il layer unito, dal vivo piu' mappa), ma UNO solo: niente divisione dal vivo/mappa, stato del ponte, eta' o elenco. Col flag
+# il _NO della famiglia mesh non scarta piu' i conti (resta ogni altra parola: wifi, 3d, istio...), cosi' osint_mesh e' offerto e il
+# conto arriva con quei campi; la coda dice quale dei due strumenti prende il conto. Il totale del mondo resta di osint_radio.
+_MESH_CONTI = re.compile(r"(?i)quant[ei]\s+(?:\w+\s+)?nodi|how\s+many\s+(?:\w+\s+){0,2}nodes?|numero\s+di\s+nodi")
+_MESH_SOLO_CODA = re.compile(r"(?!)")  # nessuna frase: la voce di _ESTENSIONI_4B porta solo la coda, il lessico e' _MESH
+RICETTA_MESH2 = (" 'How many Meshtastic nodes are there near a place' = osint_mesh(azione='nodi', luogo[, raggio_km]): read "
+                 "totale_nel_raggio, dal_vivo and dalla_mappa in the result and say them as written. For a place, osint_radio totali "
+                 "gives one number for the live and the map nodes together: no split, no bridge state, no ages. The world total, or "
+                 "a count per radio type, is osint_radio totali (it does give the map and the live parts).")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("intorno", "osint_intorno", _INTORNO, _INTORNO_NO, RICETTA_INTORNO),
                 ("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
@@ -1329,9 +1370,11 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("radio2", "radio", _RADIO2, RICETTA_RADIO2),
                    ("radio3", "radio", _RADIO3, ""),  # la ricetta di radio3 prende il posto di quella di base: _ricetta_base
                    ("radio4", "radio", _RADIO4, RICETTA_RADIO4),
+                   ("radio4", "mesh", _MESH_SOLO_CODA, RICETTA_MESH2),
                    ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2),
                    ("mercati", "quadro", _ESITO, ""),  # U95: la probabilita' di un esito porta osint_quadro (che dice "spenti")
                    ("segni2", "segni", _SEGNI2, RICETTA_SEGNI2),
+                   ("segni2", "segni", _SEGNI_LIVELLO, ""),  # U67: "aggiungi X al livello Y"; la riga e' nei suggerimenti, non nella coda
                    ("watch_alerts", "sorveglianza", _SORV_AVVISI, RICETTA_SORV_AVVISI))
 _ESTENSIONI_NO = {"watch_alerts": _SORV_AVVISI_NO, "radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "radio4": _RADIO4_NO, "quadro2": _QUADRO2_NO, "mercati": _ESITO_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
@@ -1344,6 +1387,8 @@ _PREVISIONE = re.compile(r"(?i)\b(?:mercat\w+\s+(?:di|delle?|dei)\s+(?:prevision
 
 
 def _testo_no(fam: str, fl, t: str) -> str:
+    if fam == "mesh" and "radio4" in fl:  # i conti con una parola mesh/meshtastic/lora vanno anche a osint_mesh (RICETTA_MESH2)
+        return _MESH_CONTI.sub(" ", t)
     return _PREVISIONE.sub(" ", t) if fam == "quadro" and "quadro2" in fl else t
 
 
@@ -2867,6 +2912,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in tr):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
         righe += ricette_4b({_nome(t) for t in tr}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        righe += [r for r in (riga_aggiungi_livello(dom, fl, {_nome(t) for t in tr}),) if r]  # M9 chunk 3: U67
         if "sar3" in fl and any(_nome(t) == "osint_sar" for t in tr) and _sar3(dom):
             righe.append(_sar3(dom)[1])
         if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in tr):
