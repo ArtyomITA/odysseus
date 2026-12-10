@@ -2029,6 +2029,7 @@ _COSA_PAESE = (  # (codice ITU come nel piano, parole): solo nazioni che hanno v
     ("UKR", r"ucrain\w+|ukrain\w+"), ("ROU", r"romen\w+|romania"), ("GRC", r"grec\w+|grecia|greek|greece"),
     ("CVA", r"vatican\w+"), ("HOL", r"olandes\w+|olanda|dutch|netherlands"), ("IND", r"indian\w+|india"))
 _COSA_PAESE_RX = tuple((cod, re.compile(r"(?i)\b(?:" + p + r")\b")) for cod, p in _COSA_PAESE)
+_CANALI_NEL_NOME = re.compile(r"(?i)\b(?:channel|canale)\s+\d+\b.*\b(?:channel|canale)\s+\d+\b")
 _COSA_STRANIERA = re.compile(r"(?i)\b(?:radio\s+(?:straniere?|estere?|internazionali)|(?:foreign|international)\s+(?:radio|stations?)"
                              r"|onde\s+(?:corte|medie|lunghe)|short\s*wave|broadcast\w*)\b")
 
@@ -2109,6 +2110,10 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
         if not breve:
             v["cosa"] = _pulito(e.get("what"), 220)
             v["fonte"] = _pulito(e.get("source"), 120)
+        elif r4 and _CANALI_NEL_NOME.search(str(e.get("name") or "")) and e.get("what"):
+            # RA9 (M9): "channel 16 and channel 70" con [156525, 156800] in ordine crescente: senza il `what` il modello abbina per
+            # posizione e scambia i due canali; con piu' di 8 voci il `what` cadeva
+            v["cosa"] = _pulito(e.get("what"), 220)
         # gli orari (EiBi) servono quando la domanda li chiede (freq_khz) o le voci sono poche; sopra 8 voci senza freq_khz
         # restano fuori e `dettagli` lo dice
         orari = _orari_utc(e, freq) if (freq is not None or not breve) else None

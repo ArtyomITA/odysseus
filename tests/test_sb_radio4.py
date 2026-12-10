@@ -134,6 +134,18 @@ def test_hf_e_vhf_si_distinguono_dal_dato_con_radio4(monkeypatch, r4):
     assert "kiwisdr" not in v[0] and "kiwisdr" not in v[2] and v[1]["kiwisdr"].startswith("no:")
 
 
+def test_due_canali_nel_nome_tengono_il_cosa_anche_nell_elenco_compatto(monkeypatch, r4):
+    """RA9: 'channel 16 and channel 70' con [156525, 156800]: il modello li scambiava; il `what` del piano dice quale e' quale."""
+    canali = _voce(99, "Marine VHF distress: channel 16 and channel 70", category="distress", range_khz=None,
+                   freqs_khz=[156525, 156800], what="Channel 16 (156.8 MHz) is the voice distress channel; channel 70 (156.525 MHz) is DSC.")
+    piano = [canali] + [_voce(i, f"Altra {i}", range_khz=None, freqs_khz=[2182]) for i in range(1, 11)]
+    _con(monkeypatch, Finto(piano))
+    v = _run({"cosa": "mayday"})["voci"]
+    assert "Channel 16 (156.8 MHz)" in v[0]["cosa"] and all("cosa" not in x for x in v[1:])
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    assert "cosa" not in _run({})["voci"][0]  # senza il flag l'elenco compatto resta com'era
+
+
 def test_il_piano_non_e_per_luogo_lo_dice_l_esito(monkeypatch, r4):
     """RA1: "meteo aerei Milano" non rende Shannon 'relativo a Milano': luogo non filtra il piano e l'esito lo dice."""
     _con(monkeypatch, Finto([_voce(1, "VOLMET Shannon", category="aero_weather")]))
