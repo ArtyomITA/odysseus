@@ -1653,9 +1653,9 @@ _SCELTA_VALE_S = 300.0
 _SCELTA_MAX_PAROLE = 8  # "la 2", "mostrami la seconda": un ordinale dentro una frase lunga non e' una scelta
 
 
-def _elenco_intorno(storia) -> list:
-    """Le voci ({n, cosa, fonte, quando, km, id}) dell'ultimo esito di osint_intorno nella storia, [] se non c'e'. L'esito comincia
-    a inizio testo o a inizio riga (come liste_json); tagliato = nessun elenco."""
+def _esito_intorno(storia):
+    """(esito, voci): l'ultimo esito di osint_intorno nella storia ({elenco, altri, ...}) e le sue voci ({n, cosa, fonte, quando,
+    km, id}); ({}, []) se non c'e'. L'esito comincia a inizio testo o a inizio riga (come liste_json); tagliato = nessun elenco."""
     for x in reversed(storia):
         if x.get("role") != "tool":
             continue
@@ -1669,8 +1669,13 @@ def _elenco_intorno(storia) -> list:
             if isinstance(el, list):
                 voci = [v for v in el if isinstance(v, dict) and isinstance(v.get("n"), int) and str(v.get("cosa") or "").strip()]
                 if voci:
-                    return voci
-    return []
+                    return d, voci
+    return {}, []
+
+
+def _elenco_intorno(storia) -> list:
+    """Le voci dell'ultimo esito di osint_intorno nella storia, [] se non c'e'."""
+    return _esito_intorno(storia)[1]
 
 
 def _voce_della_riga(riga: str, elenco: list):
@@ -1761,6 +1766,80 @@ def applica_scelta_intorno(p: dict, dom: str, fl) -> dict:
     c = str(m[k].get("content") or "")
     if "Hints for this request:" in c:
         c = re.sub(r"(?m)^- The user's \"" + re.escape(sc["frase"]) + r"\" is item .*\n?", "", c, count=1)
+        m[k]["content"] = c.replace("Hints for this request:\n", "Hints for this request:\n" + riga + "\n", 1)
+    else:
+        _prima_della_domanda(m, dom, "Hints for this request:\n" + riga + "\n\n")
+    return p
+
+
+# ── Q11/Q12 (LEAD #1406, VERIFICA D1 dal vivo, Catania): "la 2" e "e la prima?" dopo un elenco di osint_intorno che il modello ha
+# scritto in TABELLA. Senza una serie numerata nell'ultima risposta scelta_intorno non agisce: il 2B parafrasava ("non sono in grado di
+# chiarire il riferimento") o rilanciava uno strumento a caso (osint_intorno, osint_telecamere). Qui la frase la scrive il CODICE,
+# dai dati dell'esito, e solo dove e' certa: la voce non ha un punto sulla mappa, o il numero non e' nella pagina dell'elenco.
+_MARCA_FRASE = "Answer with exactly this sentence, written by the code"
+
+
+def frase_scelta_elenco(messaggi, dom: str, fl) -> str:
+    """La frase del codice per "la N" / "e la prima?" dopo un esito di osint_intorno scritto in tabella, "" se non e' il caso. Pura
+    (sta fuori da trasforma: il banco non cambia). Solo con certezza: (1) un solo ordinale in un messaggio breve, mai un numero
+    nudo; (2) l'ultimo esito di strumento, nello STESSO turno dell'ultima risposta, e' un elenco di osint_intorno; (3) l'ultima
+    risposta non ha una serie numerata (se c'e', tocca a scelta_intorno) e non chiede una quantita'. Una voce con id resta al
+    modello (righe_storia gli da' l'id). Voce senza id = conteggio o nota senza posizione: lo dice, con la voce. Numero fuori dalla
+    pagina: lo dice, con le voci mostrate e quante restano fuori."""
+    if "storia" not in fl:
+        return ""
+    ordinali = ordinali_domanda(dom)
+    if (len(ordinali) != 1 or len(str(dom or "").split()) > _SCELTA_MAX_PAROLE
+            or re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", ordinali[0][0])):
+        return ""
+    storia = storia_prima(messaggi or [])
+    if _serie_ultima_risposta(storia) or _chiede_una_quantita(storia):
+        return ""
+    esito, voci = {}, []
+    for k in range(len(storia) - 1, -1, -1):  # l'ultimo esito di strumento, e solo se nessun messaggio utente viene dopo
+        if storia[k].get("role") == "user":
+            break
+        if storia[k].get("role") == "tool":
+            esito, voci = _esito_intorno(storia[k:k + 1])
+            break
+    if not voci:
+        return ""
+    n = ordinali[0][1]
+    lo, hi = min(v["n"] for v in voci), max(v["n"] for v in voci)
+    i = hi if n == 0 else n
+    voce = next((v for v in voci if v["n"] == i), None)
+    en = lingua(dom) == "en"
+    if voce is not None:
+        if voce.get("id"):
+            return ""
+        dove = ", ".join(str(voce[c]) for c in ("fonte", "quando") if voce.get(c))
+        cosa = str(voce["cosa"]).rstrip(". ")
+        if en:
+            return f"Item {i} has no point on the map, so I did not center or mark anything: {cosa}" + (f" (source: {dove})." if dove else ".")
+        return f"La voce {i} non ha un punto sulla mappa, quindi non ho centrato ne' segnato niente: {cosa}" + (f" (fonte: {dove})." if dove else ".")
+    altri = esito.get("altri") if isinstance(esito.get("altri"), int) and esito["altri"] > 0 else 0
+    righe = "".join(f"\n{v['n']}. {v['cosa']}" for v in voci) if len(voci) <= 3 else ""
+    if en:
+        return (f"Item {i} is not in the last list, which shows " + (f"only item {lo}" if lo == hi else f"items {lo} to {hi}")
+                + (f"; {altri} more are left out, ask me for the others to see them" if altri else "") + "." + righe)
+    return (f"La voce {i} non c'e' nell'ultima lista, che mostra " + (f"solo la voce {lo}" if lo == hi else f"le voci da {lo} a {hi}")
+            + (f"; altre {altri} restano fuori, chiedimi le altre per vederle" if altri else "") + "." + righe)
+
+
+def applica_frase_scelta(p: dict, dom: str, fl) -> dict:
+    """Dopo trasforma, solo dal vivo: con una frase del codice (frase_scelta_elenco) il giro non ha strumenti (il 2B non puo' piu'
+    andare a osint_telecamere) e la riga gli ordina di dire quella frase; a fine giro agent_loop la rimette come risposta."""
+    frase = frase_scelta_elenco(p.get("messages") or [], dom, fl)
+    m = p.get("messages") or []
+    k = _turno_utente(m)
+    if not frase or k is None or _MARCA_FRASE in str(m[k].get("content") or ""):
+        return p
+    p.pop("tools", None)
+    p.pop("tool_choice", None)
+    riga = f"- {_MARCA_FRASE}, and nothing else (no tool, no rewording): {frase}"
+    c = str(m[k].get("content") or "")
+    if "Hints for this request:" in c:
+        c = re.sub(r"(?m)^- The user's \"[^\"\n]*\" (?:is item|points at an item) .*\n?", "", c, count=1)
         m[k]["content"] = c.replace("Hints for this request:\n", "Hints for this request:\n" + riga + "\n", 1)
     else:
         _prima_della_domanda(m, dom, "Hints for this request:\n" + riga + "\n\n")
@@ -2171,8 +2250,12 @@ def applica_payload(payload: dict) -> dict:
         if valori:
             nascondi_valori_nei_messaggi(p.get("messages") or [], valori)
     try:  # #1273: "la 2" dopo un elenco di osint_intorno = il codice muove la mappa e dice al modello cosa ha fatto
-        return applica_scelta_intorno(p, dom, fl)
+        p = applica_scelta_intorno(p, dom, fl)
     except Exception:  # noqa: BLE001 - un aiuto, mai un giro rotto: senza, resta la riga di righe_storia
+        pass
+    try:  # Q11/Q12: lo stesso "la 2" con l'elenco scritto in tabella: voce senza punto o numero fuori pagina = frase del codice
+        return applica_frase_scelta(p, dom, fl)
+    except Exception:  # noqa: BLE001
         return p
 
 

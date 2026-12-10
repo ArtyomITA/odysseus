@@ -40661,6 +40661,24 @@ async def stream_agent_loop(
                     break
             yield f"data: {json.dumps({'type': 'final_response', 'content': full_response.strip()})}\n\n"
 
+    if "storia" in _v7_fl and not tool_events:
+        # Q11/Q12: "la 2" / "e la prima?" dopo un elenco di osint_intorno scritto in tabella. Il giro e' andato senza strumenti (llm_core):
+        # la risposta e' la frase scritta dal codice dai dati dell'esito, non la parafrasi del modello. Fuori da trasforma (vv7 a 0).
+        try:
+            _frase_elenco = _harness_v7.frase_scelta_elenco(messages, _harness_v7.domanda_del_turno(messages), _v7_fl)
+        except Exception:  # noqa: BLE001 - un aiuto: se fallisce resta la risposta del modello
+            _frase_elenco = ""
+        if _frase_elenco and full_response.strip() != _frase_elenco:
+            full_response = _frase_elenco
+            for _idx in range(len(round_texts) - 1, -1, -1):
+                if _visible_response_text(str(round_texts[_idx] or "")):
+                    round_texts[_idx] = full_response
+                    break
+            else:
+                if round_texts:  # un giro vuoto: la frase prende il suo posto, senza sfalsare round_models
+                    round_texts[-1] = full_response
+            yield f"data: {json.dumps({'type': 'final_response', 'content': full_response})}\n\n"
+
     if _web_search_completed and full_response.strip():
         full_response = _web_search_safety_touch_hygiene_postprocess(
             _web_search_user_text,

@@ -1,0 +1,227 @@
+"""M9 chunk 3, Q11/Q12 (LEAD #1406, VERIFICA D1 dal vivo a Catania): "la 2" e "e la prima?" dopo un elenco di osint_intorno che il
+modello ha scritto in TABELLA. L'elenco aveva UNA voce senza id ("Basi militari: 2 entro 50 km"): "la 2" veniva parafrasata ("non sono
+in grado di chiarire") e "e la prima?" rilanciava osint_intorno (REVISORE: osint_telecamere). Ora la frase la scrive il codice dai dati
+dell'esito, il giro non ha strumenti e agent_loop la rimette come risposta. Nessun modello, nessuna rete."""
+import asyncio
+import copy
+import json
+
+import pytest
+
+import src.agent_loop as al
+from src.chat_processor import ChatProcessor  # noqa: F401  (come mar_nero: i suoi import preparano gli strumenti offerti)
+from src import harness_v7 as v7
+
+CTX = "[Context — current date/time, refreshed each turn; not part of your instructions]\nToday is Thursday, December 10, 2026 (2026-12-10).\n\n\n\n"
+FL = {"ricette", "strumenti", "storia", "intorno", "vista"}
+BASI = {"n": 1, "cosa": "basi militari: 2 entro 50 km, la piu' vicina \"Catania\" a 0.7 km", "fonte": "ShadowBroker", "quando": "adesso"}
+ALLERTA = {"n": 2, "cosa": "allerta meteo: Wind (Severe)", "fonte": "NWS", "quando": "1 h fa", "id": "weather_alerts:1"}
+TABELLA = ("**Cosa succede a Catania (raggio 50 km)**\n\n| Numero | Cosa | Fonte | Quando |\n|---|---|---|---|\n"
+           "| **1** | Basi militari: 2 entro 50 km | ShadowBroker | adesso |\n\n"
+           "Vuoi esaminare una voce specifica? Dimmi il numero (es. \"la 1\", \"la prima\").")
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS", "v7")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", ",".join(sorted(FL)))
+
+
+def _esito(voci, **extra):
+    d = {"luogo": "Catania", "centro": "37.502,15.087", "raggio_km": 50, "elenco": voci, **extra}
+    return "### registry: osint_intorno {}\n" + json.dumps(d, ensure_ascii=False)
+
+
+def _storia(voci, risposta=TABELLA, **extra):
+    return [{"role": "user", "content": CTX + "che sta succedendo a Catania?"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function",
+                                                                 "function": {"name": "osint_intorno", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "c1", "content": _esito(voci, **extra)},
+            {"role": "assistant", "content": risposta}]
+
+
+def _msgs(dom, voci=(BASI,), **k):
+    return [{"role": "system", "content": "s"}, *_storia(list(voci), **k), {"role": "user", "content": CTX + dom}]
+
+
+def _frase(dom, voci=(BASI,), fl=FL, **k):
+    return v7.frase_scelta_elenco(_msgs(dom, voci, **k), dom, fl)
+
+
+# ── la frase: voce senza punto ───────────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("dom", ["la 1", "e la prima?", "la prima", "Mostrami la prima", "numero 1", "l'ultima"])
+def test_voce_senza_punto_la_frase_la_scrive_il_codice(dom):
+    f = _frase(dom)
+    assert f.startswith("La voce 1 non ha un punto sulla mappa, quindi non ho centrato ne' segnato niente: basi militari: 2 entro 50 km")
+    assert "(fonte: ShadowBroker, adesso)." in f and "\"Catania\" a 0.7 km" in f  # la voce intera, con fonte e ora
+
+
+def test_voce_senza_punto_in_inglese():
+    f = _frase("the first one")
+    assert f.startswith("Item 1 has no point on the map, so I did not center or mark anything: basi militari") and "(source: ShadowBroker, adesso)." in f
+
+
+def test_l_ultima_prende_l_ultima_voce_dell_elenco():
+    senza_id = {"n": 3, "cosa": "blackout elettrico: 1 entro 50 km", "fonte": "ShadowBroker", "quando": "adesso"}
+    f = _frase("e l'ultima?", voci=(ALLERTA, senza_id))
+    assert f.startswith("La voce 3 non ha un punto sulla mappa") and "blackout elettrico" in f
+    assert _frase("e l'ultima?", voci=(BASI, ALLERTA)) == ""  # l'ultima ha un id: resta al modello
+
+
+def test_voce_con_id_resta_al_modello():
+    assert _frase("la 2", voci=(BASI, ALLERTA)) == ""
+
+
+# ── la frase: numero fuori dalla pagina ──────────────────────────────────────────────────────────────────────────────
+def test_la_2_con_una_sola_voce_dice_che_non_c_e_e_mostra_la_voce():
+    f = _frase("la 2")
+    assert f.startswith("La voce 2 non c'e' nell'ultima lista, che mostra solo la voce 1.")
+    assert f.endswith("\n1. " + BASI["cosa"])
+
+
+def test_pagina_dopo_la_prima_dice_l_intervallo_e_quante_restano():
+    voci = [{"n": n, "cosa": f"notizia: {n}", "fonte": "x", "quando": "adesso", "id": f"intorno:{n}"} for n in (11, 12, 13, 14)]
+    f = _frase("la 2", voci=voci, altri=4, per_gli_altri={"luogo": "Catania", "raggio_km": 50, "da": 14})
+    assert f == "La voce 2 non c'e' nell'ultima lista, che mostra le voci da 11 a 14; altre 4 restano fuori, chiedimi le altre per vederle."
+    f = _frase("la 20", voci=voci)
+    assert "la 20" not in f and f.startswith("La voce 20 non c'e'") and "altre" not in f  # niente "altre": non ne restano
+
+
+def test_fuori_pagina_in_inglese():
+    f = _frase("the second one")
+    assert f.startswith("Item 2 is not in the last list, which shows only item 1.")
+
+
+# ── dove la frase non scatta ────────────────────────────────────────────────────────────────────────────────────────
+def test_un_numero_nudo_e_una_quantita_non_una_voce():
+    assert _frase("2") == "" and _frase("1") == ""
+
+
+def test_una_frase_lunga_con_un_ordinale_dentro_non_e_una_scelta():
+    assert _frase("dimmi tutto quello che sai sulla seconda cosa che hai elencato prima per favore") == ""
+    assert _frase("la 1 e la 2") == ""  # due ordinali
+
+
+def test_con_una_serie_numerata_nell_ultima_risposta_tocca_a_scelta_intorno():
+    assert _frase("la 1", risposta="Ecco:\n1. Basi militari: 2 entro 50 km\n2. Allerta meteo Wind\n\nQuale vuoi?") == ""
+
+
+def test_dopo_una_domanda_di_quantita_non_si_tocca():
+    assert _frase("la 2", risposta="Quanti giorni di storico vuoi?") == ""
+
+
+def test_senza_un_esito_di_osint_intorno_nello_stesso_turno():
+    m = _msgs("la 2")
+    m[3] = {"role": "tool", "tool_call_id": "c1", "content": "### registry: osint_zona {}\n{\"x\": 1}"}  # l'esito e' di un altro strumento
+    assert v7.frase_scelta_elenco(m, "la 2", FL) == ""
+    m = _msgs("la 2")
+    m.insert(5, {"role": "user", "content": CTX + "che ore sono?"})  # un altro turno e' passato dopo l'elenco
+    m.insert(6, {"role": "assistant", "content": "Sono le 7."})
+    assert v7.frase_scelta_elenco(m, "la 2", FL) == ""
+    assert v7.frase_scelta_elenco([{"role": "system", "content": "s"}, {"role": "user", "content": CTX + "la 2"}], "la 2", FL) == ""
+
+
+def test_senza_il_flag_storia_niente():
+    assert _frase("la 2", fl=FL - {"storia"}) == ""
+
+
+# ── il payload: niente strumenti, la riga con la frase, il banco non cambia ─────────────────────────────────────────────
+def _payload(dom, **k):
+    tools = [{"type": "function", "function": {"name": n, "parameters": {"type": "object", "properties": {}}}}
+             for n in ("osint_intorno", "osint_telecamere", "osint_mappa", "osint_dettaglio")]
+    return {"messages": _msgs(dom, **k), "tools": tools, "tool_choice": "auto"}
+
+
+def _hint(p):
+    c = p["messages"][-1]["content"]
+    return c.split("Hints for this request:", 1)[1] if "Hints for this request:" in c else ""
+
+
+def test_il_giro_non_ha_strumenti_e_la_riga_dice_la_frase():
+    for dom in ("la 2", "e la prima?"):
+        p = v7.applica_payload(_payload(dom))
+        assert "tools" not in p and "tool_choice" not in p  # il 2B non puo' andare a osint_telecamere
+        h, f = _hint(p), _frase(dom)
+        assert f and f"{v7._MARCA_FRASE}, and nothing else (no tool, no rewording): {f}" in h
+        assert "points at an item of a list" not in h and "is item" not in h  # la riga generica dell'ordinale senza voce non resta
+
+
+def test_la_riga_e_idempotente_sui_giri_dello_stesso_turno():
+    uno = v7.applica_payload(_payload("la 2"))
+    due = v7.applica_payload(copy.deepcopy(uno))
+    assert _hint(due).count(v7._MARCA_FRASE) == 1 and "tools" not in due
+
+
+def test_dove_la_frase_non_scatta_gli_strumenti_restano():
+    p = v7.applica_payload(_payload("la 2", voci=(BASI, ALLERTA)))  # voce con id
+    assert [t["function"]["name"] for t in p["tools"]][:1] == ["osint_intorno"] and v7._MARCA_FRASE not in _hint(p)
+    p = v7.applica_payload(_payload("la 1", risposta="Ecco:\n1. Basi militari\n2. Allerta\n\nQuale?"))
+    assert "tools" in p and v7._MARCA_FRASE not in _hint(p)
+
+
+def test_trasforma_resta_pura_il_banco_non_vede_la_frase():
+    p = v7.trasforma(_payload("la 2"), "la 2", FL)
+    assert "tools" in p and v7._MARCA_FRASE not in json.dumps(p["messages"], ensure_ascii=False)
+
+
+def test_un_errore_nella_frase_non_rompe_il_giro(monkeypatch):
+    monkeypatch.setattr(v7, "frase_scelta_elenco", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    p = v7.applica_payload(_payload("la 2"))
+    assert "tools" in p
+
+
+# ── il turno intero: la risposta e' la frase del codice, non la parafrasi del 2B ──────────────────────────────────────
+def _eventi(gen):
+    async def _run():
+        return [c async for c in gen]
+    out = []
+    for c in asyncio.run(_run()):
+        if c.startswith("data: ") and not c.startswith("data: [DONE]"):
+            try:
+                out.append(json.loads(c[6:]))
+            except Exception:
+                pass
+    return out
+
+
+def _turno(monkeypatch, dom, testo_modello, voci=(BASI,), **k):
+    monkeypatch.setattr(al, "get_setting", lambda key, default=None: default, raising=False)
+    monkeypatch.setattr(al, "get_mcp_manager", lambda: None, raising=False)
+    monkeypatch.setattr(al, "estimate_tokens", lambda *a, **k: 10, raising=False)
+    monkeypatch.setattr(al, "blocked_tools_for_owner", lambda owner: set(), raising=False)
+    monkeypatch.setenv("ODYSSEUS_HISTORY_REPLAY", "1")
+    visti = []
+
+    async def _stream(_candidates, messages, **kwargs):
+        visti.append(messages)
+        yield f'data: {json.dumps({"delta": testo_modello})}\n\n'
+        yield "data: [DONE]\n\n"
+
+    monkeypatch.setattr(al, "stream_llm_with_fallback", _stream, raising=False)
+    eventi = _eventi(al.stream_agent_loop(
+        "http://127.0.0.1:8012/v1", "lfm", _msgs(dom, voci, **k),
+        max_rounds=3, relevant_tools={"osint_intorno", "osint_telecamere"}, forced_tools={"osint_intorno", "osint_telecamere"},
+    ))
+    return eventi
+
+
+def _bolla(eventi):
+    finali = [e["content"] for e in eventi if e.get("type") == "final_response"]
+    if finali:
+        return finali[-1]
+    return "".join(e["delta"] for e in eventi if "delta" in e and not e.get("thinking"))
+
+
+PARAFRASI = "Non sono in grado di chiarire il riferimento \"la 2\". Potresti specificare a cosa ti riferisci?"
+
+
+@pytest.mark.parametrize("dom", ["la 2", "e la prima?"])
+def test_turno_la_risposta_e_la_frase_del_codice(monkeypatch, dom):
+    eventi = _turno(monkeypatch, dom, PARAFRASI)
+    assert _bolla(eventi) == _frase(dom) and PARAFRASI not in _bolla(eventi)
+    assert not [e for e in eventi if e.get("type") in ("tool_start", "tool_call", "tool_calls")]
+
+
+def test_turno_senza_frase_la_risposta_del_modello_resta(monkeypatch):
+    eventi = _turno(monkeypatch, "la 2", "Allerta meteo: vento forte.", voci=(BASI, ALLERTA))
+    assert _bolla(eventi) == "Allerta meteo: vento forte."
