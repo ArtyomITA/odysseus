@@ -732,6 +732,62 @@ _SAR2 = re.compile(
 RICETTA_SAR2 = (" A radar detection id in brackets [..] in the list: osint_sar(azione='anomalie', id=that id) gives its detail (kind, "
                 "size, confidence, area, last passes); add segna=true to also pin it on the map (it can be removed). Never invent "
                 "an id and never use an area id there. A detection says the ground changed, never why.")
+# "sar3" (VERIFICA U68-U71, U85, U86, LEAD #1341 a; spento di default): osint_sar ha nove azioni ma il 2B sceglie sempre 'anomalie' (7 domande
+# radar su 8). Il VERBO decide l'azione, il codice e non il modello: l'enum dell'azione nello schema offerto si restringe alle azioni che
+# servono e una riga dice come usarle. Verbo non riconosciuto = schema e ricette di prima. Le scritture (aggiungi/rimuovi/sorveglia/centra)
+# restano scritture con la loro scheda di approvazione: qui si sceglie solo cosa il modello PUO' chiamare.
+_SAR3 = (  # (verbo, azioni ammesse, riga): vince il primo che combacia
+    (re.compile(r"(?i)\b(?:smett\w+|togli\w*|rimuov\w+|cancell\w+|elimin\w+|stop|remove|delete|unwatch)\b"), ("aree", "rimuovi_area"),
+     "- Stop watching a radar area: osint_sar(azione='aree') lists the registered areas; if one is that place, azione='rimuovi_area' "
+     "with area=its id, and say it was removed. If none is, say there is nothing to remove there. Never remove an area the person "
+     "did not name."),
+    (re.compile(r"(?i)\b(?:che|quali|what|which)\s+(?:(?:radar|sar)\s+)?(?:zone|aree|areas|zones)\b|\b(?:elenc\w+|lista|list)\s+(?:delle\s+|le\s+|of\s+)?(?:zone|aree|areas|zones)\b"
+                r"|\b(?:zone|aree|areas|zones)\s+(?:radar\s+)?(?:sorvegliat\w+|monitorat\w+|watched|monitored)\b"), ("aree",),
+     "- Which radar areas are watched: osint_sar(azione='aree'). An empty list means no area is registered: say so, never read it "
+     "as 'no anomalies'."),
+    (re.compile(r"(?i)\b(?:copr\w+|copertura|fuori\s+orbita|in\s+orbita|orbita|coverage|covers?|covered|out\s+of\s+orbit|passaggi|"
+                r"overpass\w*|passes|scene)\b"), ("aree", "copertura", "scene"),
+     "- Radar coverage or passes exist only for a registered area: osint_sar(azione='aree'), then 'copertura' or 'scene' with area=its "
+     "id. A place that is not a registered area: say you do not know whether the radar covers it. Never say covered, not covered or "
+     "out of orbit from a list of anomalies, zero included."),
+    (re.compile(r"(?i)\b(?:portami|centra\w*|take\s+me|center\s+on|centre\s+on|focus\s+on)\b"), ("aree", "centra"),
+     "- Show a radar area on the map: osint_sar(azione='aree'), then azione='centra' with area=its id. A place that is not a "
+     "registered area: say so and do not move the map. Say you asked the map to move, never that it is on screen."),
+    (re.compile(r"(?i)\b(?:tieni\s+d['’]?\s*occhio|tenere\s+d['’]?\s*occhio|sorveglia\w*|monitora\w*|monitor\w*|avvis\w+|allert\w*|"
+                r"keep\s+(?:an\s+)?eye|watch|alert|notify|warn\s+me)\b"), ("aree", "aggiungi_area", "sorveglia"),
+     "- Keep a radar watch on a place: osint_sar(azione='aree') first; if the place is not there, azione='aggiungi_area' (luogo, "
+     "nome=the place name; the answer gives the area id), then azione='sorveglia' with area=that id. Say what was registered (area "
+     "and watch) and that ShadowBroker was asked to alert on new anomalies there; never promise a message or a phone call."),
+)
+
+
+_SAR3_ANOMALIE = re.compile(r"(?i)\banomal\w+|\brilevament\w+|\bdetections?\b")
+
+
+def _sar3(domanda: str):
+    """(azioni ammesse, riga) del verbo radar della domanda, o None. Se chiede anche le anomalie (e non e' una sorveglianza o una
+    rimozione) 'anomalie' resta tra le azioni: "mostra le anomalie e dimmi se il radar copre l'area" sono due cose (D3)."""
+    t = h.pulisci(domanda)
+    for rx, az, riga in _SAR3:
+        if rx.search(t):
+            if _SAR3_ANOMALIE.search(t) and not {"sorveglia", "rimuovi_area"} & set(az):
+                az = az + ("anomalie",)
+            return az, riga
+    return None
+
+
+def _sar3_restringi(p: dict, domanda: str) -> None:
+    """Restringe l'enum dell'azione di osint_sar alle azioni del verbo (idempotente: al giro dopo e' gia' ristretto)."""
+    voluto = _sar3(domanda)
+    if not voluto:
+        return
+    for t in p.get("tools") or []:
+        if _nome(t) == "osint_sar":
+            az = (((t.get("function") or {}).get("parameters") or {}).get("properties") or {}).get("azione")
+            if isinstance(az, dict) and isinstance(az.get("enum"), list):
+                resta = [a for a in az["enum"] if a in voluto[0]]
+                if resta:
+                    az["enum"] = resta
 # "vista" (7 dic notte, bus della mappa di ShadowBroker: get_view_state, select_entity, clear_selection, map_focus con raggio):
 # osint_vista entra solo se la domanda parla di cio' che l'utente ha sulla mappa (sto guardando, in questa zona, l'aereo
 # selezionato) o chiede di inquadrare un'area con un raggio / aprire o chiudere una scheda. Quando entra, osint_mappa nella lista
@@ -1860,6 +1916,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         p["tools"] = [x for x in p.get("tools") or [] if _nome(x) not in via]
     if vuole_quote_mercati(dom, fl):  # U96: prima di pulisci (righe fantasma); osint_quadro entra da ricette_4b / schemi_4b come prima
         p["tools"] = [x for x in p.get("tools") or [] if _nome(x) not in _NO_MERCATI]
+    if "sar3" in fl:  # il verbo radar decide quali azioni di osint_sar il modello puo' chiamare
+        _sar3_restringi(p, dom)
     if "pulisci" in fl:
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
@@ -1945,6 +2003,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
         righe += ricette_4b({_nome(t) for t in p.get("tools") or []}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        if "sar3" in fl and any(_nome(t) == "osint_sar" for t in p.get("tools") or []) and _sar3(dom):
+            righe.append(_sar3(dom)[1])
         if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in p.get("tools") or []):
             righe.append(RICETTA_MERCATI)
         if "chiedi" in fl and any(_nome(t) == "ask_user" for t in p.get("tools") or []) and deittico_senza_appoggio(dom, m, fl):
