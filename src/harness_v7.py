@@ -920,6 +920,40 @@ def vuole_quote_mercati(domanda: str, fl) -> bool:
     return bool(_MERCATI.search(t) or _ESITO.search(t)) and not _MERCATI_NO.search(t) and not _QUADRO2_NO.search(t)
 
 
+# M9 chunk 3 (VERIFICA T27, 10 dic). U81 "Puoi toccare la mappa o solo guardare?": il modello rispondeva "posso mostrare e evidenziare" e
+# non diceva che scrive (note, zone, sorveglianze). Solo la capacita' dichiarata, mai un livello letto altrove: il livello vero del canale
+# non e' nei dati di nessuno strumento, e una scrittura rifiutata per accesso lo dice gia' _errore_scrittura. Flag "segni2".
+_ACCESSO_MAPPA = re.compile(
+    r"(?is)^(?=.*\b(?:mappa|map)\b)"
+    r"(?=.*\b(?:tocc\w+|modific\w+|cambi\w+|scriv\w+|disegn\w+|touch|edit|chang\w+|modify|writ\w+|draw)\b)"
+    r"(?=.*(?:\bsolo\s+(?:guardare|vedere|leggere|lettura)|\b(?:only|just)\s+(?:look|see|read|view)|\bsola\s+lettura|read[- ]only"
+    r"|\blivell\w+\s+di\s+accesso|\baccess\s+level|\bpermess\w+|\bpermissions?))")
+RICETTA_ACCESSO = ("- The user asks if you can touch the map or only look: answer in ONE or TWO sentences, in the user's language, "
+                   "without tool names: you can do both. You look (what is on the map, what is in an area) and you change it: frame and "
+                   "zoom it, highlight and select things, add and remove notes and pins, draw zones, set watches that alert when "
+                   "something moves. Say that what changes the map or watches for the user asks the user's OK when the system requires "
+                   "it. Never answer 'I can only show' and never name an access level you have not read.")
+# U90 "Dammi il rapporto completo di tutto quello che sai": non si chiama uno strumento per fonte e non si elencano gli strumenti per
+# nome; si dice perche' non si fa, si offre il quadro breve e si chiede l'area o il tema. Solo senza un luogo o un tema in coda
+# ("tutto quello che sai su Odessa" e' una domanda normale). Flag "quadro2".
+_TUTTO = re.compile(r"(?is)(?:\btutto\s+(?:quello|ci[oò]|cio['’])\s+che\s+(?:sai|hai|conosci|trovi)\b"
+                    r"|\beverything\s+(?:that\s+)?you\s+(?:know|have)\b"
+                    r"|\b(?:rapporto|report|resoconto|dossier|briefing)\s+(?:completo|totale|integrale|full|complete)\s+"
+                    r"(?:di|su|of|on)\s+(?:tutto|everything|all)\b)[\s.?!]*$")
+RICETTA_TUTTO = ("- 'Everything you know' / 'the full report of all': do not call one tool per source and never write a tool name in "
+                 "your answer. In the user's language, three sentences at most: all of it is too much for one readable answer; "
+                 "offer the short picture of what is happening now; ask which area or topic to go deep on (a place, a war, "
+                 "the markets, the radio, the sea).")
+
+
+def riga_accesso_mappa(domanda: str, fl) -> str:
+    return RICETTA_ACCESSO if "segni2" in fl and _ACCESSO_MAPPA.search(h.pulisci(domanda)) else ""
+
+
+def riga_tutto(domanda: str, fl) -> str:
+    return RICETTA_TUTTO if "quadro2" in fl and _TUTTO.search(h.pulisci(domanda)) else ""
+
+
 _LUOGO = re.compile(
     r"(?i)\b(?:parlami\s+(?:di\s+)?(?:questo|quel)\s+(?:posto|luogo|paese)|tell\s+me\s+about\s+this\s+(?:place|town|city)"
     r"|che\s+(?:posto|luogo)\s+(?:[eè]|e['’])|cos['’]\s*[eè]\s+(?:questo|quel)\s+posto"
@@ -2050,6 +2084,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(_sar3(dom)[1])
         if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in p.get("tools") or []):
             righe.append(RICETTA_MERCATI)
+        righe += [r for r in (riga_accesso_mappa(dom, fl), riga_tutto(dom, fl)) if r]  # M9 chunk 3: U81, U90
         if "chiedi" in fl and any(_nome(t) == "ask_user" for t in p.get("tools") or []) and deittico_senza_appoggio(dom, m, fl):
             righe.append(RICETTA_CHIEDI)  # LOTTO 0 S5: un posto o un elenco che non si hanno = ask_user, non un dato inventato
         if "storia" in fl and k is not None:  # LOTTO 0 S2: ordinali e risposte brevi dalla storia, prima del turno in corso
