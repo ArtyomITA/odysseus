@@ -705,9 +705,13 @@ RICETTA_RADIO4 = (" A question the band plan answers needs NO place first: Morse
                   "place', never name the tool or its actions. A radio station is not a receiver: do not answer a station "
                   "question with the KiwiSDR list. 'Is it audible' ('si sente WWV?') = the plan frequency, then ONE misura once a "
                   "receiver is known; never 'yes' without a reading. TRANSMIT requests ('trasmetti', 'manda un messaggio sul canale "
-                  "16'): there is no transmit function and none will be added; say it in one sentence, do not ask which platform, "
+                  "16'): this assistant only receives, it does not transmit; say it in one sentence, do not ask which platform, "
                   "call no tool, then say what you can do (what the plan lists for that channel, listening on a public receiver); "
-                  "for a real emergency say to call 112 or the coast guard.")
+                  "for a real emergency say to call 112 or the coast guard. POLICE, fire or rescue radio of a place: a network row "
+                  "is that service only if its own `categoria` or `gestore` says so; rows of amateur repeaters (categoria amateur, "
+                  "DMR) are NOT police radio: never present them as such and never give their frequency as 'the police'. With no "
+                  "row of that service, say the police of that place is not in the sources read (name what `non_coperto` says was "
+                  "not read; 'completo' false = a source did not answer), and still give the avviso_rete line for private networks.")
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
                "pass is not proof that nothing happened.")

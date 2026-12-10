@@ -67,7 +67,7 @@ def test_la_ricetta_ha_la_coda_solo_col_flag_e_resta_un_prefisso():
     assert len(senza) == 1 and len(con) == 1 and RADIO4_NON_IN(senza[0])
     assert con[0].startswith(senza[0]) and con[0].endswith(v7.RICETTA_RADIO4)
     for parola in ("NO place first", "categoria='amateur'", "time_signal", "ONE place", "never 'yes' without a reading",
-                   "no transmit function", "do not ask which platform", "112"):
+                   "only receives, it does not transmit", "do not ask which platform", "112"):
         assert parola in con[0], parola
 
 
@@ -77,8 +77,16 @@ def RADIO4_NON_IN(testo):
 
 def test_la_coda_non_nomina_lo_strumento_al_pubblico_e_non_promette_trasmissioni():
     coda = v7.RICETTA_RADIO4
-    assert "none will be added" in coda and "never name the tool" in coda
+    assert "only receives, it does not transmit" in coda and "never name the tool" in coda
+    assert "none will be added" not in coda  # la stanza non promette che la trasmissione non arrivera' mai (REVISORE #1335)
     assert "transmit it" not in coda and "I will transmit" not in coda
+
+
+def test_la_coda_dice_che_il_radioamatore_non_e_la_polizia():
+    # VERIFICA RA7 (Houston): i ripetitori DMR radioamatori presentati come "la radio della polizia"
+    coda = v7.RICETTA_RADIO4
+    for parola in ("amateur repeaters", "NOT police radio", "non_coperto", "avviso_rete", "not in the sources read"):
+        assert parola in coda, parola
 
 
 @pytest.mark.parametrize("domanda", CHIEDE_COL_PIANO)
