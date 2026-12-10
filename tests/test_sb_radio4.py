@@ -143,6 +143,72 @@ def test_il_piano_non_e_per_luogo_lo_dice_l_esito(monkeypatch, r4):
     assert "luogo_ignorato" not in _run({"cosa": "meteo per gli aerei"})
 
 
+class FintoMappa:
+    """get_view_state + una lista vuota di ricevitori/reti: serve solo a vedere DA DOVE parte la posizione."""
+
+    def __init__(self, vista):
+        self.vista, self.chiamate = vista, []
+
+    def comando(self, nome, args=None, timeout=None):
+        self.chiamate.append((nome, dict(args or {})))
+        if nome == "get_view_state":
+            if isinstance(self.vista, Exception):
+                raise self.vista
+            return self.vista
+        if nome == "radio_networks_near":
+            return {"networks": [], "count": 0, "center": [args["lat"], args["lng"]], "radius_km": 15}
+        return {"receivers": [], "matched": 0, "in_radius": 0, "radius_km": args.get("radius_km")}
+
+    comando_rapido = comando
+
+
+MAPPA_APERTA = {"view": {"center": {"lat": 44.49, "lng": 11.34}, "bounds": [10.9, 44.2, 11.8, 44.8]}}
+
+
+def _azione(azione, **k):
+    r = T.RadioTool().run(dict(azione=azione, **k), {})
+    return r, (json.loads(r["output"]) if r.get("exit_code") == 0 else None)
+
+
+@pytest.mark.parametrize("azione,comando", [("ricevitori", "radio_receivers_near"), ("reti", "radio_networks_near")])
+@pytest.mark.parametrize("k", [{"luogo": "qui"}, {}, {"luogo": "vicino a me"}, {"luogo": "Near me"}])
+def test_qui_o_nessun_luogo_usa_il_centro_della_mappa_e_non_il_geocoder(monkeypatch, r4, azione, comando, k):
+    """RA5/RA6/RA8: 'qui' non e' una citta' da geocodificare; la posizione e' il centro della mappa, e l'esito lo dice."""
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    monkeypatch.setattr(T, "_punto_da", lambda a: pytest.fail("il geocoder non deve vedere 'qui'"))
+    r, d = _azione(azione, **k)
+    assert d is not None, r
+    dopo = [x for x in c.chiamate if x[0] == comando]
+    assert dopo and dopo[0][1]["lat"] == 44.49 and dopo[0][1]["lng"] == 11.34
+    assert "center of the map" in d["posizione"] and "never a city you picked" in d["posizione"]
+
+
+@pytest.mark.parametrize("vista", [RuntimeError("ShadowBroker 'get_view_state': no dashboard connected"),
+                                   {"view": {"center": {"lat": 44.49, "lng": 11.34}}, "stale": True}, {"view": {}}])
+def test_senza_mappa_chiede_il_luogo_una_volta_e_senza_inventarlo(monkeypatch, r4, vista):
+    c = _con(monkeypatch, FintoMappa(vista))
+    r, d = _azione("ricevitori", luogo="qui")
+    assert r["exit_code"] == 1 and "Ask ONE short question once" in r["error"] and "never name this tool" in r["error"]
+    assert not [x for x in c.chiamate if x[0] == "radio_receivers_near"]  # nessun centro di default
+
+
+def test_un_luogo_nominato_non_legge_la_mappa(monkeypatch, r4):
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    monkeypatch.setattr(T, "_punto_da", lambda a: (45.46, 9.19))
+    _r, d = _azione("ricevitori", luogo="Milano")
+    assert "posizione" not in d and not [x for x in c.chiamate if x[0] == "get_view_state"]
+    assert [x for x in c.chiamate if x[0] == "radio_receivers_near"][0][1]["lat"] == 45.46
+
+
+def test_senza_il_flag_radio4_la_posizione_resta_come_prima(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    c = _con(monkeypatch, FintoMappa(MAPPA_APERTA))
+    visti = []
+    monkeypatch.setattr(T, "_punto_da", lambda a: visti.append(a.get("luogo")) or (1.0, 2.0))
+    _azione("ricevitori", luogo="qui")
+    assert visti == ["qui"] and not [x for x in c.chiamate if x[0] == "get_view_state"]
+
+
 def test_nessuna_trasmissione_nei_comandi_chiesti(monkeypatch, r4):
     c = _con(monkeypatch, Finto(PIANO))
     for cosa in ("morse", "radio francese", "wwv", "mayday", "gatti"):

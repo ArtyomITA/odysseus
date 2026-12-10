@@ -1874,8 +1874,37 @@ def _banda_testo(b: Any) -> str:
     return "non dichiarata"
 
 
+_POSIZIONE_MAPPA = ("the place is the center of the map the user has open: say 'vicino a dove stai guardando sulla mappa', never "
+                    "a city you picked, never 'your position'")
+_QUI_RADIO = {"qui", "qua", "here", "vista", "mappa", "map", "view", "dove sto guardando", "qui vicino", "vicino a me", "near me",
+              "nearby", "intorno a me", "attorno a me"}
+_SENZA_POSIZIONE = ("serve un luogo (nome o 'lat,lng'): the user has no map open, so nothing says where they are. Ask ONE short "
+                    "question once ('In che citta' sei?'); never 'Type the place', never name this tool, and do not ask again "
+                    "if the user already named a place in this conversation: use it")
+
+
+def _punto_radio(c, a: Dict[str, Any]):
+    """radio4 (RA5/RA6/RA8): 'qui', 'vicino a me' o nessun luogo = il centro della mappa aperta (get_view_state, sola lettura);
+    prima 'qui' veniva geocodificato come un nome di citta'. Mappa chiusa o vecchia = si chiede UNA volta dove, mai un centro di
+    default. Senza il flag resta `_punto_da`."""
+    from src import harness_v7
+    luogo = str(a.get("luogo") or "").strip()
+    if ("radio4" not in harness_v7.flag() or a.get("lat") is not None or a.get("lng") is not None or a.get("_testo")
+            or (luogo and luogo.lower() not in _QUI_RADIO)):
+        return _punto_da(a)
+    try:
+        v = vista_leggibile(c.comando("get_view_state", {}, timeout=8))
+    except Exception:
+        raise ValueError(_SENZA_POSIZIONE)
+    centro = (v.get("vista") or {}).get("center") or {}
+    if v.get("vecchia") or not isinstance(centro.get("lat"), (int, float)) or not isinstance(centro.get("lng"), (int, float)):
+        raise ValueError(_SENZA_POSIZIONE)
+    a["_dalla_mappa"] = True
+    return float(centro["lat"]), float(centro["lng"])
+
+
 def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
-    pt = _punto_da(a)
+    pt = _punto_radio(c, a)
     if pt is None:
         raise ValueError("serve un luogo (nome o 'lat,lng')")
     lat, lng = pt
@@ -1921,6 +1950,8 @@ def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
         out["fuori_banda"] = (f"{freq:g} kHz is above 30 MHz: a KiwiSDR cannot receive it, a VHF/UHF receiver is needed; "
                               "say so, do not offer a KiwiSDR for it")
     out["leggi_cosi"] = _LEGGI_RICEVITORI
+    if a.get("_dalla_mappa"):
+        out["posizione"] = _POSIZIONE_MAPPA
     if voci:
         out["mappa"] = _ricevitori_sulla_mappa(c, voci, lat, lng)
     return out
@@ -2230,7 +2261,7 @@ def _tri(v: Any):
 
 
 def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
-    pt = _punto_da(a)
+    pt = _punto_radio(c, a)
     if pt is None:
         raise ValueError("serve un luogo (nome o 'lat,lng')")
     lat, lng = pt
@@ -2377,6 +2408,8 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if d.get("status"):
         out["stato"] = _pulito(d.get("status"), 30)
     out["leggi_cosi"] = _leggi_reti(fonti)
+    if a.get("_dalla_mappa"):
+        out["posizione"] = _POSIZIONE_MAPPA
     # D3 (T49, REVISORE #1283): _consegna taglia la CODA oltre _MAX_CARATTERI, e la coda e' la parte fissa (leggi_cosi, nota,
     # non_coperto, avviso_rete, fonti) mentre le righe ISED pesano ~1000 car l'una. Si tolgono le righe dalla CODA finche' tutto
     # entra, dette in 'altri' e 'come_averli' (da=): il resto fisso arriva sempre intero, quello che manca e' contato.
