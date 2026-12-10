@@ -539,7 +539,7 @@ def test_ised_campi_sporchi_non_rompono_e_non_si_inventano(monkeypatch, r3):
 def test_la_ricetta_dice_ised_titolare_sempre_privata_e_categoria_dal_nome():
     r = v7.RICETTA_RADIO3
     assert "ISED" in r and "always private" in r and "holder's name" in r and "say 'by name'" in r
-    assert "\n" not in r and len(r) < 3100
+    assert "\n" not in r and len(r) < 3300  # 10 dic, LEAD #1530: +202 car. con la riga "rispondi nella lingua della domanda"
 
 
 # ── classe, schema, ricetta ───────────────────────────────────────────────

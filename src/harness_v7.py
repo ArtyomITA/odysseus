@@ -741,7 +741,9 @@ RICETTA_RADIO3 = ("- Radio, RECEIVE ONLY (it never transmits): osint_radio(azion
                   "licence): say its prodotto and the frequencies as listed, 'frequenze_altre' = more in the register, not shown; "
                   "licences of private persons are hidden and counted in `fonti`: say how many, never guess them. A Canadian row "
                   "(ISED) is one licence holder, always private; its public_safety comes from the holder's name: say 'by name'. "
-                  "azione='scanner' = feeds near a place; azione='acars' = aircraft messages.")
+                  "azione='scanner' = feeds near a place; azione='acars' = aircraft messages. Write the whole answer, headings "
+                  "included, in the language of the user's question (English question = English answer): the field names "
+                  "('pubblici', 'altri', 'rete') are data, not the language to write.")
 # "radio4" (M9, 10 dic; RA4-RA10 di VERIFICA T27): le domande che il piano delle bande risolve senza un luogo (Morse, radioamatori,
 # radio francese, "si sente WWV?", camionisti) chiedevano la citta' prima di tutto, a volte due volte e con "Type the place";
 # "trasmetti sul canale 16" non chiamava la famiglia radio e il rifiuto chiedeva "di quale piattaforma?". Il lessico in piu' e'

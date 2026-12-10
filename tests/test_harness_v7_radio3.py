@@ -173,7 +173,9 @@ def test_la_ricetta_dice_le_cose_che_non_si_possono_perdere():
         assert parola in r, parola
     # tetto misurato (10 dic): 3018 car. con sintonizza, reti, la riga Ofcom e la riga ISED dentro (2894 prima di ISED, 2672 prima di Ofcom); il tetto serve a non farla
     # crescere senza accorgersene, non a tagliare dati (D3): chi la allunga misura e alza questo numero dicendo cosa e' entrato
-    assert "\n" not in r and len(r) < 3100
+    # 10 dic, LEAD #1530: +~200 car. con la riga "rispondi nella lingua della domanda" (la GIF radio: domanda inglese, risposta italiana)
+    assert "\n" not in r and len(r) < 3300
+    assert "language of the user's question" in r
 
 
 def test_le_altre_famiglie_non_cambiano_col_flag():
