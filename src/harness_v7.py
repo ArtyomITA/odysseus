@@ -1663,6 +1663,37 @@ def _serie_numerata(testo, minimo: int = 2) -> dict:
     return ultima
 
 
+_SEPARATORE_TABELLA = re.compile(r"\s*:?-{2,}:?\s*")
+_NUMERO_CELLA = re.compile(r"[*_`\s]*(\d{1,2})[.)]?[*_`\s]*")
+
+
+def _serie_tabella(testo, minimo: int = 2) -> dict:
+    """T48 (LEAD #1926 (1), Catania): l'ULTIMA tabella Markdown di un testo come serie {numero: riga}, come _serie_numerata. Il
+    numero e' quello della prima colonna se TUTTE le righe ne hanno uno e vanno da 1 senza salti; se nessuna ne ha, la posizione
+    (1, 2, ...). Numeri che non partono da 1 (una pagina dopo la prima) o misti: vuota, la persona vede numeri che non sono la
+    posizione. Vuota con meno righe di `minimo`."""
+    tabelle, cur = [], []
+    for r in str(testo or "").splitlines() + [""]:
+        if r.strip().startswith("|") and r.count("|") >= 2:
+            cur.append([c.strip() for c in r.strip().strip("|").split("|")])
+        elif cur:
+            tabelle.append(cur)
+            cur = []
+    if not tabelle:
+        return {}
+    righe = tabelle[-1]
+    sep = next((k for k, r in enumerate(righe) if r and all(_SEPARATORE_TABELLA.fullmatch(c) for c in r)), None)
+    corpo = righe[sep + 1:] if sep is not None and sep >= 1 else []  # senza intestazione e separatore non e' una tabella
+    if len(corpo) < minimo:
+        return {}
+    numeri = [_NUMERO_CELLA.fullmatch(r[0]) for r in corpo]
+    if any(numeri):
+        if not all(numeri) or [int(m[1]) for m in numeri] != list(range(1, len(corpo) + 1)):
+            return {}
+        corpo = [r[1:] for r in corpo]  # la cella del numero non e' parte del testo della riga
+    return {k: re.sub(r"[*`]", "", " ".join(r)).strip() for k, r in enumerate(corpo, 1)}
+
+
 def voci_numerate(testo: str) -> dict:
     """L'ultima serie '1. ... 2. ...' del testo di un risultato: {numero: id}, id '' se la riga non finisce con (kind:id).
     Vuoto se le voci sono meno di due."""
@@ -1799,10 +1830,15 @@ def _risolutore_ordinali(storia):
     return lambda n: (n, "")
 
 
+def _ultima_risposta(storia) -> str:
+    """Il testo dell'ULTIMA risposta dell'assistente nella storia, '' se non ce n'e'."""
+    ass = [str(x.get("content") or "") for x in storia if x.get("role") == "assistant" and str(x.get("content") or "").strip()]
+    return ass[-1] if ass else ""
+
+
 def _serie_ultima_risposta(storia, minimo: int = 2) -> dict:
     """L'elenco numerato scritto nell'ULTIMA risposta dell'assistente ({numero: riga}), vuoto se non c'e'."""
-    ass = [str(x.get("content") or "") for x in storia if x.get("role") == "assistant" and str(x.get("content") or "").strip()]
-    return _serie_numerata(ass[-1], minimo) if ass else {}
+    return _serie_numerata(_ultima_risposta(storia), minimo)
 
 
 _CHIEDE_QUANTITA = re.compile(r"(?i)\b(?:quant[oiae]|how\s+(?:many|much))\b")
@@ -2031,6 +2067,12 @@ def scelta_intorno(storia, dom: str):
                 and _esito_del_turno(storia)[1] and not _chiede_una_quantita(storia)):
             # scritto in tabella, senza serie numerata: con una voce sola "la prima" non puo' essere altra cosa (mai un numero nudo)
             return {"frase": frase, "i": 1, "voce": elenco[0]}
+    da_tabella = False
+    if not serie and elenco and not _chiede_una_quantita(storia):
+        # T48 (Catania, #1922): l'elenco scritto in TABELLA: "la 2" e "2" valgono per la riga 2, con la stessa certezza (le parole del
+        # nome) e solo per le voci con id (le altre: frase_scelta_elenco)
+        serie = _serie_tabella(_ultima_risposta(storia))
+        da_tabella = bool(serie)
     if not serie or not (n == 0 or n in serie) or not elenco:
         return None
     i = max(serie) if n == 0 else n
@@ -2039,7 +2081,9 @@ def scelta_intorno(storia, dom: str):
         altre = {k: _voce_della_riga(r, elenco) for k, r in serie.items()}
         if any(altre.values()) and all(v is None or v["n"] == elenco[k - 1]["n"] for k, v in altre.items()):
             voce = elenco[i - 1]
-    return {"frase": frase, "i": i, "voce": voce} if voce else None
+    if not voce or (da_tabella and not voce.get("id")):
+        return None
+    return {"frase": frase, "i": i, "voce": voce}
 
 
 def _riga_scelta(sc: dict, esito: dict) -> str:
@@ -2114,8 +2158,8 @@ def frase_scelta_elenco(messaggi, dom: str, fl) -> str:
             or re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", ordinali[0][0])):
         return ""
     storia = storia_prima(messaggi or [])
-    if _serie_ultima_risposta(storia) or _chiede_una_quantita(storia):
-        return ""
+    if _serie_ultima_risposta(storia) or _chiede_una_quantita(storia) or scelta_intorno(storia, dom):
+        return ""  # con una serie numerata o una riga di tabella certa tocca a scelta_intorno, che muove la mappa
     esito, voci = _esito_del_turno(storia)  # l'ultimo esito di strumento, e solo se nessun messaggio utente viene dopo
     if not voci:
         return ""

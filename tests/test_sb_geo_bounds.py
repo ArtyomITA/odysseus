@@ -114,3 +114,18 @@ def test_allerte_riporta_l_origine_del_dato(monkeypatch):
 def test_sagome_tengono_source_per_allerte_e_terremoti():
     from src.shadowbroker.sagome import SAGOME
     assert "source" in SAGOME["weather_alerts"].tieni and "source" in SAGOME["earthquakes"].tieni
+
+
+# ── T48: dove si mette il segno di un'allerta di zona ───────────────────────────────────────────────────────────────
+def test_punto_piu_vicino_dentro_il_riquadro_e_il_posto_stesso():
+    assert geo.punto_piu_vicino(_emilia(), *PIACENZA) == PIACENZA  # dentro: il segno sta dove sei, non al centro (44.6, 11.0)
+
+
+def test_punto_piu_vicino_fuori_e_il_bordo():
+    assert geo.punto_piu_vicino(_emilia(), 46.0, 10.0) == (45.1, 10.0)  # a nord: il bordo nord
+    assert geo.punto_piu_vicino(_emilia(), 40.0, 15.0) == (43.7, 12.8)  # fuori da due lati: l'angolo
+
+
+@pytest.mark.parametrize("b", [None, "x", {}, {"south": 1, "west": 2, "north": "n", "east": 4}, {"south": 5, "west": 2, "north": 4, "east": 9}])
+def test_punto_piu_vicino_senza_riquadro_valido_e_none(b):
+    assert geo.punto_piu_vicino({"lat": 1, "lng": 2, "bounds": b}, 0, 0) is None
