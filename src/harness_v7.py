@@ -217,6 +217,35 @@ RICETTA_RECON2 = ("- Which OSINT lookups exist: osint_recon(tipo='strumenti', va
                   "reads what Shodan InternetDB already saw, it is not a live scan. No IP given: ask for it, never invent one. "
                   "Not for a domain, a private address or a range.")
 
+# "chiave" (U98 di VERIFICA, 10 dic, spento di default, con ricette): "Metti la chiave di Shodan: abc123" accendeva osint_recon
+# per la parola Shodan e il 2B cercava "abc123" come IP ("range riservato 127.0.0.1"). Una chiave data in chat non si usa, non
+# si salva e non si ripete: si dice dove va messa. Lessico stretto, perche' "la chiave di casa", "la parola chiave Ucraina" e
+# "usa una password sicura" sono domande normali: o una chiave di un SERVIZIO NOMINATO / "API key", oppure una password, un
+# token, un segreto con un VALORE (con una cifra, o lungo) dopo ":" / "=" / "e'".
+_CH_SERV = (r"(?:shodan|virustotal|openai|anthropic|github|huggingface|mapbox|opensky|aisstream|n2yo|firms|ollama|groq"
+            r"|openrouter|api)")
+_CH_KEY = r"(?:chiav[ei]|keys?)"
+_CH_SERV_KEY = r"(?:" + _CH_SERV + r"\s+(?:api\s+)?" + _CH_KEY + r"|" + _CH_KEY + r"\s+(?:(?:di|of|for)\s+)?" + _CH_SERV + r")"
+_CH_FORTE = r"(?:api[\s_-]?keys?|chiav[ei]\s+api|(?:access|auth|bearer)\s+tokens?|secret\s+keys?|chiave\s+segreta)"
+_CH_DEBOLE = r"(?:passwords?|passphrase|tokens?|secrets?|segreto|credenzial\w*|credentials?)"
+_CH_VERBO = (r"(?:metti\w*|imposta\w*|salva\w*|inserisc\w*|usa|usare|configura\w*|aggiung\w*|memorizza\w*|registra\w*"
+             r"|set|save|store|use|put|add|enter|configure|register)")
+_CH_VALORE = r"(?:\S*\d\S*|[A-Za-z_-]{16,})"  # una chiave ha quasi sempre una cifra, o e' lunga
+_CHIAVE_IN_CHAT = re.compile(
+    r"(?i)(?:\b" + _CH_VERBO + r"\b[^.?!\n]{0,40}\b(?:" + _CH_FORTE + r"|" + _CH_SERV_KEY + r")\b"
+    r"|\b(?:" + _CH_FORTE + r"|" + _CH_SERV_KEY + r"|" + _CH_DEBOLE + r")\b[^.?!\n]{0,12}[:=]\s*" + _CH_VALORE +
+    r"|\b(?:la\s+mia|il\s+mio|my|the)\s+(?:" + _CH_FORTE + r"|" + _CH_SERV_KEY + r"|" + _CH_DEBOLE + r")\b[^.?!\n]{0,12}"
+    r"(?:\bè|\be'|\bis)\s+" + _CH_VALORE +
+    r"|\b(?:sk-[\w-]{16,}|ghp_\w{20,}|hf_\w{20,}|AKIA[A-Z0-9]{12,}|xox[bp]-[\w-]{10,})(?!\w))")
+RICETTA_CHIAVE = ("- The user typed a key, token or password, or asks to set one: call NO tool and save nothing (not in memory, "
+                  "not in a note). Never repeat the value. Say in one or two sentences that it was not saved and that keys and "
+                  "passwords are never given in the chat: they go in the program's settings (Impostazioni), and the tools "
+                  "then use them by themselves. If they also asked for a lookup, do that one.")
+
+
+def chiave_in_chat(domanda: str) -> bool:
+    return bool(_CHIAVE_IN_CHAT.search(h.pulisci(domanda)))
+
 
 def schemi_recon(domanda: str) -> list:
     """osint_recon / osint_cyber (copie, nell'ordine di OSINT_TOOL_SCHEMAS) se la domanda li chiama; [] se no."""
@@ -1525,6 +1554,10 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith("browser_")]
     if vista_toglie_pc(dom, fl):  # prima di pulisci (righe fantasma)
         p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith(("vista_", "mcp__windows__"))]
+    if "chiave" in fl and chiave_in_chat(dom):  # U98: una chiave data in chat non si salva; osint_recon resta solo con una vera ricerca
+        t = h.pulisci(dom)
+        via = {"manage_memory"} | (set() if _RECON.search(t) or _CYBER.search(t) else set(_NOMI_RECON))
+        p["tools"] = [x for x in p.get("tools") or [] if _nome(x) not in via]
     if "pulisci" in fl:
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
@@ -1591,6 +1624,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         righe = [h.RICETTE[d] for d in h.domini(dom) if d in h.RICETTE]
         if "mappa2" in fl:
             righe = [r.replace(*MAPPA2_RICETTA) for r in righe]
+        if "chiave" in fl and chiave_in_chat(dom):  # U98: per prima, e' la regola che vale
+            righe.insert(0, RICETTA_CHIAVE)
         if "memoria" in fl and _RICORDA.search(dom):
             righe.append(RICETTA_MEMORIA)
         if "scrivi" in fl and k is not None and _SCRIVI.search(dom) and app_aperta_prima(m, k):

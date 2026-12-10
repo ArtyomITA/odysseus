@@ -439,6 +439,14 @@ class ReconTool(_Base):
             return self._esposizione(get_client(), str(valore), a)
         if tipo == "espandi":
             return self._espandi(get_client(), str(valore), a)
+        if tipo == "ip":  # U98: "abc123" (una chiave data in chat) tornava come "range riservato"; il valore non si ripete
+            import ipaddress
+            try:
+                ipaddress.ip_address(str(valore).strip())
+            except ValueError:
+                return _errore("osint_recon ip: il valore non e' un indirizzo IP (serve numerico, IPv4 o IPv6; per un nome "
+                               "di dominio il tipo e' dns). Non e' stata fatta nessuna ricerca. Una chiave o una password "
+                               "non va usata ne' ripetuta: si mette nelle impostazioni, mai in chat.")
         args = {"tool": tipo, "query": valore, tipo: valore}
         if tipo == "sanctions":
             args["limit"] = 5  # senza limite il backend ne manda 25: un nome comune riempie la finestra del 2B

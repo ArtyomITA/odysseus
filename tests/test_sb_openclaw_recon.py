@@ -45,7 +45,7 @@ def test_lookup_classico_invariato(recon):
                                   "cve", "mac", "github", "leaks", "threats"])
 def test_tutti_i_lookup_passano(recon, tipo):
     c = ClienteFinto()
-    r = recon(c).run({"tipo": tipo, "valore": "x"}, {})
+    r = recon(c).run({"tipo": tipo, "valore": "8.8.8.8" if tipo == "ip" else "x"}, {})  # `ip` vuole un indirizzo (U98)
     assert r["exit_code"] == 0
     assert c.chiamate[0][1]["tool"] == tipo
 
