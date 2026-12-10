@@ -1044,6 +1044,38 @@ def riga_tutto(domanda: str, fl) -> str:
     return RICETTA_TUTTO if "quadro2" in fl and _TUTTO.search(h.pulisci(domanda)) else ""
 
 
+# ── REVISORE #1602 (b), 10 dic: "Portami sulla mappa a Catania" prendeva 4 notizie GDELT e le evidenziava ───────────────────────
+# Nessuna ricetta mandava "portami a LUOGO" a osint_zona (che con `zona_mappa` centra la mappa col codice e dice cosa c'e' intorno):
+# il modello vedeva mostra_sulla_mappa e la riga "first fetch the data, then evidenzia". Lessico stretto: verbo di spostamento +
+# luogo + parola di mappa; fuori area/zona/radar/telecamere e ogni richiesta di dati da evidenziare (vanno al loro percorso).
+# Il luogo puo' essere minuscolo solo dopo portami/vai/take me/go to; "sposta la mappa su X" vuole la maiuscola (non "a nord").
+# Con la domanda che combacia: la riga qui sotto per prima, la riga "Map requests" (evidenzia) fuori, mostra_sulla_mappa fuori.
+_VAI_PREP = r"(?:a|ad|in|su|sul|sulla|sull['’]|verso|nel|nella|to|over\s+to)"
+_VAI_MAPPA = r"(?:sulla\s+mappa|nella\s+mappa|sul\s+cruscotto|sulla\s+dashboard|sulla\s+cartina|on\s+the\s+map)"
+_VAI_CAP = r"(?-i:[A-ZÀ-Ý])\w"
+_VAI_MINUSC = (r"(?!(?:mappa|map|cartina|cruscotto|dashboard|vedere|guardare|il|lo|la|le|gli|un|una|casa|me|te|noi|see|look|the|my|it"
+               r"|this|that|nord|sud|est|ovest|north|south|east|west|dove|where|qui|qua|here|there|li|l[aà])\b)"
+               r"(?![a-zà-ý]+(?:are|ere|ire)\b)[a-zà-ý]{3,}")
+_VAI_VETI = (r"are[ae]|zon[aei]|areas?|zones?|radar|sar|telecamer\w*|cameras?|webcam|evidenzia\w*|highlight\w*|segn\w+|mark|nascond\w+"
+             r"|hide|notizie|news|navi|ships?|voli|flights?|aere\w+|aircraft|appalti|contracts?|eventi|events?|mostra\w*|show")
+_VAI_A = re.compile(
+    r"(?is)^(?=.*\b(?:mappa|map|cruscotto|dashboard|cartina)\b)(?!.*\b(?:" + _VAI_VETI + r")\b)"
+    r"(?=.*(?:\b(?i:portami|portaci|spostami|spostaci|vai|andiamo|vola|volami|take\s+me|bring\s+me|take\s+us|bring\s+us|fly\s+me|go|jump)"
+    r"\s+(?i:(?:" + _VAI_MAPPA + r"\s+)?" + _VAI_PREP + r")\s+(?:" + _VAI_CAP + r"|" + _VAI_MINUSC + r")"
+    r"|\b(?i:sposta|spostare|muovi|muovere|porta|portare|move|pan)\s+(?i:(?:la\s+|the\s+)?(?:mappa|vista|cartina|cruscotto|map)\s+"
+    + _VAI_PREP + r")\s+" + _VAI_CAP + r"))")
+_NO_VAI = "azione='evidenzia'"  # la riga "Map requests: first fetch the data ... evidenzia" non vale per "portami a X"
+RICETTA_VAI_A = ("- The user asks to be TAKEN to a place on the map ('portami sulla mappa a X', 'take me to X'): this line wins over any map "
+                 "line. Call osint_zona(luogo=X) once, X = the place they named. The code moves the map there itself and the result says what "
+                 "is around the place. Say the map was moved only if the result's mappa.centrata is true; if it is false, say it was not moved. "
+                 "There is nothing to highlight: do not call mostra_sulla_mappa, osint_mappa, osint_geocode or osint_notizie for this. Then "
+                 "tell what the result shows around the place.")
+
+
+def vuole_andare_a(domanda: str, fl) -> bool:
+    return "zona_mappa" in fl and "ricette" in fl and bool(_VAI_A.search(h.pulisci(domanda)))
+
+
 # ── M9 chunk 3: U94/U79, la scheda di approvazione che non dice cosa chiede ──────────────────────────────────────────
 # La bolla di un turno fermo su una scheda diventava la domanda inglese del guscio ("Allow this task to continue?"): upstream
 # la rimette come final_response DOPO la riga di attesa di A11. Qui sta la frase che dice COSA chiede la scheda, presa dai
@@ -2274,7 +2306,8 @@ def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
     if "instrada2" in flag():  # T30: dopo le regex (che restano), al massimo 2 famiglie dal classificatore
         lista += [s for s in schemi_instrada2(domanda, flag(), {_nome(t) for t in lista}) if _nome(s) not in via]
     lista = con_v2(con_bus_mappa(lista))
-    if "intenti" in flag() and not vista_inquadra(domanda, flag()):
+    vai = vuole_andare_a(domanda, flag()) and any(_nome(t) == "osint_zona" for t in lista)  # #1602 (b): evidenzia non c'entra
+    if "intenti" in flag() and not vista_inquadra(domanda, flag()) and not vai:
         lista.append(copy.deepcopy(INTENTO_MAPPA))
     if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
             and not any(_nome(t) == "get_weather" for t in lista)):  # con "meteo" e' gia' dentro
@@ -2534,6 +2567,9 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe = [r.replace(*MAPPA2_RICETTA) for r in righe]
         if vuole_quote_mercati(dom, fl):  # U96: la riga delle notizie nomina strumenti che in questo turno non ci sono
             righe = [r for r in righe if not any(n in r for n in _NO_MERCATI)]
+        if vuole_andare_a(dom, fl) and any(_nome(t) == "osint_zona" for t in p.get("tools") or []):  # #1602 (b): per prima
+            righe = [r for r in righe if _NO_VAI not in r]
+            righe.insert(0, RICETTA_VAI_A)
         if "chiave" in fl and chiave_in_chat(dom):  # U98: per prima, e' la regola che vale
             righe.insert(0, RICETTA_CHIAVE)
         if "memoria" in fl and _RICORDA.search(dom):
