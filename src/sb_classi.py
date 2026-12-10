@@ -148,6 +148,9 @@ CLASSE = MappingProxyType({
     "mesh_near": "L",
     "mesh_channels": "L",
     "mesh_messages": "L",
+    # D8 watch_alerts (SB sb-d8, contratto sez. 19): gli avvisi gia' scattati dalle zone/oggetti sorvegliati, dal piu' vecchio al piu'
+    # nuovo, con cursore (since) per non rileggere; solo lettura, non crea ne' toglie sorveglianze.
+    "watch_alerts": "L",
 })
 
 # I comandi che mandano qualcosa a terzi o entrano in una rete: oltre alla scheda serve l'interruttore, spento di serie.

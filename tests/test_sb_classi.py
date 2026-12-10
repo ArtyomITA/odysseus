@@ -43,13 +43,15 @@ ATTESI = {
           "sar_pin_click", "sar_scene_search", "sar_status", "search_news", "search_telemetry", "select_entity",
           "radio_band_plan", "radio_networks_near", "radio_receivers_near", "radio_smeter", "set_layers", "show_article", "timemachine_config", "timemachine_list",
           "timemachine_playback", "tune_sdr", "what_changed",
-          "open_camera", "map_photo", "mesh_near", "mesh_channels", "mesh_messages"],
+          "open_camera", "map_photo", "mesh_near", "mesh_channels", "mesh_messages", "watch_alerts"],
 }
 # D7a/T42: comandi con la classe qui che stanno in rami di SB e non ancora nel backend vivo; vuotare dopo il riavvio
 # (10 dic 02:28: SB 039c57d vivo dichiara tune_sdr e radio_networks_near: vuota)
 # 10 dic 08:30: D7a camera (open_camera, map_photo) e T54 mesh (mesh_*) stanno nei rami sb-d7a-camera e sb-mesh, entrano al terzo riavvio:
 # vuotare dopo (il test passa nei due stati, perche' sottrae quelli che il backend dichiara).
-IN_ARRIVO_DA_SB: frozenset = frozenset({"open_camera", "map_photo", "mesh_near", "mesh_channels", "mesh_messages"})
+# 10 dic 09:20: D8 watch_alerts sta nel ramo sb-d8 (c279f25), entra al quarto riavvio: vuotare dopo anche questo.
+IN_ARRIVO_DA_SB: frozenset = frozenset({"open_camera", "map_photo", "mesh_near", "mesh_channels", "mesh_messages",
+                                        "watch_alerts"})
 TUTTI = [(c, cl) for cl, nomi in ATTESI.items() for c in nomi]
 SB_CANALE = Path("D:/assistenteeee/shadowbroker/backend/services/openclaw_channel.py")
 
@@ -61,8 +63,8 @@ def _interruttore_spento(monkeypatch):
 
 def test_la_tabella_e_quella_attesa():
     assert {c: cl for c, cl in TUTTI} == dict(CLASSE)
-    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 68}
-    assert len(CLASSE) == 103 and len(set(c for c, _ in TUTTI)) == 103
+    assert {cl: len(n) for cl, n in ATTESI.items()} == {"X": 3, "A": 9, "RD": 2, "R": 21, "L": 69}
+    assert len(CLASSE) == 104 and len(set(c for c, _ in TUTTI)) == 104
 
 
 def test_la_tabella_non_si_scrive():
