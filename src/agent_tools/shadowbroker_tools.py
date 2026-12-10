@@ -2187,6 +2187,9 @@ def _ricevitori_sulla_mappa(c, voci: list, lat: float, lng: float) -> Dict[str, 
                 "nota": "the map did not answer: the receivers are NOT shown on it, say only that the list is here"}
     if "highlight" not in non_riusciti:
         _segni_messi(punti, 300, codice=True)
+        for v in voci:
+            if v.get("url"):
+                _SEGNI_URL[_url_chiave(v["url"])] = f"kiwisdr:{v['n']}"
     # #1283 (REVISORE): il livello e la vista sono passi a parte; se uno cade e il segno riesce, la nota non dice "il livello e' acceso"
     livello = ("the KiwiSDR layer is on and the receivers are" if "set_layers" not in non_riusciti else
                "the KiwiSDR layer could NOT be turned on (do not say it is on), but the receivers are")
@@ -4439,6 +4442,14 @@ _SEGNI_CODICE: Dict[str, Any] = {"punti": [], "t": 0.0, "ttl": 0, "codice": Fals
 _SCELTA_CODICE: Dict[str, Any] = {"ids": frozenset(), "t": 0.0}  # la voce che il codice ha appena centrato ("la 2")
 _ULTIMA_LISTA: Dict[str, Dict[str, Any]] = {}  # i punti dell'ultima lista mostrata, per id: "la 2" non rilegge il magazzino
 _SCELTA_VALE_S = 120.0
+# 10 dic, LEAD #1936 (vivo 599cd76c): dopo l'elenco dei ricevitori il 2B chiamava `evidenzia` con gli INDIRIZZI letti nell'elenco
+# (ids=["http://milano1602...:8073", ...]) e il segno e' `kiwisdr:N`: "None of these resolved" (exit 1, la chat restava ferma).
+# Il codice ricorda quale indirizzo ha quale segno, cosi' `_segno_per` riconosce anche quello.
+_SEGNI_URL: Dict[str, str] = {}
+
+
+def _url_chiave(u: Any) -> str:
+    return re.sub(r"^https?://", "", str(u or "").strip().lower()).rstrip("/")
 
 
 def _segni_messi(punti: list, ttl: int, codice: bool = False) -> None:
@@ -4446,6 +4457,7 @@ def _segni_messi(punti: list, ttl: int, codice: bool = False) -> None:
     `codice` = lo ha mandato il codice (antenne radio, elenco intorno, scelta), non il modello."""
     _SEGNI_CODICE.update(punti=list(punti), t=time.time(), ttl=ttl, codice=codice)
     _SCELTA_CODICE.update(ids=frozenset(), t=0.0)
+    _SEGNI_URL.clear()
 
 
 def _segni_del_codice() -> list:
@@ -4465,6 +4477,11 @@ def _segno_per(vivi: list, i: Any):
         trovati = [p for p in vivi if str(p.get("etichetta", "")).split(".", 1)[0].strip() == t]
         if len(trovati) == 1:
             return trovati[0]
+    gia = _SEGNI_URL.get(_url_chiave(t)) if t.lower().startswith(("http://", "https://")) else None
+    if gia:  # l'indirizzo del ricevitore, come lo ha letto il modello nell'elenco
+        for p in vivi:
+            if p.get("id") == gia:
+                return p
     return None
 
 
@@ -4497,16 +4514,19 @@ def _punto_valido(pt) -> bool:
             and -90.0 <= pt[0] <= 90.0 and -180.0 <= pt[1] <= 180.0)
 
 
-def _intorno_sulla_mappa(c, mostrate: list, restano: int) -> Dict[str, Any]:
+def _intorno_sulla_mappa(c, mostrate: list, restano: int, centro=None) -> Dict[str, Any]:
     """Le voci CON POSIZIONE della pagina mostrata compaiono sulla mappa dell'utente col numero dell'elenco. D3: solo la pagina
     mostrata (<= 10; ShadowBroker ne accetta 40), il resto e' detto, non segnato. Senza posizione = nessun segno e l'esito lo dice;
-    mappa che non risponde = l'elenco vale lo stesso e il modello non dice "sulla mappa" a vuoto."""
-    punti, senza = [], []
+    mappa che non risponde = l'elenco vale lo stesso e il modello non dice "sulla mappa" a vuoto.
+    `centro` (lat, lng) = il posto NOMINATO dall'utente: la vista si sposta li' (T48: i segni c'erano ma fuori dalla vista, e la
+    persona non vedeva accendersi niente); None = e' il centro della mappa che sta guardando, non si muove."""
+    punti, senza, zone = [], [], False
     for n, v in mostrate:
         pt = v.get("_pt")
         if _punto_valido(pt):
+            zone = zone or bool(v.get("_zona"))
             punti.append({"id": str(v.get("id") or f"intorno:{n}"), "lat": float(pt[0]), "lng": float(pt[1]),
-                          "etichetta": f"{n}. {v['cosa']}"[:80]})
+                          "etichetta": (f"{n}. {v['cosa']}"[:72] + " (zona)") if v.get("_zona") else f"{n}. {v['cosa']}"[:80]})
         else:
             senza.append(n)
     esito: Dict[str, Any] = {"segnati": 0}
@@ -4518,10 +4538,18 @@ def _intorno_sulla_mappa(c, mostrate: list, restano: int) -> Dict[str, Any]:
         _togli_segni_codice(c)
         esito["nota"] = "no entry of this page has a position: NOTHING was put on the map, do not say it was"
         return esito
+    vista = ""
+    if centro:
+        try:
+            c.comando("map_focus", {"bounds": _riquadro_ricevitori(punti, centro[0], centro[1])}, timeout=10)
+            vista = "; the map view was moved to the place so they are in sight"
+        except Exception as e:  # noqa: BLE001 - i segni restano, la vista no: lo si dice
+            esito["non_riusciti"] = {"map_focus": _pulito(str(e), 120)}
+            vista = "; the view was NOT moved to the place (the user may have to pan the map)"
     try:
         c.comando("highlight", {"punti": punti, "ttl_seconds": _INTORNO_SEGNI_TTL}, timeout=10)
     except Exception as e:  # noqa: BLE001 - la mappa e' un di piu': l'elenco non dipende da lei
-        esito["non_riusciti"] = {"highlight": _pulito(str(e), 120)}
+        esito["non_riusciti"] = {**esito.get("non_riusciti", {}), "highlight": _pulito(str(e), 120)}
         esito["nota"] = "the map did not answer: the entries are NOT marked on it, say only that the list is here"
         return esito
     _segni_messi(punti, _INTORNO_SEGNI_TTL, codice=True)
@@ -4530,6 +4558,8 @@ def _intorno_sulla_mappa(c, mostrate: list, restano: int) -> Dict[str, Any]:
                      "(marks stay about 5 minutes; a new list replaces them)"
                      + ("; the entries in 'senza_posizione' are not on the map (counts or no coordinates)" if senza else "")
                      + (f"; only this page is marked, the other {restano} entries are not on the map until shown" if restano > 0 else "")
+                     + vista
+                     + ("; the marks '(zona)' are alerts for a whole area, put at its point nearest to the place" if zone else "")
                      + f". {_SEGNI_GIA_FATTI} Say so in one short sentence.")
     return esito
 
@@ -4612,8 +4642,11 @@ class IntornoTool(_Base):
             if not dentro:
                 niente.append(categoria)
             for i, (e, cosa) in enumerate(dentro):
+                # T48 (LEAD #1926 (1), Catania): un'allerta di zona ha come punto il centro della regione, a ~78 km e fuori vista:
+                # il segno va sul punto della zona piu' vicino al posto (il posto stesso se e' dentro), e l'etichetta dice "(zona)"
+                zona = geo.punto_piu_vicino(e, lat, lng)
                 (voci if i < _INTORNO_PER_TIPO else resto).append((ordine, {"cosa": cosa, "fonte": str(e.get("source") or layer)[:40], "quando": _quando(e) or _ORA_IGNOTA,
-                                      "km": e.get("_km"), "id": e.get("_id"), "_pt": geo.coordinate_di(e)}))
+                                      "km": e.get("_km"), "id": e.get("_id"), "_pt": zona or geo.coordinate_di(e), "_zona": bool(zona)}))
 
         da_registrare = []  # notizie e rischio non sono nel magazzino: li si registra perche' evidenzia li ritrovi
         notizie = ((brief_d or {}).get("topic_news") or {}).get("results") if isinstance(brief_d, dict) else None
@@ -4664,7 +4697,7 @@ class IntornoTool(_Base):
         tutte = sorted(voci, key=lambda x: x[0]) + sorted(resto, key=lambda x: x[0])  # sempre lo stesso ordine
         elenco = []
         for n, (_o, v) in enumerate(tutte[da:da + _INTORNO_VOCI], da + 1):
-            elenco.append({"n": n, **{k: x for k, x in v.items() if k not in ("_r", "_pt") and x not in (None, "")}})
+            elenco.append({"n": n, **{k: x for k, x in v.items() if k not in ("_r", "_pt", "_zona") and x not in (None, "")}})
         while len(json.dumps(elenco, ensure_ascii=False)) > _INTORNO_CARATTERI and len(elenco) > 1:
             elenco.pop()
         fuori: Dict[str, Any] = {"luogo": nome or f"{lat:.3f},{lng:.3f}", "centro": f"{lat:.3f},{lng:.3f}",
@@ -4687,7 +4720,7 @@ class IntornoTool(_Base):
             fuori["da_vista"] = "center of the map the user is looking at, not a GPS position: say so"
         if elenco:  # LEAD #1273: i punti della pagina mostrata sulla mappa li accende il codice, non il modello
             mostrate = [(da + 1 + i, v) for i, (_o, v) in enumerate(tutte[da:da + len(elenco)])]
-            fuori["mappa"] = _intorno_sulla_mappa(c, mostrate, restano)
+            fuori["mappa"] = _intorno_sulla_mappa(c, mostrate, restano, None if da_vista else (lat, lng))
         fuori["leggi_cosi"] = (
             f"What the code found within {raggio:g} km, from several sources at once, numbered in this order: alerts, "
             "earthquakes, conflict, fires/blackouts, news, risk model, cameras/bases. Copy the labels (they are in Italian) with "

@@ -79,6 +79,21 @@ def coordinate_di(elemento: Dict[str, Any]) -> Optional[Tuple[float, float]]:
     return None
 
 
+def punto_piu_vicino(elemento: Dict[str, Any], lat: float, lng: float) -> Optional[Tuple[float, float]]:
+    """Il punto del riquadro `bounds` dell'elemento piu' vicino a (lat, lng): il punto stesso se e' dentro il riquadro. None se
+    l'elemento non ha un riquadro valido (allora vale il suo punto).
+    shortcut: si trova limitando lat e lng al riquadro, a 100 km sbaglia di pochi km."""
+    b = elemento.get("bounds")
+    if isinstance(b, dict):
+        try:
+            sud, ovest, nord, est = (float(b[k]) for k in ("south", "west", "north", "east"))
+        except (KeyError, TypeError, ValueError):
+            return None
+        if sud <= nord and ovest <= est:
+            return min(max(lat, sud), nord), min(max(lng, ovest), est)
+    return None
+
+
 def _distanza_da(elemento: Dict[str, Any], lat: float, lng: float, c: Tuple[float, float]) -> float:
     """Distanza dal punto a un elemento: al suo riquadro `bounds` se ce l'ha, altrimenti al suo punto.
 
@@ -86,17 +101,8 @@ def _distanza_da(elemento: Dict[str, Any], lat: float, lng: float, c: Tuple[floa
     dentro la regione, non solo vicino al suo centro. Dentro il riquadro la
     distanza e' 0, fuori e' quella dal bordo piu' vicino. Riquadro assente o
     rovinato: vale il punto, come prima.
-    shortcut: il punto piu' vicino del riquadro si trova limitando lat e lng, a 100 km sbaglia di pochi km.
     """
-    b = elemento.get("bounds")
-    if isinstance(b, dict):
-        try:
-            sud, ovest, nord, est = (float(b[k]) for k in ("south", "west", "north", "east"))
-        except (KeyError, TypeError, ValueError):
-            sud = None
-        if sud is not None and sud <= nord and ovest <= est:
-            return distanza_km(lat, lng, min(max(lat, sud), nord), min(max(lng, ovest), est))
-    return distanza_km(lat, lng, c[0], c[1])
+    return distanza_km(lat, lng, *(punto_piu_vicino(elemento, lat, lng) or c))
 
 
 def entro(elementi: Iterable[Dict[str, Any]], lat: float, lng: float,

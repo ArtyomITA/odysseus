@@ -78,7 +78,7 @@ def test_la_lista_accende_i_suoi_punti_come_segni_temporanei(mondo):
     _s, c = mondo()
     _e_, d = _lista()
     punti = c.di("highlight")
-    assert len(punti) == 1 and c.di("map_focus") == []  # un solo highlight, la mappa non si sposta
+    assert len(punti) == 1 and len(c.di("map_focus")) == 1  # un solo highlight; T48: il posto e' nominato, la vista va li'
     msg = punti[0]
     assert msg["ttl_seconds"] == 300 and 0 < len(msg["punti"]) <= 10
     # stessi numeri dell'elenco, stesso testo: "2. allarme aereo: Khersonska"
@@ -369,3 +369,115 @@ def test_il_tempo_di_validita_della_scelta_e_finito(mondo, monkeypatch):
     v7.applica_payload(copy.deepcopy(base))
     assert len(c.log) == 2
     assert time.time() - v7._SCELTE_FATTE[chiave][0] < 5
+
+
+
+# ── T48 (LEAD #1926 (1), Catania): i punti si accendono davvero, dove la persona guarda ───────────────────────────────
+ZONA = {"_id": "weather_alerts:z1", "lat": 47.5, "lng": 34.0, "event": "Rain", "severity": "Moderate",
+        "onset": "2026-12-08T10:00:00+00:00", "bounds": {"south": 45.0, "west": 31.0, "north": 48.0, "east": 36.0}}
+
+
+class MappaConVista(MappaFinta):
+    """La mappa aperta dell'utente: get_view_state risponde con un centro."""
+
+    def comando(self, cmd, args=None, timeout=None):
+        if cmd == "get_view_state":
+            self.log.append(("comando", cmd, args or {}))
+            return {"view": {"center": {"lat": 46.64, "lng": 32.61}}, "age_s": 3}
+        return super().comando(cmd, args, timeout)
+
+
+def test_l_allerta_di_zona_si_segna_dove_sei_non_al_centro_della_regione(mondo):
+    _s, c = mondo({**LIVELLI, "weather_alerts": [ZONA]})
+    _e_, d = _lista()
+    p = next(x for x in c.di("highlight")[0]["punti"] if x["id"] == "weather_alerts:z1")
+    assert (p["lat"], p["lng"]) == (46.64, 32.61)  # dentro la zona: il segno e' sul posto, non sul centro (47.5, 34.0)
+    assert p["etichetta"].startswith("1. ") and p["etichetta"].endswith(" (zona)")
+    assert "'(zona)' are alerts for a whole area" in d["mappa"]["nota"]
+    assert "_zona" not in json.dumps(d["elenco"])  # il campo interno non arriva al modello
+
+
+def test_zona_fuori_dal_posto_il_segno_e_sul_bordo_piu_vicino(mondo):
+    zona = {**ZONA, "bounds": {"south": 44.0, "west": 31.0, "north": 46.0, "east": 36.0}}
+    _s, c = mondo({**LIVELLI, "weather_alerts": [zona]})
+    _lista(raggio_km=100)  # il bordo nord e' a ~71 km
+    p = next(x for x in c.di("highlight")[0]["punti"] if x["id"] == "weather_alerts:z1")
+    assert (p["lat"], p["lng"]) == (46.0, 32.61)
+
+
+def test_un_allerta_con_un_punto_solo_resta_dov_e_senza_zona(mondo):
+    _s, c = mondo()
+    _e_, d = _lista()
+    p = next(x for x in c.di("highlight")[0]["punti"] if x["id"] == "weather_alerts:1")
+    assert (p["lat"], p["lng"]) == (46.65, 32.62) and "(zona)" not in p["etichetta"] and "(zona)" not in d["mappa"]["nota"]
+
+
+def test_con_il_posto_nominato_la_vista_si_sposta_li_e_i_segni_ci_stanno_dentro(mondo):
+    _s, c = mondo({**LIVELLI, "weather_alerts": [ZONA]})
+    _e_, d = _lista()
+    (f,) = c.di("map_focus")
+    ovest, sud, est, nord = f["bounds"]
+    assert ovest < 32.61 < est and sud < 46.64 < nord
+    for p in c.di("highlight")[0]["punti"]:
+        assert ovest <= p["lng"] <= est and sud <= p["lat"] <= nord
+    assert "the map view was moved to the place" in d["mappa"]["nota"]
+    assert [k for _v, k, _a in c.log if k in ("map_focus", "highlight")] == ["map_focus", "highlight"]  # prima la vista
+
+
+def test_vista_che_non_risponde_i_segni_restano_e_lo_dice(mondo):
+    _s, c = mondo(rotta={"map_focus"})
+    esito, d = _lista()
+    assert esito["exit_code"] == 0 and d["mappa"]["segnati"] > 0 and len(c.di("highlight")) == 1
+    assert "map_focus" in d["mappa"]["non_riusciti"] and "NOT moved" in d["mappa"]["nota"]
+    assert "the map view was moved to the place" not in d["mappa"]["nota"]
+
+
+def test_senza_posto_nominato_la_vista_non_si_muove(mondo, monkeypatch):
+    _s, _c = mondo()
+    c = MappaConVista()
+    monkeypatch.setattr("src.shadowbroker.client.get_client", lambda: c)
+    esito = T.IntornoTool().run({}, {})  # "qui": il centro della mappa che sta guardando
+    d = _dati(esito)
+    assert d["da_vista"] and c.di("map_focus") == [] and len(c.di("highlight")) == 1 and "moved" not in d["mappa"]["nota"]
+
+
+# ── T48: "la 2" / "2" dopo l'elenco scritto in TABELLA ──────────────────────────────────────────────────────────────
+def _tabella(d, numerata=True):
+    testa = ["Numero", "Cosa", "Fonte", "Quando"] if numerata else ["Cosa", "Fonte", "Quando"]
+    righe = ["| " + " | ".join(testa) + " |", "|" + "---|" * len(testa)]
+    for v in d["elenco"]:
+        celle = ([f"**{v['n']}**"] if numerata else []) + [v["cosa"], v["fonte"], v["quando"]]
+        righe.append("| " + " | ".join(celle) + " |")
+    return "**Cosa succede a Kherson**\n\n" + "\n".join(righe) + "\n\nQuale vuoi guardare?"
+
+
+@pytest.mark.parametrize("numerata", [True, False])
+@pytest.mark.parametrize("dom, n", [("la 2", 2), ("2", 2), ("la seconda", 2), ("la 3", 3)])
+def test_la_n_dopo_una_tabella_centra_e_segna_come_dopo_un_elenco(mondo, dom, n, numerata):
+    _s, c = mondo()
+    esito, d = _lista()
+    c.log.clear()
+    p = _payload(d, esito, dom)
+    p["messages"][-2]["content"] = _tabella(d, numerata)
+    p = v7.applica_payload(p)
+    voce = next(v for v in d["elenco"] if v["n"] == n)
+    if "id" not in voce:  # un conteggio: nessuna mossa sulla mappa, la frase la scrive il codice (come prima)
+        assert c.log == [] and "Answer with exactly this sentence" in _hint(p) and "tools" not in p
+        return
+    assert len(c.di("map_focus")) == 1 and c.di("highlight")[0]["punti"][0]["id"] == voce["id"]
+    h = _hint(p)
+    assert f"item {n} of the osint_intorno list" in h and json.dumps(voce, ensure_ascii=False, separators=(",", ":")) in h
+    assert "tools" in p and "Answer with exactly this sentence" not in h  # la frase del codice non si aggiunge: si muove la mappa
+
+
+def test_tabella_con_numeri_che_non_sono_la_posizione_non_si_tocca(mondo):
+    _s, c = mondo()
+    esito, d = _lista()
+    c.log.clear()
+    p = _payload(d, esito, "la 2")
+    t = _tabella(d)
+    for n in range(len(d["elenco"]), 0, -1):  # una "pagina dopo": la prima colonna dice 11, 12, ...
+        t = t.replace(f"**{n}**", f"**{n + 10}**")
+    p["messages"][-2]["content"] = t
+    v7.applica_payload(p)
+    assert c.log == []

@@ -77,6 +77,28 @@ def test_evidenzia_col_numero_dell_elenco_o_senza_ids(monkeypatch):
     assert len(c.mappa) == dopo
 
 
+def test_evidenzia_con_gli_indirizzi_dei_ricevitori_non_e_un_errore(monkeypatch):
+    """LEAD #1936, vivo 599cd76c: il 2B passava a `evidenzia` gli URL letti nell'elenco; il segno e' `kiwisdr:N`."""
+    c, _d = _radio(monkeypatch)
+    dopo = len(c.mappa)
+    d = _dati(_mappa({"azione": "evidenzia", "ids": ["http://kiwi1.example:8073", "http://kiwi3.example:8073/"]}))
+    assert d["gia_fatto"] is True and [e["id"] for e in d["evidenziati"]] == ["kiwisdr:1", "kiwisdr:3"]
+    d = _dati(_mappa({"azione": "evidenzia", "ids": "HTTP://KIWI2.example:8073, http://altro.example:8073"}))
+    assert d["gia_fatto"] is True and [e["id"] for e in d["evidenziati"]] == ["kiwisdr:2"]
+    assert d["non_trovati"] == ["http://altro.example:8073"]
+    d = _dati(_mappa({"azione": "centra", "ids": ["http://kiwi1.example:8073"]}))  # stessa strada di `centra`
+    assert d["azione"] == "centra" and d["lat"] == 44.5 and c.mappa[-1][0] == "map_focus"
+    assert len(c.mappa) == dopo + 1  # solo il map_focus di centra: nessun secondo highlight
+
+
+def test_evidenzia_con_indirizzi_che_non_sono_dell_elenco_resta_l_errore_di_prima(monkeypatch):
+    _radio(monkeypatch)
+    r = _mappa({"azione": "evidenzia", "ids": ["http://sconosciuto.example:8073"]})
+    assert r.get("exit_code") == 1 and "None of these resolved" in r["error"]
+    T._SEGNI_CODICE.update(punti=[], t=0.0, ttl=0, codice=False)  # segni scaduti: l'indirizzo non basta piu'
+    assert _mappa({"azione": "evidenzia", "ids": ["http://kiwi1.example:8073"]}).get("exit_code") != 0
+
+
 def test_centra_senza_bersaglio_o_su_piu_antenne_dopo_radio_non_e_un_errore(monkeypatch):
     c, _d = _radio(monkeypatch)
     dopo = len(c.mappa)

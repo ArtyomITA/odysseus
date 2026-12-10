@@ -178,7 +178,7 @@ def test_nome_vero_non_e_qui(intorno, monkeypatch):
     s, c = intorno()
     monkeypatch.setattr(T, "_punto_da", lambda a: KHERSON)
     _dati(_esegui(luogo="Mezzaselva"))  # "me" solo come parola intera
-    assert [x for x in c.chiamate if x != "highlight"] == [] and len(s.giri) == 1
+    assert [x for x in c.chiamate if x not in ("highlight", "map_focus")] == [] and len(s.giri) == 1  # map_focus: T48, il posto e' nominato
 
 
 def test_tetto_dieci_voci(intorno):

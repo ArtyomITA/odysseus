@@ -300,3 +300,49 @@ def test_serve_obbligo_non_rilancia_se_la_risposta_e_la_frase_del_codice():
     assert v7.serve_obbligo(dom, f, esteso=True, messaggi=_msgs(dom), fl=FL) is False
     d2 = "mostrami la 2"  # la voce 2 ha un id: nessuna frase del codice, la regola di prima resta
     assert v7.serve_obbligo(d2, "Quale intendi?", esteso=True, messaggi=_msgs(d2, voci=(BASI, ALLERTA)), fl=FL) is True
+
+
+# ── T48: "la 2" / "2" dopo una TABELLA di piu' righe (LEAD #1926 (1), Catania) ──────────────────────────────────────
+TAB_DUE = ("**Cosa succede a Catania**\n\n| Numero | Cosa | Fonte | Quando |\n|---|---|---|---|\n"
+           "| **1** | Basi militari: 2 entro 50 km | ShadowBroker | adesso |\n"
+           "| **2** | Allerta meteo: Wind (Severe) | NWS | 1 h fa |\n\nQuale vuoi guardare?")
+
+
+def test_serie_tabella_numerata_e_per_posizione():
+    assert v7._serie_tabella(TAB_DUE) == {1: "Basi militari: 2 entro 50 km ShadowBroker adesso",
+                                          2: "Allerta meteo: Wind (Severe) NWS 1 h fa"}
+    senza = "| Cosa | Fonte |\n|---|---|\n| Alfa | A |\n| Beta | B |"
+    assert v7._serie_tabella(senza) == {1: "Alfa A", 2: "Beta B"}  # senza numeri: vale la posizione
+
+
+@pytest.mark.parametrize("t", [
+    "| N | Cosa |\n|---|---|\n| 11 | Alfa |\n| 12 | Beta |",   # una "pagina dopo": non e' la posizione
+    "| N | Cosa |\n|---|---|\n| 1 | Alfa |\n| x | Beta |",     # numeri misti
+    "| Cosa |\n| Alfa |\n| Beta |",                            # senza riga di separazione: non e' una tabella
+    "| Cosa |\n|---|\n| Alfa |",                               # una riga sola: ci pensa il caso della voce unica
+    "niente tabella qui",
+])
+def test_serie_tabella_i_casi_dove_non_dice_niente(t):
+    assert v7._serie_tabella(t) == {}
+
+
+@pytest.mark.parametrize("dom", ["la 2", "2", "la seconda", "l'ultima"])
+def test_una_tabella_di_due_voci_la_scelta_vale_per_la_riga(dom):
+    sc = v7.scelta_intorno(_storia([BASI, ALLERTA], TAB_DUE), dom)
+    assert sc and sc["i"] == 2 and sc["voce"]["id"] == "weather_alerts:1"
+    assert _frase(dom, voci=(BASI, ALLERTA), risposta=TAB_DUE) == ""  # muove la mappa scelta_intorno: la frase del codice si ferma
+
+
+def test_una_tabella_la_voce_senza_id_resta_alla_frase_del_codice():
+    assert v7.scelta_intorno(_storia([BASI, ALLERTA], TAB_DUE), "la 1") is None
+    assert _frase("la 1", voci=(BASI, ALLERTA), risposta=TAB_DUE).startswith("La voce 1 non ha un punto sulla mappa")
+
+
+def test_una_tabella_il_testo_della_riga_deve_essere_quello_della_voce():
+    scambiata = TAB_DUE.replace("Basi militari: 2 entro 50 km", "Frana a Etna").replace("Allerta meteo: Wind (Severe)", "Terremoto a Etna")
+    assert v7.scelta_intorno(_storia([BASI, ALLERTA], scambiata), "la 2") is None  # nessuna certezza: non si indovina
+
+
+def test_una_tabella_una_riga_che_non_c_e_o_una_quantita_non_agiscono():
+    assert v7.scelta_intorno(_storia([BASI, ALLERTA], TAB_DUE), "la 3") is None
+    assert v7.scelta_intorno(_storia([BASI, ALLERTA], TAB_DUE + "\n\nQuanti giorni vuoi?"), "2") is None
