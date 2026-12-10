@@ -536,6 +536,13 @@ body.sb-dock-active .sb-dock-grip { display: block; }
 #welcome-screen .incognito-btn:not(.active):hover { opacity: .95; }
 /* n.26: l'etichetta del modello ("llama-swap (locale) · lfm", 169 px) era tagliata a 120 px con i puntini. */
 .model-picker-btn #model-picker-label { max-width: 220px; }
+/* n.24: la barra in alto ha overflow:hidden e white-space:nowrap: il menu della pillola profilo ("Full") restava
+   tagliato (invisibile) e, senza il taglio, largo 516 px su una riga sola (a 1366 usciva dallo schermo). Aperto,
+   la barra lascia uscire il menu, che va a capo. I chip delle modalita' erano a 10,5 px: 12 px. */
+.chat-meta-overlay:has(#prof-menu.on) { overflow: visible; }
+body:has(#prof-menu.on) #cat-launch { opacity: 0; pointer-events: none; }
+body:not(.sb-dock-active) #modo-bar .mchip[data-modo][aria-pressed] { font-size: 12px; padding: 5px 11px; }
+body:not(.sb-dock-active) #modo-bar .mmod { font-size: 12px; }
 /* Mappa agganciata a destra su uno schermo medio: la chat resta stretta (443 px a 1366). Le tessere
    vanno su due colonne, senza la riga di spiegazione, la barra dei modi perde il punto e l'etichetta
    del modello (la barra era larga 645 px in 411 e usciva a sinistra sotto la barra laterale), e la
