@@ -98,10 +98,14 @@ function _show(modal) {
   // Prefer placing to the right of the modal; fall back to left, then below.
   pop.style.opacity = '0';
   requestAnimationFrame(() => {
-    const pw = pop.offsetWidth || 260;
+    let pw = pop.offsetWidth || 260;
+    // A 1366 px resta a destra della finestra poco spazio: il consiglio si stringe (min 180 px) invece di
+    // passare sopra la barra o sulla finestra, e sta sotto il pulsante Strumenti (alto circa 100 px).
+    const libero = window.innerWidth - r.right - 14 - 8;
+    if (libero < pw && libero >= 180) { pop.style.width = libero + 'px'; pw = pop.offsetWidth; }
     const ph = pop.offsetHeight || 200;
     let left = r.right + 14;
-    let top  = r.top;
+    let top  = Math.max(r.top, 100);
     if (left + pw > window.innerWidth - 8) {
       left = r.left - pw - 14;
       if (left < 8) {
