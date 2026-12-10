@@ -57,3 +57,20 @@ def test_solo_la_risposta_dopo_l_ultimo_messaggio_utente_conta():
          {"role": "user", "content": "3"}, {"role": "assistant", "content": ELENCO_E_SCELTA}, {"role": "user", "content": "2"}]
     righe = v7.righe_storia(m, "2")
     assert len(righe) == 1 and "item 2 of the numbered list" in righe[0]
+
+
+def test_il_due_nudo_dopo_una_quantita_vale_anche_con_un_esito_con_id_sopra():
+    """REVISORE #1335: sopra c'e' l'esito con gli id (la voce 2 avrebbe un id), ma l'ultima domanda chiede una quantita'."""
+    esito = "### registry: osint_sorveglianza {}\n1. Nave 1 (ship:aa11bb)\n2. Nave 2 (ship:aa21bb)\n3. Nave 3 (ship:aa31bb)\n"
+    ass = "1) Nave 1\n2) Nave 2\n3) Nave 3\n\nQuanti giorni di storico vuoi vedere?"
+    m = [{"role": "user", "content": "che navi ci sono?"},
+         {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function",
+                                                              "function": {"name": "osint_sorveglianza", "arguments": "{}"}}]},
+         {"role": "tool", "tool_call_id": "c1", "content": esito}, {"role": "assistant", "content": ass},
+         {"role": "user", "content": "2"}]
+    assert v7._risolutore_ordinali(v7.storia_prima(m))(2)[1] == "ship:aa21bb"  # senza la regola, la riga avrebbe dato l'id
+    righe = v7.righe_storia(m, "2")
+    assert len(righe) == 1 and "answers your last question" in righe[0] and "ship:aa21bb" not in righe[0]
+    # con l'articolo e' ancora la scelta, con il suo id
+    righe = v7.righe_storia(m[:-1] + [{"role": "user", "content": "la 2"}], "la 2")
+    assert len(righe) == 1 and "ship:aa21bb" in righe[0]

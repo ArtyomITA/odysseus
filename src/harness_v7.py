@@ -1418,9 +1418,12 @@ def righe_storia(messaggi, dom: str) -> list:
             risolvi = _risolutore_ordinali(storia)
             for frase, n in ordinali:
                 i, id_ = risolvi(n)
-                if re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", frase) and not _serie_ultima_risposta(storia):
+                nudo = re.fullmatch(r"\s*\d{1,2}\s*[.)!?]*\s*", frase)
+                if nudo and not _serie_ultima_risposta(storia):
                     continue  # un "2" solo, senza un elenco appena scritto, e' piu' spesso una quantita' che una scelta
-                if id_:
+                # REVISORE #1335: lo stesso "2" nudo dopo "Quanti giorni di storico vuoi?" e' la risposta, anche se sopra c'e' un esito
+                # con id: niente riga con l'id, ci pensa _riga_ordinale_senza_id ("e' una quantita'")
+                if id_ and not (nudo and _chiede_una_quantita(storia)):
                     righe.append(f"- The user's \"{frase}\" is item {i} of the last numbered list shown: id {id_}. "
                                  "Use that id, do not ask which one.")
                 elif riga := _riga_ordinale_senza_id(storia, dom, frase, n):  # il messaggio e' solo l'ordinale ("la 2")
