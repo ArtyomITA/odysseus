@@ -71,6 +71,9 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
              storia che il banco non ha misurato)
   cache_stabile (10 dic, cache, spento di default) una flag sola per la config che VERIFICA ha misurato (B2 con sar_unione): accende
              lista_fissa, fissa_pc, sar_unione, coda_fissa e storia_aggiunte. Serve sar3 (gia' nelle flag del vivo)
+  retry_vuoto (10 dic, spento di default) un giro del modello senza testo ne' chiamate (502 "returned no substantive output") si rifa UNA volta
+             per turno (agent_loop, lo stesso rilancio caldo della ripetizione, stesso contatore); se anche il secondo e' vuoto la risposta
+             lo dice in italiano o in inglese (frase_giro_vuoto) invece della riga inglese di sempre. Senza la flag: tutto com'era
 """
 import collections
 import datetime
@@ -130,6 +133,13 @@ _EN = re.compile(r"(?i)\b(the|what|who|which|how|is|are|on|in|of|to|and|my|me|yo
 def lingua(testo: str) -> str:
     t = str(testo or "")
     return "it" if len(_IT.findall(t)) >= len(_EN.findall(t)) else "en"
+
+
+def frase_giro_vuoto(domanda: str) -> str:
+    """Flag retry_vuoto: il modello ha chiuso due giri di fila senza testo ne' chiamate; lo si dice nella lingua della domanda."""
+    if lingua(domanda) == "en":
+        return "The model produced no answer, even on a second try. Please ask again."
+    return "Il modello non ha prodotto nessuna risposta, nemmeno al secondo tentativo. Riprova a fare la domanda."
 
 
 _DATO = re.compile(r"(?i)notizi|news|prezz|price|quot|bors|stock|share|market|mercat|titol|contratt|contract|appalt|"
