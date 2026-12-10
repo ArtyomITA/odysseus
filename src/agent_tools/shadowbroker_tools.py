@@ -1825,6 +1825,10 @@ _LEGGI_FREQUENZE = ("The plan lists the bands from cited listings (schedules cha
                     "'come_averli' (same question with da=...). 'orari_utc' are the UTC times of a shortwave station from the "
                     "EiBi schedule (it changes every season, some transmissions are off air): say 'according to the EiBi "
                     "schedule', never that it is on air now; '+N altre' = more time slots exist.")
+_LEGGI_FREQUENZE4 = (" A voce with kiwisdr = 'si' is HF (0-30 MHz): a KiwiSDR can receive it (azione='ricevitori' with that "
+                     "freq_khz, then 'misura' for a reading); 'in parte' = only its HF frequencies; 'no' = VHF/UHF, outside a "
+                     "KiwiSDR. When the user asks what can be heard, say which entries are HF and which are VHF/UHF, never leave "
+                     "the VHF/UHF ones out in silence.")
 _MAX_FREQ_ORARI = 6  # frequenze con gli orari, per voce: le altre si chiedono con freq_khz
 _MAX_FASCE = 3  # fasce orarie per frequenza: le altre sono dette ("+N altre")
 _LEGGI_SCANNER = ("Scanner feeds (OpenMHz/Broadcastify) near the place: networks of public services, rete privata. Say in one "
@@ -2015,8 +2019,9 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
     cat = str(a.get("categoria") or a.get("category") or "").strip()
     freq = _radio_khz(a.get("freq_khz"))
     nota_cosa, paese = "", None
+    r4 = "radio4" in harness_v7.flag()
     cosa = _pulito(a.get("cosa"), 80)
-    if cosa and not cat and freq is None and "radio4" in harness_v7.flag():
+    if cosa and not cat and freq is None and r4:
         cat, paese, nota_cosa = _cosa_radio(cosa)
     if cat:
         par["category"] = cat
@@ -2063,6 +2068,9 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
         numeri = [x for x in (fr if isinstance(fr, list) else []) if isinstance(x, (int, float)) and not isinstance(x, bool)]
         if numeri and min(numeri) > _KIWISDR_MAX_KHZ:
             v["kiwisdr"] = "no: sopra i 30 MHz, serve un ricevitore VHF/UHF"
+        elif numeri and r4:  # RA1/RA3 (M9): HF e VHF si distinguono dal DATO, non dal ragionamento del modello
+            v["kiwisdr"] = ("si: HF sotto i 30 MHz, lo riceve un KiwiSDR" if max(numeri) <= _KIWISDR_MAX_KHZ else
+                            "in parte: un KiwiSDR riceve solo le frequenze sotto i 30 MHz, quelle sopra no (VHF/UHF)")
         if not breve:
             v["cosa"] = _pulito(e.get("what"), 220)
             v["fonte"] = _pulito(e.get("source"), 120)
@@ -2106,6 +2114,12 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if d.get("note"):
         out["nota"] = _pulito(d.get("note"), 300)
     out["leggi_cosi"] = _LEGGI_FREQUENZE
+    if r4:
+        out["leggi_cosi"] += _LEGGI_FREQUENZE4
+        if str(a.get("luogo") or "").strip() or a.get("lat") is not None:
+            out["luogo_ignorato"] = (f"the band plan is not per place: '{_pulito(a.get('luogo'), 40)}' did not filter anything. Each "
+                                     "entry is valid where its own name says (e.g. a Shannon VOLMET is Shannon's), never say an "
+                                     "entry is 'for' the user's city unless its name says so")
     return out
 
 

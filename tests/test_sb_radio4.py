@@ -120,6 +120,29 @@ def test_cosa_vuota_o_con_spazi_non_cambia_nulla(monkeypatch, r4):
     assert c.chiamate == [("radio_band_plan", {})] and "filtrata_per" not in d
 
 
+def test_hf_e_vhf_si_distinguono_dal_dato_con_radio4(monkeypatch, r4):
+    """RA1/RA3: il KiwiSDR riceve 0-30 MHz; ogni voce dice si / in parte / no, senza il flag il campo non cambia."""
+    piano = [_voce(1, "VOLMET Shannon", category="aero_weather", range_khz=None, freqs_khz=[3413, 5505, 8957, 13264]),
+             _voce(2, "ATIS Linate", category="aero_weather", range_khz=None, freqs_khz=[118300]),
+             _voce(3, "Mista", category="distress", range_khz=None, freqs_khz=[2182, 156800]),
+             _voce(4, "CB 27 MHz", category="cb", range_khz=[26965, 27405])]
+    _con(monkeypatch, Finto(piano))
+    k = [v["kiwisdr"] for v in _run({"cosa": "meteo per gli aerei"})["voci"]]
+    assert k[0].startswith("si:") and k[1].startswith("no:") and k[2].startswith("in parte:") and k[3].startswith("si:")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    v = _run({})["voci"]
+    assert "kiwisdr" not in v[0] and "kiwisdr" not in v[2] and v[1]["kiwisdr"].startswith("no:")
+
+
+def test_il_piano_non_e_per_luogo_lo_dice_l_esito(monkeypatch, r4):
+    """RA1: "meteo aerei Milano" non rende Shannon 'relativo a Milano': luogo non filtra il piano e l'esito lo dice."""
+    _con(monkeypatch, Finto([_voce(1, "VOLMET Shannon", category="aero_weather")]))
+    d = _run({"cosa": "meteo per gli aerei", "luogo": "Milano"})
+    assert "not per place" in d["luogo_ignorato"] and "Milano" in d["luogo_ignorato"]
+    assert "HF and which are VHF/UHF" in d["leggi_cosi"]
+    assert "luogo_ignorato" not in _run({"cosa": "meteo per gli aerei"})
+
+
 def test_nessuna_trasmissione_nei_comandi_chiesti(monkeypatch, r4):
     c = _con(monkeypatch, Finto(PIANO))
     for cosa in ("morse", "radio francese", "wwv", "mayday", "gatti"):
