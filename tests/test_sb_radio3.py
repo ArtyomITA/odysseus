@@ -28,10 +28,11 @@ class Finto:
         self.risposte = risposte or {}
         self.errori = errori or {}
         self.chiamate = []
+        self.mappa = []  # i comandi di VISTA sulla mappa (ricevitori sulla mappa, 10 dic): a parte, i conti delle letture restano
         self.get = []
 
     def comando(self, nome, args=None, timeout=None):
-        self.chiamate.append((nome, dict(args or {})))
+        (self.mappa if nome in ("set_layers", "map_focus", "highlight") else self.chiamate).append((nome, dict(args or {})))
         if nome in self.errori:
             raise self.errori[nome]
         return self.risposte.get(nome, {})
@@ -157,6 +158,53 @@ def test_ricevitori_senza_luogo_o_con_frequenza_sbagliata_errore_chiaro(monkeypa
     assert "freq_khz" in _run({"azione": "ricevitori", "luogo": BOLOGNA, "freq_khz": "sette"})["error"]
     assert "freq_khz" in _run({"azione": "ricevitori", "luogo": BOLOGNA, "freq_khz": -5})["error"]
     assert c.chiamate == []
+
+
+def test_ricevitori_compaiono_sulla_mappa_livello_vista_e_segni_numerati(monkeypatch, r3):
+    """Adrian 10 dic 01:40: chiedi in Odysseus, le antenne compaiono su ShadowBroker, poi scegli l'antenna."""
+    c = _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(3)}))
+    d = _dati(_run({"luogo": BOLOGNA}))
+    assert [m[0] for m in c.mappa] == ["set_layers", "map_focus", "highlight"]
+    assert c.mappa[0][1] == {"on": ["kiwisdr"], "solo": False}  # il livello si accende, il resto della mappa non si spegne
+    w, s, e, n = c.mappa[1][1]["bounds"]
+    assert w < 11.3 < e and s < 44.4949 < n and w < e and s < n  # il luogo e i ricevitori stanno nel riquadro
+    punti = c.mappa[2][1]["punti"]
+    assert [p["id"] for p in punti] == ["kiwisdr:1", "kiwisdr:2", "kiwisdr:3"]
+    assert punti[1] == {"id": "kiwisdr:2", "lat": 44.5, "lng": 11.3, "etichetta": "2. Ricevitore 2"}  # stesso n dell'elenco
+    assert c.mappa[2][1]["ttl_seconds"] == 300
+    assert d["mappa"]["segnati"] == 3 and "non_riusciti" not in d["mappa"] and "ShadowBroker map" in d["mappa"]["nota"]
+    assert c.chiamate == [("radio_receivers_near", {"lat": 44.4949, "lng": 11.3426, "radius_km": 300.0, "limit": 5})]
+
+
+def test_ricevitori_sulla_mappa_solo_chi_ha_coordinate_e_mai_un_nan(monkeypatch, r3):
+    ricevitori = {"receivers": [_rx(1, lat=None), _rx(2, lat=float("nan")), _rx(3, lng=999), _rx(4, lat="44.6", lng="11.2")],
+                  "count": 4, "matched": 4, "in_radius": 4}
+    c = _con(monkeypatch, Finto({"radio_receivers_near": ricevitori}))
+    d = _dati(_run({"luogo": BOLOGNA}))
+    assert d["trovati"] == 4 and d["mostrati"] == 4  # l'elenco e' intero, a prescindere dalla mappa
+    assert [p["id"] for p in c.mappa[2][1]["punti"]] == ["kiwisdr:4"] and d["mappa"]["segnati"] == 1
+    c2 = _con(monkeypatch, Finto({"radio_receivers_near": {"receivers": [_rx(1, lat=None, lng=None)], "matched": 1, "in_radius": 1}}))
+    d = _dati(_run({"luogo": BOLOGNA}))
+    assert c2.mappa == [] and d["mappa"]["segnati"] == 0 and "do not say it was" in d["mappa"]["nota"]
+
+
+def test_ricevitori_elenco_vuoto_non_tocca_la_mappa(monkeypatch, r3):
+    c = _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(0)}))
+    d = _dati(_run({"luogo": BOLOGNA}))
+    assert c.mappa == [] and "mappa" not in d
+
+
+def test_ricevitori_mappa_che_non_risponde_l_elenco_resta_e_il_modello_lo_sa(monkeypatch, r3):
+    errori = {k: RuntimeError(f"ShadowBroker non raggiungibile: {k}") for k in ("set_layers", "map_focus", "highlight")}
+    c = _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(2)}, errori))
+    d = _dati(_run({"luogo": BOLOGNA}))
+    assert d["trovati"] == 2 and len(d["ricevitori"]) == 2  # l'elenco non dipende dalla mappa
+    assert d["mappa"]["segnati"] == 0 and set(d["mappa"]["non_riusciti"]) == {"set_layers", "map_focus", "highlight"}
+    assert "NOT shown" in d["mappa"]["nota"]
+    # solo il segno cade: non si dice che i ricevitori sono sulla mappa
+    c = _con(monkeypatch, Finto({"radio_receivers_near": _ricevitori(2)}, {"highlight": RuntimeError("no")}))
+    d = _dati(_run({"luogo": BOLOGNA}))
+    assert d["mappa"]["segnati"] == 0 and list(d["mappa"]["non_riusciti"]) == ["highlight"] and "only what worked" in d["mappa"]["nota"]
 
 
 def test_ricevitori_errore_di_sb_non_e_un_rifiuto(monkeypatch, r3):

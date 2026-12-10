@@ -1844,7 +1844,55 @@ def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
         out["fuori_banda"] = (f"{freq:g} kHz is above 30 MHz: a KiwiSDR cannot receive it, a VHF/UHF receiver is needed; "
                               "say so, do not offer a KiwiSDR for it")
     out["leggi_cosi"] = _LEGGI_RICEVITORI
+    if voci:
+        out["mappa"] = _ricevitori_sulla_mappa(c, voci, lat, lng)
     return out
+
+
+def _riquadro_ricevitori(punti: list, lat: float, lng: float) -> list:
+    """[ovest, sud, est, nord] che contiene il luogo cercato e i ricevitori, con un grado di margine.
+    shortcut: nessuna gestione dell'antimeridiano (un elenco a cavallo di +-180 inquadra il mondo), basta finche' i KiwiSDR vicini sono vicini."""
+    lats = [p["lat"] for p in punti] + [lat]
+    lngs = [p["lng"] for p in punti] + [lng]
+    return [round(max(-180.0, min(lngs) - 1), 4), round(max(-90.0, min(lats) - 1), 4),
+            round(min(180.0, max(lngs) + 1), 4), round(min(90.0, max(lats) + 1), 4)]
+
+
+def _ricevitori_sulla_mappa(c, voci: list, lat: float, lng: float) -> Dict[str, Any]:
+    """Le antenne dell'elenco compaiono sulla mappa dell'utente (Adrian 10 dic 01:40): livello KiwiSDR acceso SENZA spegnere il
+    resto, vista sull'area, un segno numerato (stesso n dell'elenco) per ricevitore. Solo vista, come osint_mappa: se la mappa
+    non risponde l'elenco resta valido e l'esito dice cosa non e' riuscito, cosi' il modello non dice "sulla mappa" a vuoto (D3)."""
+    punti = []
+    for v in voci:
+        try:
+            la, lo = float(v.get("lat")), float(v.get("lng"))
+        except (TypeError, ValueError):
+            continue
+        if -90.0 <= la <= 90.0 and -180.0 <= lo <= 180.0:  # un NaN non passa
+            punti.append({"id": f"kiwisdr:{v['n']}", "lat": la, "lng": lo, "etichetta": f"{v['n']}. {v['name']}"[:80]})
+    if not punti:
+        return {"segnati": 0, "nota": "no receiver in the list has coordinates: nothing was put on the map, do not say it was"}
+    passi = (("set_layers", {"on": ["kiwisdr"], "solo": False}),
+             ("map_focus", {"bounds": _riquadro_ricevitori(punti, lat, lng)}),
+             ("highlight", {"punti": punti, "ttl_seconds": 300}))
+    non_riusciti = {}
+    for nome, argomenti in passi:
+        try:
+            c.comando(nome, argomenti, timeout=10)
+        except Exception as e:  # noqa: BLE001 - la mappa e' un di piu': l'elenco non dipende da lei
+            non_riusciti[nome] = _pulito(str(e), 120)
+    if len(non_riusciti) == len(passi):
+        return {"segnati": 0, "non_riusciti": non_riusciti,
+                "nota": "the map did not answer: the receivers are NOT shown on it, say only that the list is here"}
+    esito: Dict[str, Any] = {"segnati": len(punti) if "highlight" not in non_riusciti else 0,
+                             "nota": ("the KiwiSDR layer is on and the receivers are marked on the user's ShadowBroker map with "
+                                      "the same numbers as the list (marks stay about 5 minutes); the user picks one there "
+                                      "or from the list. Say so in one short sentence."
+                                      if "highlight" not in non_riusciti else
+                                      "some map steps failed (see non_riusciti): say only what worked")}
+    if non_riusciti:
+        esito["non_riusciti"] = non_riusciti
+    return esito
 
 
 def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:

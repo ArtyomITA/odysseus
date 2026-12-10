@@ -564,7 +564,8 @@ export async function mostraConfigFinancial() {
 // Il segnale NON e' il testo dell'utente: "passo da Odessa in aereo" non e'
 // una richiesta di mappa, e un riconoscitore di frasi geografiche sbaglia in
 // entrambi i versi. Il segnale e' il fatto compiuto: il modello ha appena
-// mosso o segnato la vista con `osint_mappa`. Allora il pannello si apre una
+// mosso o segnato la vista con `osint_mappa` (o ha segnato i ricevitori con
+// `osint_radio ricevitori`). Allora il pannello si apre una
 // volta sola nel turno, cosi' l'utente VEDE cio' che e' appena successo.
 //
 // Solo eventi vivi del turno (`vergilius:strumento-esito`, emesso da
@@ -654,13 +655,19 @@ function _luogoDa(dati, argomenti) {
 
 async function _daStrumento(ev) {
   const d = (ev && ev.detail) || {};
-  if (String(d.tool || '') !== 'osint_mappa') return;
+  const strumento = String(d.tool || '');
+  if (strumento !== 'osint_mappa' && strumento !== 'osint_radio') return;
   // Solo le chiamate RIUSCITE: un errore non ha mosso niente da mostrare.
   if (d.codice != null && d.codice !== 0) return;
   let dati = null;
   try { dati = JSON.parse(String(d.esito || '')); } catch (_) { return; }
   if (!dati || typeof dati !== 'object') return;
-  if (!_AZIONI_VISTA.has(String(dati.azione || '').toLowerCase())) return;
+  const azione = String(dati.azione || '').toLowerCase();
+  if (strumento === 'osint_radio') {
+    // Le antenne di `osint_radio ricevitori` sono sulla mappa (10 dic, Adrian): il fatto compiuto e' il `mappa.segnati`
+    // scritto dal tool dopo i comandi di vista. Senza segni (mappa spenta, elenco senza coordinate) non c'e' niente da vedere.
+    if (azione !== 'ricevitori' || !(Number(dati.mappa && dati.mappa.segnati) > 0)) return;
+  } else if (!_AZIONI_VISTA.has(azione)) return;
   if (!automappaAttiva()) return;
   if (_apertaInQuestoTurno) return;
   if (_open) {
