@@ -1932,6 +1932,38 @@ _LEGGI_RADIO = ("It counts what the loaded feeds hold, not every real antenna: s
                 + _NELLA_LINGUA)
 
 
+# radio4 (LEAD #1840, mk2 di VERIFICA): near_summary conta i Meshtastic del solo flusso dal vivo (il ponte radio), non la mappa
+# pubblica dei nodi che legge osint_mesh: "0 entro 50 km di Odessa" non vuol dire che non ce ne siano. Per i nodi vicino a un luogo
+# risponde osint_mesh; qui, se il modello chiama comunque totali con tipo meshtastic e un luogo, la risposta viene da li'.
+_SOLO_DAL_VIVO = (", solo i nodi sentiti in diretta dal ponte radio, non la mappa pubblica dei nodi: non dire 'nessun nodo' da "
+                  "questo numero")
+_LEGGI_MESH_VIVO = (" The Meshtastic row counts only the nodes heard live by the radio bridge, not the public node map: a low or "
+                    "zero number there is never 'no nodes here'. The nodes near a place are read with osint_mesh when you have it.")
+_NOTA_DA_MESH = ("osint_radio totali con tipo meshtastic e un luogo: il registro radio conta solo i nodi sentiti in diretta, i "
+                 "nodi vicino a un luogo stanno nella mappa pubblica che legge osint_mesh. Questa risposta viene da li' (azione "
+                 "'nodi'): usa 'totale_nel_raggio', 'dal_vivo' e 'dalla_mappa'.")
+
+
+def _totali_meshtastic_con_luogo(a: Dict[str, Any]) -> bool:
+    try:
+        tipo = _radio_tipo(a.get("tipo"))
+    except ValueError:
+        return False
+    return tipo == "meshtastic" and bool(str(a.get("luogo") or "").strip() or (a.get("lat") is not None and a.get("lng") is not None))
+
+
+def _con_nota_da_mesh(r: Any) -> Any:
+    if not isinstance(r, dict) or not isinstance(r.get("output"), str):
+        return r  # un errore resta com'e'
+    try:
+        dati = json.loads(r["output"])
+    except ValueError:
+        dati = None  # output tagliato al tetto: la nota va in testa come testo
+    if isinstance(dati, dict):
+        return {**r, **_consegna({"passato_da": _NOTA_DA_MESH, **dati})}
+    return {**r, "output": f"passato_da: {_NOTA_DA_MESH}\n{r['output']}"}
+
+
 def _radio_tipo(valore: Any) -> Optional[str]:
     s = _NORM_RADIO.sub("", str(valore or "").lower())
     if not s:
@@ -1962,6 +1994,8 @@ def _radio_totali(c, a: Dict[str, Any]) -> Dict[str, Any]:
                 "non_contati": "KiwiSDR, scanner, SatNOGS, TinyGS e PSK Reporter hanno un conteggio solo con un luogo",
                 "leggi_cosi": _LEGGI_RADIO}
     lat, lng = pt
+    from src import harness_v7
+    r4 = "radio4" in harness_v7.flag()
     raggio = _numero(a.get("raggio_km"), 50, 1, 500)
     chiavi = [tipo] if tipo else [k for k, _e, _s in _TIPI_RADIO]
     d = c.comando("near_summary", {"lat": lat, "lng": lng, "radius_km": raggio, "kinds": chiavi, "limit": 0}, timeout=40)
@@ -1973,10 +2007,14 @@ def _radio_totali(c, a: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(x, dict):
             continue
         n_riga += 1
-        righe.append(f"{n_riga}. {etichetta[k]}: {x.get('n', 0)} entro {raggio:g} km (su {x.get('of', 0)} in tutto)")
+        righe.append(f"{n_riga}. {etichetta[k]}: {x.get('n', 0)} entro {raggio:g} km (su {x.get('of', 0)} in tutto)"
+                     + (_SOLO_DAL_VIVO if k == "meshtastic" and r4 else ""))
     senza = [etichetta.get(k, _pulito(k, 30)) for k in (d.get("no_data") or []) if isinstance(k, str)]
+    leggi = _LEGGI_RADIO
+    if r4 and any(k == "meshtastic" for k in chiavi):
+        leggi += _LEGGI_MESH_VIVO
     return {"azione": "totali", "ambito": "luogo", "lat": lat, "lng": lng, "raggio_km": raggio, "conteggi": righe,
-            "senza_dati": senza, "leggi_cosi": _LEGGI_RADIO}
+            "senza_dati": senza, "leggi_cosi": leggi}
 
 
 # ── osint_radio azioni "ricevitori" e "frequenze" (LOTTO 2, radio3) ───────────────────────────────────────────────────────
@@ -2990,6 +3028,9 @@ class RadioTool(_Base):
         try:
             if azione in ("totali", "conteggio", "conteggi"):
                 try:
+                    if "radio4" in harness_v7.flag() and _totali_meshtastic_con_luogo(a):
+                        return _con_nota_da_mesh(MeshTool().run({"azione": "nodi", "luogo": a.get("luogo"), "lat": a.get("lat"),
+                                                                 "lng": a.get("lng"), "raggio_km": a.get("raggio_km")}, ctx))
                     return _consegna(_radio_totali(c, a))
                 except ValueError as e:
                     return _errore(f"osint_radio totali: {e}")

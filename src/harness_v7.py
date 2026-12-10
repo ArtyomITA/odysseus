@@ -1306,6 +1306,16 @@ RICETTA_MESH = ("- Meshtastic / LoRa mesh network, READ ONLY: osint_mesh(azione=
                 "proof that nobody talks: the bridge may be off, say so. You cannot send, connect, disconnect or switch anything "
                 "on; a 'root' is a filter of what the bridge hears, not an antenna. If 'altri' is above 0, say it and offer the "
                 "next page. 'How many nodes in the world or per type' is osint_radio totali.")
+# radio4 (10 dic, LEAD #1840, mk2 di VERIFICA): "quanti nodi Meshtastic ci sono intorno a Odessa" restava a osint_radio totali, che
+# conta solo il flusso dal vivo (9049 nel mondo) e rispondeva "0 nodi" per un posto che nella mappa pubblica ne ha: risposta sbagliata
+# che sembra vera. Col flag il _NO della famiglia mesh non scarta piu' i conti (resta ogni altra parola: wifi, 3d, istio...), cosi'
+# osint_mesh e' offerto; la coda dice quale dei due strumenti prende il conto. Il totale del mondo resta di osint_radio.
+_MESH_CONTI = re.compile(r"(?i)quant[ei]\s+(?:\w+\s+)?nodi|how\s+many\s+(?:\w+\s+){0,2}nodes?|numero\s+di\s+nodi")
+_MESH_SOLO_CODA = re.compile(r"(?!)")  # nessuna frase: la voce di _ESTENSIONI_4B porta solo la coda, il lessico e' _MESH
+RICETTA_MESH2 = (" 'How many Meshtastic nodes are there near a place' = osint_mesh(azione='nodi', luogo[, raggio_km]): read "
+                 "totale_nel_raggio, dal_vivo and dalla_mappa in the result and say them as written. osint_radio totali counts only "
+                 "the nodes heard live, so a 0 from it is never 'no nodes here'. The world total, or a count per radio type, is "
+                 "osint_radio totali.")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
 _FAMIGLIE_4B = (("intorno", "osint_intorno", _INTORNO, _INTORNO_NO, RICETTA_INTORNO),
                 ("vista", "osint_vista", _VISTA, _VISTA_NO, RICETTA_VISTA),
@@ -1329,6 +1339,7 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("radio2", "radio", _RADIO2, RICETTA_RADIO2),
                    ("radio3", "radio", _RADIO3, ""),  # la ricetta di radio3 prende il posto di quella di base: _ricetta_base
                    ("radio4", "radio", _RADIO4, RICETTA_RADIO4),
+                   ("radio4", "mesh", _MESH_SOLO_CODA, RICETTA_MESH2),
                    ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2),
                    ("mercati", "quadro", _ESITO, ""),  # U95: la probabilita' di un esito porta osint_quadro (che dice "spenti")
                    ("segni2", "segni", _SEGNI2, RICETTA_SEGNI2),
@@ -1344,6 +1355,8 @@ _PREVISIONE = re.compile(r"(?i)\b(?:mercat\w+\s+(?:di|delle?|dei)\s+(?:prevision
 
 
 def _testo_no(fam: str, fl, t: str) -> str:
+    if fam == "mesh" and "radio4" in fl:  # i conti con una parola mesh/meshtastic/lora vanno anche a osint_mesh (RICETTA_MESH2)
+        return _MESH_CONTI.sub(" ", t)
     return _PREVISIONE.sub(" ", t) if fam == "quadro" and "quadro2" in fl else t
 
 
