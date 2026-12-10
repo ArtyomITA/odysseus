@@ -947,6 +947,117 @@ def militare(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
 _PESO_GRAVITA = {"extreme": 5, "severe": 4, "high": 4, "moderate": 3,
                  "medium": 3, "minor": 2, "low": 2}
 
+# Bollettino della Protezione Civile (raccoglitore di ShadowBroker, sezione 21
+# dei contratti): una voce per zona di allerta GIALLA O PEGGIO, oggi e domani.
+# Un giorno tutto verde non ha voci: senza una nota il modello risponde "non lo so".
+_FONTE_DPC = "Protezione Civile"
+# Riquadro grezzo dell'Italia (sud, nord, ovest, est): decide solo se vale la pena
+# dire al modello cosa significa "nessuna voce" qui. Nizza, Lugano e Lubiana ci
+# cadono dentro: la nota lo dice (dove "non e' in Italia" basta un'altra risposta).
+_RIQUADRO_ITALIA = (35.3, 47.2, 6.5, 18.9)
+# Vero sempre, anche fra la mezzanotte e il bollettino nuovo (REVISORE #1745): "oggi e domani" no.
+_COPRE = " (copre il giorno di uscita e il successivo)"
+
+
+def _giorno_dpc(onset: Any) -> Optional[str]:
+    """'domani' se la zona entra in allerta dopo oggi (ora d'Italia), 'oggi' se e' gia' in corso o parte oggi.
+    Il bollettino copre solo oggi e domani. None se l'inizio non si legge."""
+    d = _istante(onset)
+    if d is None:
+        return None
+    oggi = _ora()
+    try:
+        from zoneinfo import ZoneInfo
+        d, oggi = d.astimezone(ZoneInfo("Europe/Rome")), oggi.astimezone(ZoneInfo("Europe/Rome"))
+    except Exception:  # senza tzdata: date UTC, meglio di niente
+        d = d.astimezone(timezone.utc)
+    return "domani" if d.date() > oggi.date() else "oggi"
+
+
+def _voce_meteo(e: Dict[str, Any]) -> Dict[str, Any]:
+    v = {"fonte": "meteo", "origine": e.get("source"), "id": e.get("_id"), "cosa": e.get("event"),
+         "testo": e.get("headline"), "gravita": e.get("severity"),
+         "urgenza": e.get("urgency"), "certezza": e.get("certainty"),
+         "scade": e.get("expires"), "km": e.get("_km")}
+    if e.get("source") == _FONTE_DPC:
+        # La descrizione (300 caratteri) comincia con la fonte e porta l'elenco dei
+        # comuni della zona: e' cio' che risponde a "c'e' un'allerta a <comune>".
+        v.update({"zona": e.get("area"), "dal": e.get("onset"), "descrizione": e.get("description")})
+        g = _giorno_dpc(e.get("onset"))
+        if g:
+            v["giorno"] = g
+    return v
+
+
+def _peso_meteo(e: Dict[str, Any]) -> float:
+    p = _PESO_GRAVITA.get(str(e.get("severity", "")).lower(), 1) \
+        + (1 if str(e.get("urgency", "")).lower() == "immediate" else 0)
+    # A parita' di gravita' la voce ufficiale (DPC) passa avanti alla copia regionale di MeteoAlarm.
+    return p + (0.5 if e.get("source") == _FONTE_DPC else 0)
+
+
+def _data_aggiornamento_meteo() -> Optional[str]:
+    """gg/mm/aaaa (ora d'Italia) dell'ultimo giro riuscito del livello meteo, dal
+    timbro di freschezza di ShadowBroker. Quel timbro lo muovono anche MeteoAlarm e
+    NWS: dice quando il livello e' stato rinnovato, non quale bollettino DPC c'e'."""
+    fr = _freschezza_sorgenti()
+    d = _istante(fr.get("weather_alerts")) if isinstance(fr, dict) else None
+    if d is None:
+        return None
+    try:
+        from zoneinfo import ZoneInfo
+        d = d.astimezone(ZoneInfo("Europe/Rome"))
+    except Exception:  # senza tzdata: la data UTC, meglio di niente
+        pass
+    return d.strftime("%d/%m/%Y")
+
+
+def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any]],
+                            meteo: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Cosa deve sapere il modello sulla Protezione Civile per questa risposta, o None.
+
+    Compare quando il luogo e' (grosso modo) in Italia o quando una voce DPC e'
+    fra quelle trovate. Il verde non e' un'allerta: nessuna voce vicina vuol dire
+    "nessuna allerta gialla o peggiore", e va detto con la data, non con "non lo so".
+    """
+    dpc = [v for v in voci if v.get("origine") == _FONTE_DPC]
+    s, n, o, e = _RIQUADRO_ITALIA
+    in_italia = bool(posto) and s <= posto.lat <= n and o <= posto.lng <= e
+    if not (in_italia or dpc):
+        return None
+    # Con un luogo il raggio predefinito e' 1000 km: le zone DPC arrivano da tutta Italia.
+    # Solo `km` 0 (il posto sta nel riquadro della zona) e' un'allerta PER il posto.
+    sul_posto = [v for v in dpc if posto and v.get("km") == 0]
+    nota: Dict[str, Any] = {
+        "fonte": "Dipartimento della Protezione Civile, bollettino di criticita' idrogeologica e idraulica "
+                 "(CC BY 4.0), zone in allerta GIALLA O PEGGIO, nel giorno di uscita e nel successivo",
+        "ufficiale": "Protezione Civile entries are the OFFICIAL Italian alerts. MeteoAlarm Italia entries for the "
+                     "same area are a regional, non-official copy: give the Protezione Civile one first and name "
+                     "the source; do not count the two as separate alerts."}
+    if posto:
+        nota["zone_sul_posto"] = len(sul_posto)
+        nota["zone_altrove"] = len(dpc) - len(sul_posto)
+        if dpc:
+            nota["giorno"] = ("each Protezione Civile entry has `giorno`: 'oggi' = in force today, 'domani' = starts "
+                              "tomorrow: say which when you name it")
+            nota["km"] = ("km 0 = the place is inside the zone (an alert FOR the place); km above 0 = another "
+                          "zone that far away: name it as elsewhere, never as an alert for the place")
+    if sul_posto or not in_italia:
+        return nota
+    data = _data_aggiornamento_meteo()
+    nota["risposta"] = (("nessuna allerta gialla o peggiore nel bollettino del " + data) if data
+                        else "nessuna allerta gialla o peggiore nel bollettino letto adesso") + _COPRE
+    nota["come"] = ("The bulletin lists only zones at yellow or worse and none covers this place: answer with the "
+                    "sentence in `risposta` (name the source), never with 'non lo so' and never as if a green "
+                    "alert existed: the bulletin covers the day it was issued AND the next one (after midnight, "
+                    "before the new bulletin, 'today' is already its second day), so never say only 'today'. If the "
+                    "place is not in Italy this note does not apply.")
+    if not any(x.get("source") == _FONTE_DPC for x in meteo):
+        nota["non_provato"] = ("No Protezione Civile entry exists anywhere in the weather layer: either today is all "
+                               "green, or the bulletin was not read (older ShadowBroker, failed read). The date is "
+                               "the last renewal of the weather layer, not proof of the bulletin: say so if asked.")
+    return nota
+
 
 def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
             quante: int = 15) -> Dict[str, Any]:
@@ -987,13 +1098,7 @@ def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
                 v["_peso"] = peso_fn(e)
                 voci.append(v)
 
-    aggiungi(dati.get("weather_alerts") or [],
-             lambda e: {"fonte": "meteo", "origine": e.get("source"), "id": e.get("_id"), "cosa": e.get("event"),
-                        "testo": e.get("headline"), "gravita": e.get("severity"),
-                        "urgenza": e.get("urgency"), "certezza": e.get("certainty"),
-                        "scade": e.get("expires"), "km": e.get("_km")},
-             lambda e: _PESO_GRAVITA.get(str(e.get("severity", "")).lower(), 1)
-                       + (1 if str(e.get("urgency", "")).lower() == "immediate" else 0))
+    aggiungi(dati.get("weather_alerts") or [], _voce_meteo, _peso_meteo)
 
     aggiungi(dati.get("earthquakes") or [],
              lambda e: {"fonte": "sismico", "origine": e.get("source"), "id": e.get("_id"),
@@ -1069,6 +1174,9 @@ def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
     fuori["trovate"] = len(voci)
     if len(voci) > quante:
         fuori["nota_taglio"] = f"mostrate {quante} di {len(voci)}, ordinate per gravita'"
+    pc = _nota_protezione_civile(posto, voci, dati.get("weather_alerts") or [])
+    if pc:
+        fuori["protezione_civile"] = pc
 
     # Gli aerei classificati sono allerte in senso proprio, ma vanno contati a
     # parte: sono decine e sommergerebbero le altre.

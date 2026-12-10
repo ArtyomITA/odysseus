@@ -99,7 +99,11 @@ OSINT_TOOL_SCHEMAS: List[Dict[str, Any]] = [
             "description": (
                 "Active alerts ranked by severity: weather, earthquakes, network "
                 "blackouts, fires, cross-source anomalies, critical news. "
-                "Use for 'quali sono gli allarmi', 'c'e' qualcosa di urgente'."
+                "Use for 'quali sono gli allarmi', 'c'e' qualcosa di urgente'. "
+                "Italy: the official Protezione Civile bulletin (zones at yellow, orange or red, "
+                "today and tomorrow): 'c'e' un'allerta della Protezione Civile a <comune>' -> luogo=<comune>; "
+                "read `protezione_civile` in the result (nothing found is 'nessuna allerta gialla o "
+                "peggiore', not 'non lo so')."
             ),
             "parameters": {
                 "type": "object",

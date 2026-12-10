@@ -69,6 +69,12 @@ def test_non_tocca_l_elemento_ricevuto():
     assert e == copia
 
 
+@pytest.fixture(autouse=True)
+def _senza_rete(monkeypatch):
+    # La nota della Protezione Civile legge il timbro di freschezza di SB (HTTP): qui niente rete.
+    monkeypatch.setattr(B, "_freschezza_sorgenti", lambda: None)
+
+
 class _Store:
     def __init__(self, layer):
         self.layer = layer
