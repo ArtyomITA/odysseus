@@ -193,6 +193,11 @@ body.sb-dock-active .sb-dock-grip { display: block; }
 
 /* Pulsante della barra evidenziato mentre il pannello e aperto. */
 .icon-rail-btn.rail-active { color: var(--red, #9cdef2); opacity: 1; }
+/* Barra a icone (n.35): le icone a riposo erano al 50% e quella del Cookbook al 35% (stile in linea 0.7 sopra lo 0.5
+   del pulsante, tratto 1.4): quasi invisibili sul fondo synapse. Ora 75% per tutte e il Cookbook come le altre. */
+.icon-rail-btn:not(.rail-pericolo) { opacity: .75; }
+.icon-rail-btn.rail-active, .icon-rail-btn:hover, .icon-rail-btn.active-section { opacity: 1; }
+#rail-cookbook svg { opacity: 1 !important; stroke-width: 2; }
 
 /* Dal 30 nov 2026 la mappa e' una finestra mobile: la chat dietro resta intera (barra compresa). */
 
@@ -560,6 +565,22 @@ body:not(.sb-dock-active) #modo-bar .mmod { font-size: 12px; }
 @media (max-width: 1500px) and (max-height: 820px) {
   body.sb-dock-active .chat-container.welcome-active:has(#ver-skill) .chat-input-bar { margin-bottom: 14vh; }
 }
+/* Calendario a 1366x768 (n.28): la griglia del mese si vedeva per meta' (211 px su 496) perche' il pannello
+   del giorno ha 240 px fissi e le celle 78 px. Con lo schermo basso il pannello parte a 150 px e le celle a 44. */
+@media (max-height: 820px) and (min-width: 769px) {
+  .cal-day { min-height: 44px; }
+  .cal-day-detail { height: var(--cal-detail-h, 150px); }
+}
+/* A 1920x1080 la griglia mancava di 11 px (485 su 496): il pannello del giorno scende da 240 a 220. */
+@media (min-height: 821px) and (max-height: 1100px) and (min-width: 769px) {
+  .cal-day-detail { height: var(--cal-detail-h, 220px); }
+}
+/* Le finestre di servizio (Cookbook, Galleria, Confronta, Attivita') usavano Inter e il resto dell'app e' in Fira Code
+   (n.31): stesso carattere dappertutto, senza la spaziatura stretta di Inter. */
+.modal-content { font-family: var(--font-family, 'Fira Code', monospace); letter-spacing: normal; }
+/* Conteggi nei titoli delle finestre ("0 memories", "11 tasks"): lo stile in linea li porta a 8,4 px (n.32). */
+h2 .memory-count, h4 .memory-count { font-size: max(10.5px, 0.6em) !important; }
+.settings-sidebar-build { font-size: 10.5px; }
 /* Sul telefono il benvenuto resta quello di prima: le tessere non ci stanno. */
 @media (max-width: 768px) {
   #ver-skill { display: none; }
