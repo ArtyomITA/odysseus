@@ -192,6 +192,14 @@ def _errore_scrittura(etichetta: str, e: Exception) -> Dict[str, Any]:
 
 
 def _non_raggiungibile(e: Exception) -> Dict[str, Any]:
+    if type(e).__name__ != "ShadowBrokerNonRaggiungibile" and "timed out" in str(e).lower():
+        # il canale ha risposto: e' il COMANDO che e' scaduto (taglio a 30 s di SB). Dire "vanno avviati backend e cruscotto" era
+        # falso e mandava il modello a rifare la stessa chiamata (VERIFICA RA12/RA13)
+        return _errore(
+            f"This read timed out ({str(e)[:150]}): ShadowBroker is running, but this source did not answer in time. Say in one "
+            "sentence that this source did not answer in time and offer to try again later; do not say ShadowBroker is off and "
+            "do not repeat the same call."
+        )
     return _errore(
         f"ShadowBroker non risponde ({type(e).__name__}). "
         f"Vanno avviati backend (porta 8000) e cruscotto (porta 3000). Dettaglio: {str(e)[:150]}"

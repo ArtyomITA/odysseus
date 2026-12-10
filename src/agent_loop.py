@@ -26484,6 +26484,7 @@ async def stream_agent_loop(
     first_token_received = False
     tool_events = []   # Persist tool executions for history reload
     _turn_tool_cache: Dict[str, tuple] = {}   # Onda 4 / E12: (tool, args) -> (desc, result) in questo turno
+    _turn_timeouts: Dict[str, str] = {}       # M9 (10 dic, LEAD #1336): (tool, args) scaduti in questo turno, non si rifanno uguali
     _dedup_hits = 0
     _turn_tool_raw: List[str] = []             # Onda 4 / H4: output tool grezzi del turno (per il detector)
 
@@ -35869,10 +35870,18 @@ async def stream_agent_loop(
                 # sessione da poco (cache): si rigioca l'esito invece di rieseguire.
                 _dd_key = _tool_dedup_key(block.tool_type, full_command, p5=_ciclo_p5)
                 _dd_hit = _dd_key is not None and _dd_key in _turn_tool_cache
-                _sc_hit = None if _dd_hit else _session_cache_get(session_id, _dd_key)
-                if _ciclo_p5 and block.tool_type in _harness_p5.WEB and not _dd_hit:
+                # stessa chiamata uguale gia' scaduta in questo turno (RA12/RA13: 2 x 30 s persi a domanda): non si rifa, il modello
+                # riceve "scaduta" e risponde con quello che ha
+                _to_hit = bool(_ciclo_p5 and _dd_key is not None and not _dd_hit and _dd_key in _turn_timeouts)
+                _sc_hit = None if (_dd_hit or _to_hit) else _session_cache_get(session_id, _dd_key)
+                if _ciclo_p5 and block.tool_type in _harness_p5.WEB and not _dd_hit and not _to_hit:
                     _p5_web_fatte += 1
-                if _dd_hit and _ciclo_p5:
+                if _to_hit:
+                    desc = f"{block.tool_type}: TIMED OUT BEFORE"
+                    result = {"error": _harness_p5.SCADUTA_GIA, "exit_code": 1, "dedup": True}
+                    _dedup_hits += 1
+                    logger.info("[p5] repeated call after timeout not run tool=%s round=%s", block.tool_type, round_num)
+                elif _dd_hit and _ciclo_p5:
                     # P5 (+g): niente rinvio del risultato intero, e' gia' nei messaggi di questo turno
                     desc = f"{block.tool_type}: REPEATED CALL"
                     result = {"output": _harness_p5.RIPETUTA, "dedup": True}
@@ -36048,6 +36057,9 @@ async def stream_agent_loop(
                         and not result.get("dedup")):
                     _turn_tool_cache[_dd_key] = (desc, result)
                     _session_cache_put(session_id, _dd_key, desc, result)
+                elif (_ciclo_p5 and _dd_key is not None and isinstance(result, dict) and not result.get("dedup")
+                        and _harness_p5.e_scaduta(result)):
+                    _turn_timeouts[_dd_key] = desc
                 # Onda 4 / B10: cap dell'output tool IN-TURNO uguale a quello della storia
                 # (ODYSSEUS_HISTORY_TOOL_CHARS), cosi' il messaggio tool in cache e quello
                 # rigiocato al turno dopo sono byte-identici e il replay copre tutta la chat.

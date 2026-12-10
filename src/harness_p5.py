@@ -110,6 +110,14 @@ WEB = {"web_search", "web_fetch", "osint_web", "mcp__windows__Scrape"}
 WEB_MAX = 2
 WEB_LIMITE = "Search limit reached (2). Answer now with what you found and say what is missing."
 RIPETUTA = "Already called with these same arguments: the result is above. Use it, or answer."
+SCADUTA_GIA = ("This exact call already ran out of time earlier in this turn: that source did not answer. Do not call it again. "
+               "Answer with what you already have, say in one sentence that this source did not answer in time, and offer to "
+               "try again later.")
+
+
+def e_scaduta(result) -> bool:
+    """Esito di strumento scaduto (il canale taglia a 30 s): rifarlo uguale nello stesso turno butta altri 30 s (RA12/RA13)."""
+    return isinstance(result, dict) and "timed out" in str(result.get("error") or "").lower()
 FINALE = ("Stop using tools now. Answer the user in Italian with what the tool results above say; "
           "if something is missing, say so.")
 
