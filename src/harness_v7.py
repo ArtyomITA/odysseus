@@ -43,6 +43,14 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
              legge l'anello degli avvisi del watchdog e mostra solo i NUOVI dall'ultima lettura della conversazione (cursore in
              memoria per conversazione), dice quanti ne restano e quanti sono persi; osint_situazione mostra l'ultima ora senza
              spostare cursori; schema (da_capo, quanti), lessico "ci sono nuovi avvisi" e ricetta solo con la flag
+  prefisso   (10 dic, cache, spento di default) la lista degli strumenti uguale da un turno all'altro: l'unione di quelli che le
+             domande della conversazione (le ultime MAX_DOMANDE) avrebbero fatto offrire, in ordine di prima comparsa; browser_* e
+             vista_*/mcp__windows__ si tolgono solo se la regola vale per tutte; nessuno strumento in meno rispetto a oggi
+  lista_fissa (10 dic, cache, spento di default; vince su `prefisso`) UNA lista per ogni domanda e ogni conversazione: la base, get_weather
+             e tutti i gruppi opzionali con la loro flag accesa (recon/cyber, telecamere, articolo, percorso, le famiglie 4b,
+             mostra_sulla_mappa), in ordine fisso, meno i `disabilitati` del profilo; niente browser_*/vista_* tolti per la domanda.
+             Le ricette e i suggerimenti restano quelli della domanda (come se la lista fosse quella di oggi). Solo chiave, mercati,
+             appunti e sar3 cambiano ancora la lista per una domanda. offri_meteo e' sempre vero con meteo2 (get_weather stabile)
 """
 import datetime
 import copy
@@ -2246,17 +2254,48 @@ def vista_inquadra(domanda: str, fl) -> bool:
     return "vista" in fl and "osint_vista" in nomi_4b(domanda, fl) and bool(_INQUADRA.search(h.pulisci(domanda)))
 
 
-def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
-    """Lista fissa (copie), meno gli strumenti che il profilo disabilita; + l'intento mappa se acceso; con "meteo2"
-    e una domanda di meteo, get_weather in coda (cosi' agent_loop lo considera offerto; stesso posto del banco).
-    Con "storia" e i messaggi, restano offerti anche gli strumenti 4b dei due turni precedenti (vivi_4b)."""
-    global _STRUMENTI
-    if _STRUMENTI is None:
-        _STRUMENTI = json.loads(_FILE_STRUMENTI.read_text(encoding="utf-8"))
-    via = set(disabilitati or ())
-    lista = [copy.deepcopy(t) for t in _STRUMENTI if _nome(t) not in via]
-    if "meteo" in flag() and "get_weather" not in via:
-        lista.append(schema_meteo())
+# ── "prefisso" (10 dic, cache): la lista degli strumenti uguale da un turno all'altro ─────────────────────────────────────
+# Il template del modello scrive gli strumenti per primi: se la lista cambia fra un turno e l'altro (oggi 36/37/38, a seconda
+# della domanda) la cache del prefisso cade per tutto il prompt (25-130 s di prefill a turno). Con "prefisso" la lista e' l'UNIONE
+# degli strumenti che le domande della conversazione, una per una, avrebbero fatto offrire (ordine di prima comparsa): cresce e
+# non torna indietro, e le regole che TOLGONO strumenti per una domanda (browser_*, vista_*/mcp__windows__) valgono solo se
+# valgono per tutte. Niente stato: ogni giro ricalcola dai messaggi. Il primo turno e' identico a oggi; senza flag, tutto uguale.
+MAX_DOMANDE = 40
+
+
+def _testo_msg(x) -> str:
+    c = x.get("content", "")
+    if isinstance(c, list):
+        c = " ".join(str(b.get("text", "")) for b in c if isinstance(b, dict))
+    return str(c or "")
+
+
+def domande_precedenti(messaggi, massimo: int = MAX_DOMANDE) -> list:
+    """[(domanda, messaggi fino a lei)] per i turni utente PRIMA di quello in corso, dal piu' vecchio, al massimo le ultime
+    `massimo`. Una domanda per turno: l'ultimo messaggio utente vero del blocco (documenti, skill e blocco di data stanno prima o
+    a parte). I messaggi sintetici del loop e quelli non fidati non sono domande."""
+    k = _turno_vero(messaggi or [])
+    if k is None:
+        return []
+    while k > 0 and messaggi[k - 1].get("role") == "user" and not _sintetico(messaggi[k - 1]):
+        k -= 1
+    trovate, aperto = [], None
+    for i in range(k + 1):
+        x = messaggi[i] if i < k else {}
+        md = x.get("metadata")
+        if x.get("role") == "user" and not _sintetico(x) and not (isinstance(md, dict) and md.get("trusted") is False):
+            d = _domanda_di({"content": _testo_msg(x)})  # contenuto a blocchi (immagini): solo il testo
+            if d and not d.startswith(_CONTESTO):
+                aperto = (d, i)
+            continue
+        if aperto:  # un messaggio che non e' utente (o la fine): il blocco e' chiuso
+            trovate.append(aperto)
+            aperto = None
+    return [(d, messaggi[:i + 1]) for d, i in trovate[-massimo:]]
+
+
+def _aggiunte_domanda(lista: list, via: set, domanda: str, messaggi) -> None:
+    """Gli strumenti che dipendono dalla domanda (recon, telecamere, foto, articolo, percorso, 4b, instrada2), in coda a `lista`."""
     if "recon" in flag():  # solo sulle domande di sanzioni/IP/CVE/C2 (T7); prima dell'intento, come nel banco
         lista += [s for s in schemi_recon(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "telecamere" in flag():  # solo sulle domande di telecamere pubbliche (T8); dopo recon, prima dell'intento
@@ -2273,10 +2312,73 @@ def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
     lista += [s for s in schemi_4b(domanda, None, messaggi) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
     if "instrada2" in flag():  # T30: dopo le regex (che restano), al massimo 2 famiglie dal classificatore
         lista += [s for s in schemi_instrada2(domanda, flag(), {_nome(t) for t in lista}) if _nome(s) not in via]
+
+
+def _base_strumenti(via) -> list:
+    global _STRUMENTI
+    if _STRUMENTI is None:
+        _STRUMENTI = json.loads(_FILE_STRUMENTI.read_text(encoding="utf-8"))
+    return [copy.deepcopy(t) for t in _STRUMENTI if _nome(t) not in via]
+
+
+def _lista_piena(via) -> list:
+    """"lista_fissa": la stessa lista per ogni domanda. Ordine: base, get_weather, recon/cyber, telecamere, articolo, percorso,
+    famiglie 4b (ordine di _FAMIGLIE_4B), poi con_v2/con_bus_mappa e l'intento mappa. Ogni gruppo solo se la sua flag e' accesa
+    e il profilo non lo disabilita; instrada2 non aggiunge niente (le sue famiglie sono gia' qui; infonet non ha uno schema)."""
+    fl = flag()
+    lista = _base_strumenti(via)
+    if ("meteo" in fl or "meteo2" in fl) and "get_weather" not in via:
+        lista.append(schema_meteo())
+    nomi = list(_NOMI_RECON) if "recon" in fl else []
+    nomi += [_NOME_CAMERE] if "telecamere" in fl or "fotocamera" in fl else []
+    nomi += [_NOME_ARTICOLO] if "articolo" in fl else []
+    nomi += [_NOME_PERCORSO] if "percorso" in fl else []
+    nomi += [nome for f, nome, *_ in _FAMIGLIE_4B if f in fl]
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    per_nome = {_nome(s): s for s in OSINT_TOOL_SCHEMAS}
+    for n in dict.fromkeys(nomi):
+        if n in per_nome and n not in via and not any(_nome(t) == n for t in lista):
+            lista.append(copy.deepcopy(per_nome[n]))
     lista = con_v2(con_bus_mappa(lista))
-    if "intenti" in flag() and not vista_inquadra(domanda, flag()):
+    if "intenti" in fl:
         lista.append(copy.deepcopy(INTENTO_MAPPA))
-    if ("meteo2" in flag() and "get_weather" not in via and _METEO.search(h.pulisci(domanda))
+    return lista
+
+
+def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
+    """Lista fissa (copie), meno gli strumenti che il profilo disabilita; + l'intento mappa se acceso; con "meteo2"
+    e una domanda di meteo, get_weather in coda (cosi' agent_loop lo considera offerto; stesso posto del banco).
+    Con "storia" e i messaggi, restano offerti anche gli strumenti 4b dei due turni precedenti (vivi_4b).
+    Con "prefisso" la lista e' l'unione di quella delle domande precedenti e di quella in corso (vedi sopra).
+    Con "lista_fissa" e' sempre la lista piena (_lista_piena), qualunque sia la domanda."""
+    via = set(disabilitati or ())
+    if "lista_fissa" in flag():
+        return _lista_piena(via)
+    return _lista_domanda(via, domanda, messaggi, "prefisso" in flag())
+
+
+def _lista_domanda(via, domanda, messaggi, con_prefisso) -> list:
+    """La lista degli strumenti che la domanda fa offrire (con `con_prefisso`, l'unione con quelle delle domande prima)."""
+    lista = _base_strumenti(via)
+    if "meteo" in flag() and "get_weather" not in via:
+        lista.append(schema_meteo())
+    prec = []
+    if con_prefisso and messaggi:
+        try:  # un aiuto: con messaggi strani si torna alla lista della sola domanda in corso
+            prec = domande_precedenti(messaggi)
+        except Exception:
+            prec = []
+    for d, mq in prec:
+        try:
+            _aggiunte_domanda(lista, via, d, mq)
+        except Exception:
+            pass
+    _aggiunte_domanda(lista, via, domanda, messaggi)
+    tutte = [d for d, _ in prec] + [domanda]
+    lista = con_v2(con_bus_mappa(lista))
+    if "intenti" in flag() and not all(vista_inquadra(d, flag()) for d in tutte):
+        lista.append(copy.deepcopy(INTENTO_MAPPA))
+    if ("meteo2" in flag() and "get_weather" not in via and any(_METEO.search(h.pulisci(d)) for d in tutte)
             and not any(_nome(t) == "get_weather" for t in lista)):  # con "meteo" e' gia' dentro
         lista.append(schema_meteo())
     return lista
@@ -2285,6 +2387,8 @@ def strumenti_fissi(disabilitati=(), domanda="", messaggi=None) -> list:
 def offri_meteo(domanda: str) -> bool:
     """agent_loop: get_weather da non disattivare in questo turno (meteo sempre, o meteo2 e domanda di meteo)."""
     fl = flag() if attivo() else set()
+    if "lista_fissa" in fl and "meteo2" in fl:  # la lista e' una sola: get_weather non si accende e spegne con la domanda
+        return True
     return "meteo" in fl or ("meteo2" in fl and bool(_METEO.search(h.pulisci(domanda))))
 
 
@@ -2390,9 +2494,12 @@ def _turno_utente(messaggi):
 
 def domanda_del_turno(messaggi) -> str:
     k = _turno_utente(messaggi)
-    if k is None:
-        return ""
-    c = str(messaggi[k].get("content") or "")
+    return "" if k is None else _domanda_di(messaggi[k])
+
+
+def _domanda_di(x) -> str:
+    """La domanda dentro un messaggio utente: senza blocco di contesto, suggerimenti, confine."""
+    c = str(x.get("content") or "")
     if _CONTESTO in c and "\n\n\n\n" in c:
         c = c.rsplit("\n\n\n\n", 1)[1]
     for marca in ("Reply language:", "Hints for this request:"):  # gia' trasformato in un giro precedente
@@ -2454,16 +2561,36 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             if "descrizioni3" in fl and n in _DESC_PREPEND3:
                 d = _DESC_PREPEND3[n] + d
             f["description"] = d
-    if "browser" in fl and (not _NAVIGA.search(dom) or vuole_solo_articolo(dom, fl) or vuole_solo_vista(dom, fl)):  # prima di pulisci (righe fantasma)
-        p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith("browser_")]
-    if vista_toglie_pc(dom, fl):  # prima di pulisci (righe fantasma)
-        p["tools"] = [t for t in p.get("tools") or [] if not _nome(t).startswith(("vista_", "mcp__windows__"))]
+    doms = [dom]  # "prefisso": togliere browser_* e vista_*/mcp__windows__ solo se vale per tutte le domande della conversazione
+    if "prefisso" in fl and "lista_fissa" not in fl and m:
+        try:
+            doms = [d for d, _ in domande_precedenti(m)] + [dom]
+        except Exception:
+            doms = [dom]
+    nomi_q = None  # "lista_fissa": gli strumenti che la domanda, da sola, avrebbe fatto offrire; servono alle ricette
+    if "lista_fissa" in fl:
+        try:
+            nomi_q = {_nome(t) for t in _lista_domanda(set(), dom, m, False)}
+        except Exception:  # un aiuto: senza, le regole tolgono dalla lista come senza la flag
+            nomi_q = None
+
+    def togli(no, davvero):
+        """Toglie da p["tools"] gli strumenti col nome per cui `no` e' vero. Con "lista_fissa" le regole "browser" e "vista" (davvero=False)
+        li tolgono solo dai nomi delle ricette: la lista resta intera; chiave, mercati e appunti (davvero=True) la cambiano ancora."""
+        if davvero or nomi_q is None:
+            p["tools"] = [t for t in p.get("tools") or [] if not no(_nome(t))]
+        if nomi_q is not None:
+            nomi_q.difference_update([n for n in nomi_q if no(n)])
+    if "browser" in fl and all(not _NAVIGA.search(d) or vuole_solo_articolo(d, fl) or vuole_solo_vista(d, fl) for d in doms):  # prima di pulisci (righe fantasma)
+        togli(lambda n: n.startswith("browser_"), False)
+    if all(vista_toglie_pc(d, fl) for d in doms):  # prima di pulisci (righe fantasma)
+        togli(lambda n: n.startswith(("vista_", "mcp__windows__")), False)
     if "chiave" in fl and chiave_in_chat(dom):  # U98: una chiave data in chat non si salva; osint_recon resta solo con una vera ricerca
         t = h.pulisci(dom)
         via = {"manage_memory"} | (set() if _RECON.search(t) or _CYBER.search(t) else set(_NOMI_RECON))
-        p["tools"] = [x for x in p.get("tools") or [] if _nome(x) not in via]
+        togli(lambda n: n in via, True)
     if vuole_quote_mercati(dom, fl):  # U96: prima di pulisci (righe fantasma); osint_quadro entra da ricette_4b / schemi_4b come prima
-        p["tools"] = [x for x in p.get("tools") or [] if _nome(x) not in _NO_MERCATI]
+        togli(lambda n: n in _NO_MERCATI, True)
     if "sar3" in fl:  # il verbo radar decide quali azioni di osint_sar il modello puo' chiamare
         _sar3_restringi(p, dom)
     if "pulisci" in fl:
@@ -2520,7 +2647,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         if t:
             m[k]["content"] = c[:t.end() - 1] + f"; in Italian: {data_italiana(c)})" + c[t.end():]
     if "appunti" in fl and re.search(r"(?i)appunti|clipboard", dom) and not re.search(r"(?i)ricord|remember|memoria|memory", dom):
-        p["tools"] = [t for t in p.get("tools") or [] if _nome(t) != "manage_memory"]
+        togli(lambda n: n == "manage_memory", True)
     if ("meteo" in fl or "meteo2" in fl) and m:
         m[0]["content"] = str(m[0].get("content") or "").replace(*METEO_FUORI_TEMA)
     if "meteo2" in fl and _METEO.search(dom) and not any(_nome(t) == "get_weather" for t in p.get("tools") or []):
@@ -2529,6 +2656,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         m[0]["content"] = str(m[0].get("content") or "").replace(*MAPPA2_SISTEMA)
     if "ricette" in fl:
         k = _turno_utente(m)
+        # le ricette vanno agli strumenti che la domanda fa offrire; con "lista_fissa" la lista li ha tutti, quindi vale nomi_q
+        tr = [t for t in p.get("tools") or [] if nomi_q is None or _nome(t) in nomi_q]
         righe = [h.RICETTE[d] for d in h.domini(dom) if d in h.RICETTE]
         if "mappa2" in fl:
             righe = [r.replace(*MAPPA2_RICETTA) for r in righe]
@@ -2540,26 +2669,26 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_MEMORIA)
         if "scrivi" in fl and k is not None and _SCRIVI.search(dom) and app_aperta_prima(m, k):
             righe.append(RICETTA_SCRIVI)
-        if "recon" in fl and any(_nome(t) in _NOMI_RECON for t in p.get("tools") or []):  # T7: solo se offerti
+        if "recon" in fl and any(_nome(t) in _NOMI_RECON for t in tr):  # T7: solo se offerti
             righe.append(RICETTA_RECON)
             if "recon2" in fl and _RECON2.search(h.pulisci(dom)):  # LOTTO 1c: solo se la domanda e' di strumenti o di esposizione
                 righe.append(RICETTA_RECON2)
-        if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # T8: solo se offerta
+        if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in tr):  # T8: solo se offerta
             righe.append(RICETTA_CAMERE2 if "camere2" in fl else RICETTA_CAMERE)
-        if "fotocamera" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # D7a: solo se offerta
+        if "fotocamera" in fl and any(_nome(t) == _NOME_CAMERE for t in tr):  # D7a: solo se offerta
             righe.append(RICETTA_APRI_CAMERA)
-        righe += [r for r in (riga_foto_mappa(dom, fl, p.get("tools")),) if r]  # D7a: foto della mappa, solo se la domanda la chiede
-        if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in p.get("tools") or []):  # T9: solo se offerto
+        righe += [r for r in (riga_foto_mappa(dom, fl, tr),) if r]  # D7a: foto della mappa, solo se la domanda la chiede
+        if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in tr):  # T9: solo se offerto
             righe.append(RICETTA_ARTICOLO)
-        if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto
+        if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in tr):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
-        righe += ricette_4b({_nome(t) for t in p.get("tools") or []}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
-        if "sar3" in fl and any(_nome(t) == "osint_sar" for t in p.get("tools") or []) and _sar3(dom):
+        righe += ricette_4b({_nome(t) for t in tr}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
+        if "sar3" in fl and any(_nome(t) == "osint_sar" for t in tr) and _sar3(dom):
             righe.append(_sar3(dom)[1])
-        if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in p.get("tools") or []):
+        if vuole_quote_mercati(dom, fl) and any(_nome(t) == "osint_quadro" for t in tr):
             righe.append(RICETTA_MERCATI)
         righe += [r for r in (riga_accesso_mappa(dom, fl), riga_tutto(dom, fl)) if r]  # M9 chunk 3: U81, U90
-        if "chiedi" in fl and any(_nome(t) == "ask_user" for t in p.get("tools") or []) and deittico_senza_appoggio(dom, m, fl):
+        if "chiedi" in fl and any(_nome(t) == "ask_user" for t in tr) and deittico_senza_appoggio(dom, m, fl):
             righe.append(RICETTA_CHIEDI)  # LOTTO 0 S5: un posto o un elenco che non si hanno = ask_user, non un dato inventato
         if "storia" in fl and k is not None:  # LOTTO 0 S2: ordinali e risposte brevi dalla storia, prima del turno in corso
             righe += righe_storia(m, dom, fl)
