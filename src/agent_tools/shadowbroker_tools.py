@@ -3968,18 +3968,96 @@ def _righe_vicini(risultati: Any, quanti: int = 15) -> list:
     return out
 
 
-def _righe_notizie(risultati: Any, quante: int = 8) -> list:
+_ETICHETTA_NOTIZIA = 200  # una liveuamap ha tutto il testo nel titolo: 120 caratteri ne tagliavano meta' (sezione 22.5)
+
+
+def _tagliato(testo: Any, massimo: int) -> str:
+    t = str(testo).strip()
+    return t if len(t) <= massimo else t[:massimo - 1].rstrip() + "\u2026"
+
+
+def _numerico(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _righe_notizie(risultati: Any, quante: int = 10, raggio_km: Optional[float] = None) -> list:
+    """Le notizie di una zona in righe numerate (search_news / topic_news di brief_area, sezione 22 dei contratti).
+    Per ogni voce l'ora e la fonte vengono PRIMA dell'etichetta (se l'esito viene tagliato in coda restano); i campi
+    nuovi di ShadowBroker (published, origin, place, distance_km, repeats, n_articles, tone, event_kind, headlines,
+    summary) compaiono solo se la voce li ha: con ShadowBroker vecchio la riga e' quella di prima.
+    Con `raggio_km` le voci piu' lontane dal punto (distance_km) vanno in fondo e dicono di non essere del posto:
+    nessuna e' tolta, ma non prendono il posto di quelle vicine."""
     righe = [r for r in risultati if isinstance(r, dict)] if isinstance(risultati, list) else []
+    km_di = [r["distance_km"] if _numerico(r.get("distance_km")) else None for r in righe]
+    lontane = [km is not None and _numerico(raggio_km) and km > raggio_km for km in km_di]
+    ordine = sorted(range(len(righe)), key=lambda i: lontane[i])  # stabile: l'ordine di ShadowBroker resta dentro i due gruppi
     out = []
-    for n, r in enumerate(righe[:quante], 1):
-        voce = _voce(str(r.get("source_layer") or "gdelt"), r, n)
-        data = next((str(r[k])[:25] for k in _CHIAVI_DATA if r.get(k)), "")
+    for n, i in enumerate(ordine[:quante], 1):
+        r, km = righe[i], km_di[i]
+        luogo = r.get("kind") == "place"
+        base = _voce(str(r.get("source_layer") or "gdelt"), r, n)
+        voce: Dict[str, Any] = {"n": n, "id": base["id"]}
+        data = next((str(r[k])[:25] for k in ("published",) + _CHIAVI_DATA if r.get(k)), "")
         if data:
             voce["data"] = data
-        if r.get("kind") == "place":
-            voce["nota"] = "GDELT place name, not a headline"
+        if base.get("fonte"):
+            voce["fonte"] = base["fonte"]
+        if r.get("origin"):
+            voce["origine"] = str(r["origin"])[:60]
+        if isinstance(r.get("place"), str) and r["place"].strip() and r["place"] != r.get("title"):
+            voce["luogo"] = r["place"].strip()[:40]
+        if km is not None:
+            voce["km_dal_punto"] = round(km, 1)
+        if lontane[i]:
+            voce["lontano"] = (
+                f"NOT this place: {km:.0f} km from the point, outside the {raggio_km:g} km zone (another place whose name "
+                "contains the search words): leave it out of the answer." if luogo else
+                f"{km:.0f} km from the point, outside the {raggio_km:g} km zone (a news item is often placed at the centre "
+                "of a country or city): say it only as related news, with the distance, never as an event at the place.")
+        if _numerico(r.get("repeats")) and r["repeats"] > 1:
+            altri = [str(x)[:20] for x in r["also_in"]] if isinstance(r.get("also_in"), list) else []
+            voce["ripetuta"] = f"reported {int(r['repeats'])} times" + (f" (also in {', '.join(altri)})" if altri else "")
+        if _numerico(r.get("n_articles")):
+            voce["articoli"] = f"{int(r['n_articles'])} articles" + (
+                f" from {int(r['n_sources'])} sites" if _numerico(r.get("n_sources")) else "")
+        if _numerico(r.get("tone")):
+            voce["tono"] = f"the articles' average tone is {r['tone']:g} (below 0 = grim wording, not a death toll)"
+        if r.get("event_kind"):
+            voce["evento"] = f"kind of ONE of its events: {str(r['event_kind'])[:30]} (not all of them)"
+        nome = next((str(r[k]).strip() for k in _CHIAVI_ETICHETTA if isinstance(r.get(k), str) and r[k].strip()), "")
+        voce["etichetta"] = _tagliato(nome, _ETICHETTA_NOTIZIA) if nome else base["etichetta"]
+        if isinstance(r.get("summary"), str) and r["summary"].strip() and r["summary"].strip() != nome:
+            voce["riassunto"] = _tagliato(r["summary"], _ETICHETTA_NOTIZIA)
+        titoli = [h for h in r["headlines"] if isinstance(h, dict) and h.get("title")] if isinstance(r.get("headlines"), list) else []
+        if titoli:
+            voce["titoli"] = [_tagliato(h["title"], 110) + (f" ({str(h['host'])[:40]})" if h.get("host") else "")
+                              for h in titoli[:3]]
+        altri_titoli = max(0, len(titoli) - 3) + (int(r["headlines_more"]) if _numerico(r.get("headlines_more")) else 0)
+        if altri_titoli:
+            voce["titoli_non_mostrati"] = altri_titoli
+        if luogo:
+            voce["nota"] = ("GDELT place name, not a headline: the real headlines are in 'titoli'" if titoli
+                            else "GDELT place name, not a headline")
         out.append(voce)
     return out
+
+
+def _notizie_non_mostrate(notizie: Any, mostrate: int) -> Optional[str]:
+    """Quante voci in piu' c'erano oltre a quelle scritte (matched e by_layer di search_news, sezione 22.3), o None.
+    Il modello le dice e non le descrive: non sa cosa dicono."""
+    if not isinstance(notizie, dict):
+        return None
+    visti = len(notizie["results"]) if isinstance(notizie.get("results"), list) else 0
+    totale = max(notizie["matched"] if _numerico(notizie.get("matched")) else 0, visti)  # anche le voci che questo lato taglia
+    if totale > mostrate:
+        per = notizie.get("by_layer")
+        livelli = (" (all matches by layer: " + ", ".join(f"{k} {v}" for k, v in list(per.items())[:8]) + ")"
+                   if isinstance(per, dict) and per else "")
+        return (f"{int(totale) - mostrate} more matches exist and are NOT listed{livelli}: say there are more, "
+                "never describe them.")
+    if notizie.get("truncated") is True and not _numerico(notizie.get("matched")):
+        return "more matches exist and are NOT listed (the number is unknown): say there are more, never describe them."
+    return None
 
 
 _DISINFO = re.compile(r"\w*(?:disinfo|disinformaz|propagand|narrazion|narrativ|fake\s*news|bufal|fimi)\w*", re.I)
@@ -4292,8 +4370,12 @@ def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:
         return _errore(f"osint_zona: {str(e)[:180]}")
     vicini = d.get("nearby") if isinstance(d.get("nearby"), dict) else {}
     notizie = d.get("topic_news") if isinstance(d.get("topic_news"), dict) else {}
+    righe_n = _righe_notizie(notizie.get("results"), raggio_km=raggio)
     fuori = {"centro": nome or f"{lat:.3f},{lng:.3f}", "da_vista": da_vista, "raggio_km": raggio,
-             "vicini": _righe_vicini(vicini.get("results")), "notizie_sul_posto": _righe_notizie(notizie.get("results"))}
+             "vicini": _righe_vicini(vicini.get("results")), "notizie_sul_posto": righe_n}
+    resto = _notizie_non_mostrate(notizie, len(righe_n))
+    if resto:
+        fuori["notizie_non_mostrate"] = resto
     locale = briefing.zona(luogo=f"{lat},{lng}", raggio_km=raggio, per_layer=3)
     for layer, blocco in (locale.get("vicino") or {}).items():
         if layer not in ("military_flights", "tracked_flights", "ships", "gdelt", "news"):  # gia' in vicini/notizie
@@ -4301,7 +4383,9 @@ def _zona2(a: Dict[str, Any], luogo: Any) -> Dict[str, Any]:
     fuori["leggi_cosi"] = (
         f"Only what is within {raggio:g} km of the center; SAY the radius. 'vicini' = aircraft/ships/drones visible now "
         "(empty = none visible, NOT 'quiet area': airspace may be closed). 'notizie_sul_posto' = news matching the place "
-        "name, with date and source when given. 'livelli_locali' = earthquakes, alerts, fires, outages, bases filtered "
+        "name, newest first: say the time (UTC) and the source of each; one marked 'lontano' is not at the place; a "
+        "GDELT place reads as 'N articles from M sites' with its real headlines in 'titoli'; 'riassunto' is more text "
+        "of the same item. 'livelli_locali' = earthquakes, alerts, fires, outages, bases filtered "
         "by distance. Cite by number; never add events that are not listed." + _NELLA_LINGUA)
     if nome and "zona_mappa" in harness_v7.flag():
         fuori["mappa"] = _zona_sulla_mappa(c, lat, lng, raggio, nome)
