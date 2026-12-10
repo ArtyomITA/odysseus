@@ -238,3 +238,102 @@ def test_nessuna_trasmissione_nei_comandi_chiesti(monkeypatch, r4):
     for cosa in ("morse", "radio francese", "wwv", "mayday", "gatti"):
         _run({"cosa": cosa})
     assert {n for n, _ in c.chiamate} == {"radio_band_plan"}
+
+
+# ── RA3 (M9): i numeri dei ricevitori li scrive il codice; la frequenza chiesta si dice con il nome della banda ──
+
+class FintoRicevitori:
+    def __init__(self, ricevitori, piano=None, errore_piano=None, **extra):
+        self.rx, self.piano, self.errore_piano, self.extra, self.chiamate = ricevitori, piano, errore_piano, extra, []
+
+    def comando(self, nome, args=None, timeout=None):
+        self.chiamate.append((nome, dict(args or {})))
+        if nome == "radio_band_plan":
+            if self.errore_piano:
+                raise self.errore_piano
+            return self.piano
+        if nome == "radio_receivers_near":
+            d = {"center": [44.49, 11.34], "radius_km": 300.0, "receivers": self.rx, "count": len(self.rx),
+                 "matched": len(self.rx), "in_radius": len(self.rx)}
+            d.update(self.extra)
+            return d
+        return {}
+
+    comando_rapido = comando
+
+
+def _letture(c):  # i comandi di vista sulla mappa (segni dei ricevitori) sono a parte
+    return [x[0] for x in c.chiamate if x[0] not in ("set_layers", "map_focus", "highlight")]
+
+
+def _rxk(i, km):
+    return {"name": f"Ricevitore {i}", "distance_km": km, "free_slots": 2, "users": 1, "users_max": 4, "band_khz": [0, 30000],
+            "location": "Bologna, IT", "url": f"http://kiwi{i}.example:8073", "lat": 44.5, "lng": 11.3}
+
+
+def test_ricevitori_da_dire_scrive_il_codice_con_vicino_e_lontano_veri(monkeypatch, r4):
+    c = _con(monkeypatch, FintoRicevitori([_rxk(1, 12.4), _rxk(2, 49.0), _rxk(3, 84.0)], radius_km=49.0))
+    _, d = _azione("ricevitori", luogo="44.49,11.34")
+    assert d["da_dire"].startswith("Nel raggio di 49 km: 3 ricevitori")
+    assert "dal piu' vicino (12.4 km) al piu' lontano (84 km)" in d["da_dire"] and "non ce ne sono altri" in d["da_dire"]
+    assert "oltre il raggio di 49 km" in d["da_dire"]  # un 84 km non passa per "entro 49 km"
+    assert "da_dire" in d["leggi_cosi"] and "never a radius or a distance of your own" in d["leggi_cosi"]
+    assert _letture(c) == ["radio_receivers_near"]  # senza freq_khz nessuna lettura in piu'
+
+
+def test_ricevitori_da_dire_dice_quanti_restano_fuori_e_quanti_erano_utilizzabili(monkeypatch, r4):
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0), _rxk(2, 20.0)], matched=9, in_radius=14))
+    _, d = _azione("ricevitori", luogo="44.49,11.34")
+    assert "9 ricevitori utilizzabili" in d["da_dire"] and "su 14 in tutto" in d["da_dire"] and "altri 7 restano fuori" in d["da_dire"]
+    assert "oltre il raggio" not in d["da_dire"]
+
+
+def test_ricevitori_senza_flag_radio4_nessuna_riga_e_nessuna_lettura_in_piu(monkeypatch, r4):
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    c = _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)]))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
+    assert "da_dire" not in d and "frequenza_nel_piano" not in d and _letture(c) == ["radio_receivers_near"]
+
+
+def test_ricevitori_elenco_vuoto_non_scrive_da_dire(monkeypatch, r4):
+    _con(monkeypatch, FintoRicevitori([]))
+    _, d = _azione("ricevitori", luogo="44.49,11.34")
+    assert "da_dire" not in d
+
+
+def test_ricevitori_con_frequenza_dice_la_banda_del_piano_e_la_rete(monkeypatch, r4):
+    piano = {"entries": [{"id": "cb", "category": "cb", "name": "CB 27 MHz (11 m)", "range_khz": [26965, 27405], "rete": "pubblica"}],
+             "count": 1}
+    c = _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], piano))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
+    assert _letture(c) == ["radio_receivers_near", "radio_band_plan"]
+    assert [x[1] for x in c.chiamate if x[0] == "radio_band_plan"] == [{"freq_khz": 27000.0, "limit": 5}]
+    p = d["frequenza_nel_piano"]
+    assert p["voci"] == [{"nome": "CB 27 MHz (11 m)", "categoria": "cb", "rete": "pubblica"}] and "altre" not in p and "avviso_rete" not in p
+    assert "frequenza_nel_piano" in d["leggi_cosi"]
+
+
+def test_ricevitori_frequenza_in_una_rete_privata_porta_l_avviso(monkeypatch, r4):
+    piano = {"entries": [{"id": "a", "category": "emergency_services", "name": "Rete A", "rete": "privata"},
+                         {"id": "b", "category": "emergency_services", "name": "Rete B"}], "count": 4}
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], piano))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=450000)
+    p = d["frequenza_nel_piano"]
+    assert [v["rete"] for v in p["voci"]] == ["privata", "non classificata"] and p["altre"] == 2
+    assert p["avviso_rete"]
+
+
+def test_ricevitori_frequenza_fuori_dal_piano_non_e_libera(monkeypatch, r4):
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], {"entries": [], "count": 0}))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=12345)
+    p = d["frequenza_nel_piano"]
+    assert p["voci"] == [] and "non e' coperta da nessuna voce del piano" in p["nota"] and "non vuol dire che sia libera" in p["nota"]
+
+
+def test_ricevitori_se_il_piano_non_risponde_l_elenco_resta_valido(monkeypatch, r4):
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], errore_piano=RuntimeError("piano giu'")))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
+    assert d["trovati"] == 1 and "frequenza_nel_piano" not in d and d["da_dire"]
+    _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], "non un dict"))
+    _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
+    assert d["trovati"] == 1 and "frequenza_nel_piano" not in d

@@ -2135,10 +2135,69 @@ def _radio_ricevitori(c, a: Dict[str, Any]) -> Dict[str, Any]:
         out["fuori_banda"] = (f"{freq:g} kHz is above 30 MHz: a KiwiSDR cannot receive it, a VHF/UHF receiver is needed; "
                               "say so, do not offer a KiwiSDR for it")
     out["leggi_cosi"] = _LEGGI_RICEVITORI
+    from src import harness_v7
+    if "radio4" in harness_v7.flag():
+        riga = _ricevitori_da_dire(out["raggio_km"], trovati, nel_raggio, voci, occupati)
+        if riga:  # RA3 (M9): "raggio di 49 km" con ricevitori fino a 84 km: i numeri veri li scrive il codice
+            out["da_dire"] = riga
+            out["leggi_cosi"] += (" 'da_dire' has the exact counts and the real distances of this list: say them as written "
+                                  "(translate if the user does not write Italian), never a radius or a distance of your own.")
+        if freq is not None:
+            piano = _piano_della_frequenza(c, freq)
+            if piano:
+                out["frequenza_nel_piano"] = piano
+                out["leggi_cosi"] += (" 'frequenza_nel_piano' says what the band plan lists at this frequency: name that band "
+                                      "(e.g. 'CB 27 MHz') in the answer; 'rete' tells public or private.")
     if a.get("_dalla_mappa"):
         out["posizione"] = _POSIZIONE_MAPPA
     if voci:
         out["mappa"] = _ricevitori_sulla_mappa(c, voci, lat, lng)
+    return out
+
+
+def _ricevitori_da_dire(raggio, trovati, nel_raggio, voci, occupati) -> Optional[str]:
+    """RA3 (VERIFICA T27 RADIO4): il 2B scriveva "raggio di 49 km" e poi elencava ricevitori fino a 84 km. I numeri veri (quanti
+    nel raggio chiesto, quanti elencati, il piu' vicino e il piu' lontano della lista) li scrive il codice, il modello li copia."""
+    kms = [v["km"] for v in voci if isinstance(v.get("km"), (int, float)) and not isinstance(v.get("km"), bool)]
+    if not voci or not kms:
+        return None
+    r = f"{raggio:g}" if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) else str(raggio)
+    riga = f"Nel raggio di {r} km: {trovati} ricevitori"
+    if nel_raggio > trovati and not occupati:
+        riga += f" utilizzabili (con uno slot libero, e sulla frequenza se indicata) su {nel_raggio} in tutto"
+    riga += (f"; ne elenco {len(voci)}, dal piu' vicino ({min(kms):g} km) al piu' lontano ({max(kms):g} km)"
+             + (f"; altri {trovati - len(voci)} restano fuori." if trovati > len(voci) else "; non ce ne sono altri."))
+    if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) and max(kms) > raggio:
+        riga += f" Il piu' lontano e' oltre il raggio di {r} km: non dire che sono tutti entro {r} km."
+    return riga
+
+
+def _piano_della_frequenza(c, freq) -> Optional[Dict[str, Any]]:
+    """RA3 (M9): "i camionisti" -> 27000 kHz, ma la risposta non diceva che e' la banda CB. Il piano dice cosa copre la frequenza
+    chiesta (una lettura in piu', solo lettura, mai bloccante: se cade l'elenco dei ricevitori resta valido): nome, categoria e
+    rete delle voci; nessuna voce = lo dice, senza dedurre che sia libera."""
+    try:
+        d = c.comando("radio_band_plan", {"freq_khz": freq, "limit": 5}, timeout=10)
+    except Exception:  # noqa: BLE001 - un di piu': senza non si perde nulla
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("entries"), list):
+        return None
+    righe = [e for e in d["entries"] if isinstance(e, dict)]
+    if not righe:
+        return {"voci": [], "nota": f"{freq:g} kHz non e' coperta da nessuna voce del piano: rete non classificata, "
+                                     "non vuol dire che sia libera"}
+    voci = [{"nome": _pulito(e.get("name"), 80), "categoria": _pulito(e.get("category"), 30), "rete": _rete(e.get("rete"))}
+            for e in righe[:3]]
+    out: Dict[str, Any] = {"voci": voci}
+    try:
+        altre = int(d.get("count")) - len(voci)
+    except (TypeError, ValueError):
+        altre = len(righe) - len(voci)
+    if altre > 0:
+        out["altre"] = altre
+    avviso = _avviso_rete(v["rete"] for v in voci)
+    if avviso:
+        out["avviso_rete"] = avviso
     return out
 
 
