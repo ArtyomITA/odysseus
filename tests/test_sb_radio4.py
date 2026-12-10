@@ -337,3 +337,85 @@ def test_ricevitori_se_il_piano_non_risponde_l_elenco_resta_valido(monkeypatch, 
     _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0)], "non un dict"))
     _, d = _azione("ricevitori", luogo="44.49,11.34", freq_khz=27000)
     assert d["trovati"] == 1 and "frequenza_nel_piano" not in d
+
+
+# ── RA11-RA13 (M9): "non completo" e "non coperto" delle reti li scrive il codice ──
+
+class FintoReti:
+    def __init__(self, risposta):
+        self.risposta, self.chiamate = risposta, []
+
+    def comando(self, nome, args=None, timeout=None):
+        self.chiamate.append((nome, dict(args or {})))
+        return self.risposta
+
+    comando_rapido = comando
+
+
+NON_COPERTO = ("not in these sources: national licence registers other than FCC ULS, scanner feeds (OpenMHz, RadioReference: key or block)")
+
+
+def _reti(**k):
+    d = {"ok": True, "center": [29.76, -95.37], "radius_km": 5.0, "count": 0, "omitted": 0, "total_before_filters": 0, "networks": [],
+         "sources": [{"name": "fcc", "ok": True}], "complete": True, "not_covered": NON_COPERTO}
+    d.update(k)
+    return d
+
+
+def test_reti_non_coperto_diventa_una_frase_del_codice_anche_a_elenco_completo(monkeypatch, r4):
+    _con(monkeypatch, FintoReti(_reti()))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert d["completo"] is True and d["trovate"] == 0
+    assert d["da_dire"].startswith("Non letto da questo strumento: not in these sources") and "NON completo" not in d["da_dire"]
+    assert "non e' una rete che non esiste" in d["da_dire"]
+    assert "'da_dire'" in d["leggi_cosi"] and "never 'no radio here'" in d["leggi_cosi"]
+
+
+def test_reti_fonte_caduta_per_timeout_dice_quale_e_di_riprovare(monkeypatch, r4):
+    _con(monkeypatch, FintoReti(_reti(complete=False, sources=[{"name": "fcc", "ok": False, "reason": "timeout"},
+                                                                {"name": "osm", "ok": True}])))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert d["completo"] is False
+    assert d["da_dire"].startswith("Elenco NON completo, fonti non lette: fcc (timeout);") and "zero comprese" in d["da_dire"]
+    assert "osm" not in d["da_dire"].split("Non letto")[0] and "Riprova tra un minuto" in d["da_dire"]
+
+
+def test_reti_registro_non_sul_disco_non_dice_riprova(monkeypatch, r4):
+    _con(monkeypatch, FintoReti(_reti(complete=False, sources=[{"name": "ofcom", "ok": False, "reason": "not_on_disk"}])))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert "ofcom (not_on_disk)" in d["da_dire"] and "Riprova" not in d["da_dire"] and "Non e' un guasto che passa da solo" in d["da_dire"]
+
+
+def test_reti_troppo_grande_e_indice_in_costruzione(monkeypatch, r4):
+    _con(monkeypatch, FintoReti(_reti(complete=False, sources=[{"name": "osm", "ok": False, "reason": "too_big"}])))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert "raggio piu' piccolo" in d["da_dire"] and "Riprova" not in d["da_dire"]
+    _con(monkeypatch, FintoReti(_reti(complete=False, sources=[{"name": "ised", "ok": False, "reason": "index_building"}])))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert "ised (index_building)" in d["da_dire"] and "Riprova tra un minuto" in d["da_dire"]
+
+
+def test_reti_completo_falso_senza_fonte_nominata_lo_dice_lo_stesso(monkeypatch, r4):
+    _con(monkeypatch, FintoReti(_reti(complete=False, sources=[], not_covered="")))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert d["da_dire"] == "Elenco NON completo: una fonte non ha risposto, riprova tra un minuto."
+
+
+def test_reti_tutto_letto_e_niente_non_coperto_nessuna_frase(monkeypatch, r4):
+    _con(monkeypatch, FintoReti(_reti(not_covered="")))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert "da_dire" not in d and "'da_dire'" not in d["leggi_cosi"]
+
+
+def test_reti_non_coperto_lungo_si_taglia_nella_frase_ma_resta_intero_nell_esito(monkeypatch, r4):
+    lungo = "not in these sources: " + ", ".join(f"registro numero {i}" for i in range(60))
+    _con(monkeypatch, FintoReti(_reti(not_covered=lungo)))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert "..." in d["da_dire"] and len(d["da_dire"]) < 480 and d["non_coperto"].startswith("not in these sources: registro numero 0")
+
+
+def test_reti_senza_flag_radio4_nessuna_frase(monkeypatch, r4):
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    _con(monkeypatch, FintoReti(_reti(complete=False, sources=[{"name": "fcc", "ok": False, "reason": "timeout"}])))
+    _, d = _azione("reti", luogo="29.76,-95.37")
+    assert "da_dire" not in d and d["completo"] is False

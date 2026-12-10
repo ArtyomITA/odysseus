@@ -2713,6 +2713,14 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if d.get("status"):
         out["stato"] = _pulito(d.get("status"), 30)
     out["leggi_cosi"] = _leggi_reti(fonti)
+    from src import harness_v7
+    if "radio4" in harness_v7.flag():
+        riga = _reti_da_dire(out, fonti)
+        if riga:  # RA11-RA13 (M9): il "non completo" e il "non coperto" li scrive il codice; il 2B li saltava (Montreal, Houston)
+            out["da_dire"] = riga
+            out["leggi_cosi"] += (" 'da_dire' says which source did not answer and what this tool does not read: say it as written "
+                                  "(translate if the user does not write Italian), also when the list is empty or short; an empty "
+                                  "or short list is never 'no radio here'.")
     if a.get("_dalla_mappa"):
         out["posizione"] = _POSIZIONE_MAPPA
     # D3 (T49, REVISORE #1283): _consegna taglia la CODA oltre _MAX_CARATTERI, e la coda e' la parte fissa (leggi_cosi, nota,
@@ -2733,9 +2741,38 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
             out.pop("avviso_rete", None)
     if tolte:  # le chiavi nuove stanno al posto di sempre, non in fondo dopo leggi_cosi
         testa = ("azione", "centro", "raggio_km", "trovate", "mostrate", "prima_dei_filtri", "reti", "da", "fatti", "avviso_rete",
-                 "altri", "come_averli")
+                 "da_dire", "altri", "come_averli")
         out = {**{k: out[k] for k in testa if k in out}, **{k: x for k, x in out.items() if k not in testa}}
     return out
+
+
+# motivi di SB (radio_networks.SourceDown, IndexNotReady) che passano da soli: riprovare tra poco serve; gli altri no
+_MOTIVI_PASSEGGERI = ("cooling_down", "busy", "timeout", "unreachable", "refused", "bad_answer", "error", "building", "build_failed")
+
+
+def _reti_da_dire(out: Dict[str, Any], fonti: list) -> Optional[str]:
+    """RA11-RA13 (VERIFICA T27 RADIO3): "completo: false" e "non_coperto" arrivavano nell'esito ma il 2B li saltava (lo diceva solo
+    per Londra). La frase la scrive il codice dal DATO: quali fonti non hanno risposto e perche', cosa fare, e cosa lo strumento
+    non legge (D3: cio' che resta fuori si dice). Nessuna fonte caduta e nessun "non coperto" = nessuna frase."""
+    giu = [f for f in fonti if f.get("nome") and not f.get("ok")]
+    parti = []
+    if giu:
+        elenco = ", ".join(f"{f['nome']} ({f['motivo']})" if f.get("motivo") else str(f["nome"]) for f in giu)
+        parti.append(f"Elenco NON completo, fonti non lette: {elenco}; le loro reti mancano da questa lista (zero comprese).")
+        motivi = [str(f.get("motivo") or "") for f in giu]
+        if any(m in _MOTIVI_PASSEGGERI or m.startswith("index_") for m in motivi):
+            parti.append("Riprova tra un minuto o con un raggio piu' piccolo.")
+        if any(m == "too_big" for m in motivi):
+            parti.append("La risposta era troppo grande: chiedi un raggio piu' piccolo.")
+        if any(m in ("not_on_disk", "registry_unreadable", "unreadable", "bad_format") for m in motivi):
+            parti.append("Non e' un guasto che passa da solo: il registro non e' caricato o leggibile su questa macchina.")
+    elif out.get("completo") is False:
+        parti.append("Elenco NON completo: una fonte non ha risposto, riprova tra un minuto.")
+    nc = str(out.get("non_coperto") or "").strip()
+    if nc:
+        parti.append("Non letto da questo strumento: " + (nc if len(nc) <= 260 else nc[:260].rsplit(" ", 1)[0] + "...")
+                     + " (una rete che esiste ma non e' in queste fonti non e' una rete che non esiste).")
+    return " ".join(parti) or None
 
 
 def _come_averli_reti(da: int) -> str:
