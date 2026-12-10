@@ -47,7 +47,9 @@ def isolated_runtime(worker="main"):
     name. Test-specific monkeypatches and function-scoped databases still own
     their resources; this is a fallback namespace, not a shared DB fixture.
     """
-    with tempfile.TemporaryDirectory(prefix=f"ody-{worker}-") as directory:
+    # Windows: un log tenuto aperto (search_engine_error.log) fa fallire la pulizia a fine corsa
+    # (WinError 32) e il pytest esce 1 senza un test rosso; la pulizia non e' un esito di test.
+    with tempfile.TemporaryDirectory(prefix=f"ody-{worker}-", ignore_cleanup_errors=True) as directory:
         root = Path(directory)
         with pytest.MonkeyPatch.context() as patcher:
             paths = {
