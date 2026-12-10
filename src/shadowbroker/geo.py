@@ -28,7 +28,7 @@ import re
 import threading
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -649,6 +649,26 @@ def trova_posto(testo: Any, rete: bool = True,
     allerte, notizie, sorveglianza): dizionario locale, poi geocoder.
     `rango_massimo=None` toglie il tetto (nessuno strumento lo fa)."""
     p = posto_locale(testo)
-    if p is not None or not rete:
-        return p
-    return geocodifica(testo, rango_massimo=rango_massimo)
+    if p is None:
+        return geocodifica(testo, rango_massimo=rango_massimo) if rete else None
+    if rete and _solo_il_paese_dopo_la_virgola(testo, p):
+        # "Milan, Italy" e "Aleppo, Syria": il dizionario conosceva solo il paese e
+        # mandava a Roma o Damasco. Prima la citta' col geocoder; se non c'e' o non
+        # risponde, il paese, ma dicendolo al modello.
+        g = geocodifica(testo, rango_massimo=rango_massimo)
+        if g is not None:
+            return g
+        prima = str(testo).split(",", 1)[0].strip()
+        return replace(p, ambiguo=(
+            f"'{prima}' was not found: I used the center of '{p.nome}' instead (the whole country or area, "
+            "not the town the user named). Say so, and ask for lat,lng or a nearby known place."))
+    return p
+
+
+def _solo_il_paese_dopo_la_virgola(testo: Any, p: "Posto") -> bool:
+    """True se "citta', paese" e' stato risolto solo dal paese: il pezzo prima
+    della virgola e' un nome che il dizionario non conosce."""
+    if p.fonte not in ("dizionario", "aggettivo"):
+        return False
+    prima, virgola, dopo = str(testo or "").partition(",")
+    return bool(virgola and prima.strip() and dopo.strip()) and posto_locale(prima) is None
