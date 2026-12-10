@@ -109,9 +109,32 @@
 /* Chiusa ma gia' caricata: invisibile e senza clic, con le sue misure vere, cosi' MapLibre si prepara
    prima che la chat la usi (con display:none avrebbe misura zero e non disegnerebbe). */
 .sb-panel.hidden { visibility: hidden; pointer-events: none; }
+/* 10 dic 2026 (catalogo T47, n.1 n.2 n.4): da 1280 px in su la finestra parte agganciata alla meta' destra,
+   a tutta altezza, e la chat resta intera a sinistra (si veda `body.sb-dock-active` sotto). Sotto resta mobile.
+   Chi la sposta o la ridimensiona (shadowbroker.js) la stacca e la ritrova com'era. */
+@media (min-width: 1280px) {
+  .sb-panel {
+    top: 0; right: 0;
+    width: clamp(560px, 50vw, calc(100vw - 380px)); height: 100vh; height: 100dvh;
+    border-radius: 0; border-width: 0 0 0 1px;
+  }
+}
+.sb-panel.sb-libera { border-radius: 10px; border-width: 1px; }
+/* Agganciata a destra a tutta altezza: la chat cede il posto con un margine, come per le finestre agganciate
+   (06-admin-settings.css, `right-dock-active`), ma con classe e variabile proprie: modalSnap e tileManager
+   azzerano `right-dock-active` quando chiudono una loro finestra. */
+body.sb-dock-active .chat-container { margin-right: var(--sb-dock-w, 0px); }
+body.sb-dock-active .sb-panel { resize: none; }
 /* Selettore del modello: la sua scheda sta a z-index 250, sopra la finestra mappa (60) quando la finestra
    la copre. Con la mappa aperta scende sotto la finestra. */
 body.shadowbroker-active .chat-input-top > .model-picker-wrap { z-index: 55; }
+/* Maniglia sul bordo sinistro della finestra agganciata: tira per dare piu' o meno spazio alla mappa. */
+.sb-dock-grip {
+  display: none; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; z-index: 5;
+  cursor: ew-resize; touch-action: none;
+}
+.sb-dock-grip:hover, .sb-panel.sb-trascina .sb-dock-grip { background: color-mix(in srgb, var(--border, #355a66) 70%, transparent); }
+body.sb-dock-active .sb-dock-grip { display: block; }
 .sb-panel-bar { cursor: move; user-select: none; }
 .sb-panel.sb-trascina .sb-frame { pointer-events: none; }
 
