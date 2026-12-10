@@ -19,6 +19,8 @@ SI = [
     "add Mariupol to the ports layer",
     "Put Odessa into the ports layer",
     "please add this place to my hospitals layer",
+    "put Odessa on my shelters layer",
+    "Aggiungi Odessa al livello dei rifugi",
 ]
 NO = [
     "aggiungi un boss al livello 3",
@@ -34,6 +36,13 @@ NO = [
     "add the weather layer to the map",
     "put the ships onto the map layer",
     "add a new feature to the product",
+    "metti la mia app al livello successivo",            # REVISORE #1863: falsi positivi di 4cc3474b
+    "aggiungi questo al livello superiore",
+    "mi aggiungi al livello base del corso",
+    "metti la difficolta' al livello facile",
+    "aggiungi Mario al livello di amicizia su Instagram",
+    "metti il giocatore al livello avanzato",
+    "put the camera on the base layer",
 ]
 
 

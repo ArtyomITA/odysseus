@@ -1256,16 +1256,18 @@ RICETTA_SEGNI2 = (" A note is deleted by its id, not by the number the user says
                   "deleted until the user approves it.")
 # M9 chunk 3, U67 (VERIFICA T27): "Aggiungi Mariupol al livello dei porti" non offriva osint_segni (nessuna parola della famiglia) e il 2B
 # andava a osint_geocode chiedendo "quale gruppo". Flag "segni2", lessico stretto: un verbo che aggiunge E "al/nel/sul livello" (o "to the
-# ... layer"), senza un numero ("al livello 3") ne' un livello di qualcosa ("livello di sicurezza", "al livello massimo"). Il _NO della famiglia
-# vale anche qui (WhatsApp, chat, calendario...). Resta fuori (D3): "al gruppo", "allo strato", "ai livelli" e i verbi non elencati. La riga
+# ... layer"), senza un numero ("al livello 3") ne' un livello di qualcosa ("livello di <qualunque cosa>", "al livello massimo/successivo/
+# superiore/facile/base"). Il _NO della famiglia vale anche qui (WhatsApp, chat, calendario...). Resta fuori (D3): "al gruppo", "allo strato",
+# "ai livelli", i verbi non elencati, "al livello di <parola>" anche se e' un nome di gruppo (si dice "al livello dei porti"), e i falsi
+# positivi con "del/della/dei" ("al livello del cluster"): costano una riga e uno strumento in piu', mai un'azione. La riga
 # va nei suggerimenti SOLO a chi la chiede (non nella coda della ricetta, che esce a ogni domanda con osint_segni).
-_SEGNI_LIVELLO_VIETATO = (r"(?!\s+(?:\d|pi[uù]\b|(?:alto|alta|basso|bassa|medio|media|massimo|massima|minimo|minima|giusto)\b"
-                          r"|di\s+(?:sicurezza|accesso|rischio|difficolt\w+|esperienza|zoom|dettaglio|allerta|minaccia|pericolo|privacy"
-                          r"|rumore|volume|luminosit\w+|gioco|potenza|energia)))")
+_SEGNI_LIVELLO_VIETATO = (r"(?!\s+(?:\d|pi[u\u00f9]\b|(?:alto|alta|basso|bassa|medio|media|massimo|massima|minimo|minima|giusto|base|iniziale"
+                          r"|finale|successiv\w+|superior\w+|inferior\w+|precedent\w+|seguent\w+|prossim\w+|facil\w+|difficil\w+"
+                          r"|avanzat\w+|intermedi\w+)\b|di\s+\w+))")
 _SEGNI_LIVELLO = re.compile(
     r"(?i)\b(?:aggiung\w+|inserisc\w+|mett\w+)\b[^.?!\n]{1,60}?\b(?:al|allo|nel|nello|sul|sullo)\s+(?:(?:il|lo)\s+)?livell[oi]\b"
     + _SEGNI_LIVELLO_VIETATO
-    + r"|\b(?:add|put|insert|place)\b[^.?!\n]{1,60}?\b(?:to|into|onto)\s+"
+    + r"|\b(?:add|put|insert|place)\b[^.?!\n]{1,60}?\b(?:to|into|onto|on)\s+"
     r"(?!(?:the\s+|my\s+)?(?:map|data|base|tile|satellite|weather)\s+layer)(?:the\s+|my\s+)?(?:[\w'’-]+\s+){0,3}?layer\b")
 RICETTA_SEGNI_LIVELLO = ("- 'Add a place to a layer' (the user's own group of pins, not a data layer): osint_segni azione='livelli' "
                          "first, then azione='livello' with nome = the exact name of the group in that list and luogo = the place "
