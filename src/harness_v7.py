@@ -737,7 +737,9 @@ RICETTA_SAR2 = (" A radar detection id in brackets [..] in the list: osint_sar(a
 # servono e una riga dice come usarle. Verbo non riconosciuto = schema e ricette di prima. Le scritture (aggiungi/rimuovi/sorveglia/centra)
 # restano scritture con la loro scheda di approvazione: qui si sceglie solo cosa il modello PUO' chiamare.
 _SAR3 = (  # (verbo, azioni ammesse, riga): vince il primo che combacia
-    (re.compile(r"(?i)\b(?:smett\w+|togli\w*|rimuov\w+|cancell\w+|elimin\w+|stop|remove|delete|unwatch)\b"), ("aree", "rimuovi_area"),
+    # solo forme verbali (REVISORE #1367): "edifici cancellati", "le anomalie eliminate" sono sostantivi/participi di una domanda di lettura
+    (re.compile(r"(?i)\b(?:smett\w+|togli\w*|rimuov\w+|cancella(?:re|te|mi|lo|la)?|elimina(?:re|te|mi|lo|la)?|stop|remove|delete|unwatch)\b"),
+     ("aree", "rimuovi_area"),
      "- Stop watching a radar area: osint_sar(azione='aree') lists the registered areas; if one is that place, azione='rimuovi_area' "
      "with area=its id, and say it was removed. If none is, say there is nothing to remove there. Never remove an area the person "
      "did not name."),
@@ -753,8 +755,12 @@ _SAR3 = (  # (verbo, azioni ammesse, riga): vince il primo che combacia
     (re.compile(r"(?i)\b(?:portami|centra\w*|take\s+me|center\s+on|centre\s+on|focus\s+on)\b"), ("aree", "centra"),
      "- Show a radar area on the map: osint_sar(azione='aree'), then azione='centra' with area=its id. A place that is not a "
      "registered area: say so and do not move the map. Say you asked the map to move, never that it is on screen."),
-    (re.compile(r"(?i)\b(?:tieni\s+d['’]?\s*occhio|tenere\s+d['’]?\s*occhio|sorveglia\w*|monitora\w*|monitor\w*|avvis\w+|allert\w*|"
-                r"keep\s+(?:an\s+)?eye|watch|alert|notify|warn\s+me)\b"), ("aree", "aggiungi_area", "sorveglia"),
+    # solo forme verbali (REVISORE #1367): "nell'ultimo monitoraggio", "allerte", "avvisi", "il watch list" sono sostantivi di una domanda di lettura
+    (re.compile(r"(?i)\b(?:tieni\s+d['’]?\s*occhio|tenere\s+d['’]?\s*occhio|sorveglia(?:re|te|mi|lo|la)?|monitora(?:re|te|mi|lo|la)?|"
+                r"monitor|avvisa(?:re|te|mi|lo|la)?|allertami|allertare|keep\s+(?:an?\s+)?(?:(?:radar|sar)\s+)?(?:eye|watch)|"
+                r"alert\s+me|notify|warn\s+me)\b"
+                r"|(?:^|[.?!,;]\s*|\b(?:please|then|and|to|can\s+you|could\s+you)\s+)watch\b(?!\s*-?\s*list)"),
+     ("aree", "aggiungi_area", "sorveglia"),
      "- Keep a radar watch on a place: osint_sar(azione='aree') first; if the place is not there, azione='aggiungi_area' (luogo, "
      "nome=the place name; the answer gives the area id), then azione='sorveglia' with area=that id. Say what was registered (area "
      "and watch) and that ShadowBroker was asked to alert on new anomalies there; never promise a message or a phone call."),
