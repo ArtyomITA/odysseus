@@ -140,6 +140,14 @@ CLASSE = MappingProxyType({
     # tune_sdr (D7a): seleziona un ricevitore pubblico nel pannello SDR TRACKER e prepara la sintonia; non apre finestre e non
     # ascolta (l'ascolto parte dal clic TUNE IN dell'utente, consenso KiwiSDR compreso). Vista del cruscotto, come map_focus.
     "tune_sdr": "L",
+    # D7a camera/foto (SB sb-d7a-camera): open_camera apre la scheda di una camera sul cruscotto, map_photo scatta la vista della
+    # mappa: viste del cruscotto, come map_focus. Il modello le usera' solo col lato Odysseus di D7a (quarto riavvio).
+    "open_camera": "L",
+    "map_photo": "L",
+    # T54 mesh, SOLA LETTURA (SB sb-mesh, contratto sez. 18): nodi, canali e messaggi gia' arrivati dalla mesh Meshtastic. Mai invio.
+    "mesh_near": "L",
+    "mesh_channels": "L",
+    "mesh_messages": "L",
 })
 
 # I comandi che mandano qualcosa a terzi o entrano in una rete: oltre alla scheda serve l'interruttore, spento di serie.
