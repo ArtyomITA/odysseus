@@ -250,6 +250,16 @@ def test_la_lista_chiusa_della_sola_vista_per_la_radio_sono_solo_i_sinonimi_dell
     assert set(T._AZ_SINTONIZZA) == set(_SINTONIA)
 
 
+def test_la_lista_chiusa_di_adrian_e_esattamente_questa():
+    # D7a (LEAD #999): la centratura gia' c'era; con la sintonia, la telecamera aperta e la foto della mappa sono tre le voci nuove
+    # senza scheda e non una di piu'. Aggiungere qui altro vuole un nuovo OK di Adrian, non un test aggiornato.
+    assert {k: set(v) for k, v in tc._VIEW_ONLY_ACTIONS.items()} == {
+        "osint_mappa": {"centra", "focus", "vola", "foto", "photo", "map_photo"},
+        "osint_radio": set(_SINTONIA),
+        "osint_telecamere": {"apri", "open", "open_camera"},
+    }
+
+
 @pytest.mark.parametrize("strumento, azione", [
     ("osint_infonet", "scrivi"), ("osint_infonet", "dm"), ("osint_segni", "togli_livello"), ("osint_segni", "cancella_zone"),
     ("osint_rischio", "congela"), ("osint_recon", None),

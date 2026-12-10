@@ -572,9 +572,10 @@ _LINE_ACTION_TOOLS = frozenset({"manage_memory", "manage_session"})
 # sua azione "centra" che resta una scrittura).
 _VIEW_ONLY_ACTIONS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        # I tre sinonimi entrano nello stesso ramo di MappaTool.run
-        # (map_focus e basta).
-        "osint_mappa": frozenset({"centra", "focus", "vola"}),
+        # I tre sinonimi di centra entrano nello stesso ramo di MappaTool.run
+        # (map_focus e basta). D7a: "foto", "photo", "map_photo" sono il ramo map_photo (il cruscotto disegna un fotogramma
+        # della mappa e lo rimanda; niente scrive).
+        "osint_mappa": frozenset({"centra", "focus", "vola", "foto", "photo", "map_photo"}),
         # D7a (Adrian, 9 dic 15:18): lista CHIUSA delle azioni che partono senza scheda, come "centra": la centratura, la
         # sintonia richiesta (tune_sdr: il cruscotto seleziona il ricevitore, l'ascolto parte dal clic TUNE IN dell'utente), la
         # telecamera aperta (open_camera: la scheda in coda al cruscotto e il fotogramma al modello) e la foto sulla mappa

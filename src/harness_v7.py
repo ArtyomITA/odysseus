@@ -396,6 +396,37 @@ def camera_nella_storia(messaggi) -> bool:
                for x in storia_prima(messaggi or []) if x.get("role") == "assistant" for c in (x.get("tool_calls") or []))
 
 
+# "fotomappa" (D7a, map_photo di ShadowBroker): osint_mappa e' sempre in lista, quindi il flag decide solo l'azione 'foto' nello
+# schema (con_v2) e questa ricetta, che compare solo se la domanda chiede di GUARDARE la mappa ("guarda la mappa", "cosa vedi sulla
+# mappa", "descrivimi la mappa", "look at the map"). Lessico stretto apposta: "mostrami X sulla mappa" e' evidenzia/centra, "cosa sto
+# guardando" e' osint_vista; la foto manda lo schermo dell'utente al modello e parte solo quando lo chiede lui.
+_FOTO_MAPPA = re.compile(
+    r"(?is)\b(?:"
+    r"guard\w*\s+(?:(?:la|sulla|nella|alla|questa|quella|mia)\s+)+mappa"
+    r"|(?:un['’]?\s*)?occhiata\s+(?:(?:alla|sulla|nella|questa|quella|mia)\s+)+mappa"
+    r"|(?:cosa|che\s+cosa|cos['’])\s+vedi\b[^.?!\n]{0,40}\bmappa"
+    r"|descriv\w*\s+(?:(?:la|sulla|nella|questa|quella|mia)\s+)+mappa"
+    r"|(?:puoi|riesci\s+a|riesci\s+di)\s+vedere\s+(?:(?:la|sulla|nella|questa|quella|mia)\s+)+mappa"
+    r"|look\s+at\s+(?:the|this|my)\s+map"
+    r"|what\s+(?:do|can)\s+you\s+see\b[^.?!\n]{0,40}\bmap"
+    r"|describe\s+(?:the|this|my)\s+map"
+    r"|(?:can|do)\s+you\s+see\s+(?:the|this|my)\s+map)\b")
+RICETTA_FOTO_MAPPA = ("- 'Look at the map / what do you see on the map / describe the map': osint_mappa(azione='foto') takes ONE picture "
+                      "of the map as the dashboard shows it now. You see it only when the result says the picture is attached: then "
+                      "describe only what is in it (areas, coasts, clusters of markers, colours) and say it is the map as shown at that "
+                      "moment; never read exact names or counts off small symbols (osint_vista gives the selected item, the counts "
+                      "per layer and the layers on). If the result says no picture reached you (no dashboard open, tab hidden, "
+                      "timeout), say that in one sentence, do not describe the map and do not repeat the call.")
+_NOME_MAPPA = "osint_mappa"
+
+
+def riga_foto_mappa(domanda: str, fl, tools) -> str:
+    """La ricetta della foto della mappa: flag acceso, osint_mappa offerta e una domanda che chiede di guardare la mappa."""
+    if "fotomappa" not in fl or not any(_nome(t) == _NOME_MAPPA for t in tools or []):
+        return ""
+    return RICETTA_FOTO_MAPPA if _FOTO_MAPPA.search(h.pulisci(domanda)) else ""
+
+
 # "articolo" (7 dic notte, T9): osint_articolo apre sul cruscotto il dossier di una notizia del feed. Entra solo se la
 # domanda dice "apri/mostrami + la notizia/l'articolo/il dossier". "leggi / riassumi l'articolo" e' osint_notizie.
 _ARTICOLO = re.compile(
@@ -2449,6 +2480,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_CAMERE2 if "camere2" in fl else RICETTA_CAMERE)
         if "fotocamera" in fl and any(_nome(t) == _NOME_CAMERE for t in p.get("tools") or []):  # D7a: solo se offerta
             righe.append(RICETTA_APRI_CAMERA)
+        righe += [r for r in (riga_foto_mappa(dom, fl, p.get("tools")),) if r]  # D7a: foto della mappa, solo se la domanda la chiede
         if "articolo" in fl and any(_nome(t) == _NOME_ARTICOLO for t in p.get("tools") or []):  # T9: solo se offerto
             righe.append(RICETTA_ARTICOLO)
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in p.get("tools") or []):  # T10: solo se offerto

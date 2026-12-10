@@ -855,6 +855,13 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "nearest one. It only QUEUES the card: say 'sent to the dashboard', never 'it is open'. If the answer says the picture was "
         "not seen (immagine_vista false: a clip, a live stream, a source that is down, an image over 2 MB), say so and do not "
         "describe the scene.")),
+    # D7a (map_photo): la mappa come il cruscotto la mostra adesso, in mano al modello (la quarta voce della lista chiusa).
+    "fotomappa": ("osint_mappa", ("foto",), {}, (
+        "azione='foto' takes ONE picture of the map as the user's dashboard shows it right now and you SEE it ('guarda la mappa', "
+        "'cosa vedi sulla mappa', 'descrivimi la mappa'): it needs the dashboard open in a visible tab and takes a few seconds; "
+        "the picture holds ONLY the map (tiles and the layers drawn on it), not panels, cards, popups or the text around it. For "
+        "the selected item, the counts per layer and the layers on, call osint_vista. If the answer says the picture was not "
+        "seen (immagine_vista false, or an error), say so and do not describe the map.")),
 }
 
 
