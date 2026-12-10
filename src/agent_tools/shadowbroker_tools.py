@@ -307,14 +307,33 @@ class NotizieTool(_Base):
         return _consegna(r)
 
 
+def _leggi_militare(r: Dict[str, Any]) -> str:
+    """U84, U89, U76 (VERIFICA T27 chunk 3): somme che non tornano (328/336/224/112), un raggio di 50 km inventato, 'quota 4 572
+    km' (e' in metri), 176 navi civili accanto a 'nessuna nave' (raggi diversi), nessuna ora. Il dato e' gia' tutto nel risultato."""
+    centro = r.get("centro") if isinstance(r.get("centro"), dict) else None
+    area = (f"The counts cover {centro.get('raggio_km')} km around {centro.get('nome')} (centro.raggio_km): say that radius, "
+            "never another one." if centro else "No centro: the counts are for the whole world.")
+    return ("totali.di_cui_militari_o_governativi is THE count to give (tracked aircraft with an alert, military or government). "
+            "voli_militari_da_adsb is another feed that may include the same aircraft: never add the totals together, never "
+            "write a grand total, never split the main count into parts that do not sum to it. Give the time (ora_utc) with "
+            f"the count. quota_m is metres, not km. {area} Civilian ships and aircraft (navi_civili_escluse, "
+            "esclusi_perche_civili) are in that same radius: they exist, this tool only does not list them; if a reading of a "
+            "smaller radius (osint_zona) found none, say both radii instead of 'no ships'. For anomalies the radar sees "
+            "(osint_sar), this tool says nothing: never answer 'no radar anomalies' from it.")
+
+
 class MilitareTool(_Base):
     def run(self, a, ctx):
+        from src import harness_v7
         from src.shadowbroker import briefing
-        return _consegna(briefing.militare(
+        r = briefing.militare(
             luogo=a.get("luogo") or a.get("_testo"),
             raggio_km=_raggio_chiesto(a.get("raggio_km"), 10, 10000),
             quanti=int(_numero(a.get("quanti"), 15, 3, 40)),
-        ))
+        )
+        if "zona2" in harness_v7.flag() and isinstance(r, dict) and "totali" in r:
+            r["leggi_cosi"] = _leggi_militare(r)
+        return _consegna(r)
 
 
 class AllerteTool(_Base):
@@ -916,6 +935,15 @@ class MappaTool(_Base):
             fuori = {"azione": "evidenzia", "quanti": len(punti),
                      "evidenziati": [{"id": p["id"], "etichetta": p["etichetta"]}
                                      for p in punti]}
+            from src import harness_v7
+            if "segni2" in harness_v7.flag():  # U76: ids di eventi gdelt accesi per "le navi" e detti navi
+                for v in fuori["evidenziati"]:
+                    v["tipo"] = v["id"].split(":", 1)[0] if ":" in v["id"] else "?"
+                fuori["leggi_cosi"] = ("tipo = the layer each id comes from (gdelt = news events, ships = ships, "
+                                       "tracked_flights and military_flights = aircraft). Tell the user exactly WHAT you lit "
+                                       "(its tipo and etichetta). If it is not what they asked for (for example events when "
+                                       "they asked for ships), say so: never call events 'ships'. Ids for ships come only from "
+                                       "the ships a tool listed; if none were listed, there is nothing to highlight.")
             if non_risolti:
                 fuori["non_trovati"] = non_risolti
             fuori["esito"] = r
