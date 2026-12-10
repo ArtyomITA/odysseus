@@ -1602,6 +1602,33 @@ def _riga_seguito_radar(storia, dom: str, fl) -> str:
             "'no radar anomalies' for a place you did not look up with osint_sar.")
 
 
+_ALTRE = re.compile(r"(?i)\b(?:altr[ei]|restanti|rimanenti|successiv[ei]|prossim[ei]|others?|rest|remaining|next|more)\b")
+
+
+def _riga_altre_rischio(storia, dom: str, fl) -> str:
+    """"rischio", LEAD #1435 (2) (D1 Q9): "e le altre?" dopo la classifica di osint_rischio. Il 2B a volte non chiamava niente e
+    inventava le righe 4-10 dalla pagina prima; con la chiamata, riscriveva le prime. La riga dice quale `da` usare e che le prime
+    sono gia' state mostrate. Solo un messaggio breve, subito dopo una classifica che lascia fuori altre regioni (`left_out`)."""
+    if "rischio" not in fl or len(str(dom or "").split()) > 7 or not _ALTRE.search(h.pulisci(dom)):
+        return ""
+    nome, arg = _ultima_chiamata(storia)
+    if nome != "osint_rischio" or str(arg.get("azione") or "classifica").strip().lower() != "classifica":
+        return ""
+    t = next((str(x.get("content") or "") for x in reversed(storia) if x.get("role") == "tool"), "")
+    resto = re.search(r'"left_out"\s*:\s*(\d+)', t)
+    if not resto or int(resto[1]) <= 0:
+        return ""
+    try:
+        da0, quante = int(arg.get("da") or 0), int(arg.get("quante") or 10)
+    except (TypeError, ValueError):
+        da0, quante = 0, 10
+    mostrate = re.search(r'"shown"\s*:\s*(\d+)', t)
+    da = da0 + (int(mostrate[1]) if mostrate else quante)
+    return (f"- The user asks for the rest of the risk ranking you just showed ({resto[1]} more regions are left): call "
+            f"osint_rischio(azione='classifica', da={da}) now, without answering from memory. The first {da} were already shown: "
+            "show only what this call returns, never write the earlier ones again and never invent rows.")
+
+
 def righe_storia(messaggi, dom: str, fl=None) -> list:
     """Righe per i suggerimenti del turno ("storia"): ordinali risolti dall'ultima lista (numerata dal gestore o scritta
     dall'assistente sopra un esito JSON) e risposta breve alla domanda dell'assistente. Solo dalla storia prima del turno in
@@ -1611,6 +1638,8 @@ def righe_storia(messaggi, dom: str, fl=None) -> list:
         storia = storia_prima(messaggi or [])
         righe = []
         if riga := _riga_seguito_radar(storia, dom, fl):
+            righe.append(riga)
+        if riga := _riga_altre_rischio(storia, dom, fl):
             righe.append(riga)
         ordinali = ordinali_domanda(dom)
         if ordinali:
@@ -1856,6 +1885,164 @@ def applica_frase_scelta(p: dict, dom: str, fl) -> dict:
     else:
         _prima_della_domanda(m, dom, "Hints for this request:\n" + riga + "\n\n")
     return p
+
+
+# ── Rete sul testo di fine turno (LEAD #1435 (2)(3), VERIFICA D1 Q3/Q8/Q10): cio' che il codice sa con certezza non lo riscrive
+# il 2B. Fuori da trasforma (vv7 a 0); toglie solo frasi che il codice ridice con le stesse voci, quindi nessun dato in meno (D3).
+def _esiti_del_turno(messaggi) -> list:
+    """Il testo degli strumenti del turno in corso (dopo il messaggio utente vero), dal piu' vecchio."""
+    k = _turno_vero(messaggi or [])
+    if k is None:
+        return []
+    return [str(x.get("content") or "") for x in messaggi[k + 1:] if x.get("role") == "tool"]
+
+
+def _esito_json(t: str, *chiavi):
+    """Il primo oggetto JSON a inizio riga del testo di uno strumento che ha tutte le `chiavi`, None se non c'e'."""
+    for a in [m.start() for m in re.finditer(r"(?m)^\{", t)][:3]:
+        try:
+            d, _fine = json.JSONDecoder().raw_decode(t[a:])
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(d, dict) and all(c in d for c in chiavi):
+            return d
+    return None
+
+
+def _con_blocco(testo: str, blocco: str) -> str:
+    """Il blocco in coda alla risposta, prima dell'ultima riga se e' la domanda che chiude ("quale numero vuoi?")."""
+    righe = str(testo).rstrip().split("\n")
+    if len(righe) > 1 and "?" in righe[-1]:
+        return "\n".join(righe[:-1]).rstrip() + "\n\n" + blocco + "\n\n" + righe[-1].strip()
+    return str(testo).rstrip() + "\n\n" + blocco
+
+
+def _frasi_di_riga(riga: str) -> list:
+    return [f for f in re.split(r"(?<=[.!?])\s+", riga) if f.strip()]
+
+
+_RESTA_FRASE = re.compile(r"(?i)\b(?:restan\w*|rimanent\w*|rimast\w*|non\s+(?:mostrat\w*|elencat\w*|visualizzat\w*)"
+                          r"|remain\w*|not\s+(?:shown|listed)|left\s+out)\b|\baltr[ei]\b[^.!?\n]{0,40}\bfuori\b")
+
+
+def _resto_rischio(messaggi):
+    """(left_out, shown, offset) dell'ultima classifica di osint_rischio del turno; (0, 0, 0) se non c'e'."""
+    for t in reversed(_esiti_del_turno(messaggi)):
+        if re.search(r'"azione"\s*:\s*"classifica"', t):
+            m, s, o = (re.search(rf'"{c}"\s*:\s*(\d+)', t) for c in ("left_out", "shown", "offset"))
+            return (int(m[1]) if m else 0), (int(s[1]) if s else 0), (int(o[1]) if o else 0)
+    return 0, 0, 0
+
+
+def rete_rischio(messaggi, domanda: str, testo: str) -> str:
+    """D3 sulla classifica di osint_rischio (D1 Q8): "altre N restano fuori" lo dice sempre il codice, col numero vero. Le frasi del
+    modello che dicono quante restano con un altro numero (le 486 di una sottrazione sbagliata) cadono. Senza `left_out`: com'e'."""
+    n, mostrate, da = _resto_rischio(messaggi)
+    if n <= 0 or not str(testo or "").strip():
+        return testo
+    tn, righe = str(n), []
+    for riga in str(testo).split("\n"):
+        tenute = [f for f in _frasi_di_riga(riga)
+                  if not (_RESTA_FRASE.search(f) and not re.search(r"\d[.,]\d", f)
+                          and (c := re.findall(r"\b\d{2,5}\b", f)) and tn not in c)]
+        if len(tenute) != len(_frasi_di_riga(riga)):
+            riga = re.match(r"\s*", riga)[0] + " ".join(t.strip() for t in tenute)
+            if not riga.strip():
+                continue
+        righe.append(riga)
+    nuovo = "\n".join(righe)
+    if any(_RESTA_FRASE.search(f) and re.search(rf"\b{tn}\b", f) for f in _frasi_di_riga(nuovo.replace("\n", " "))):
+        return nuovo
+    # Il numero letto e' quello dell'esito, non quante ne ha scritte il modello: "ho letto", mai "questa lista ne mostra".
+    if lingua(domanda) == "en":
+        letto = (f"I read ranks {da + 1} to {da + mostrate}" if da else f"I read the top {mostrate}") if mostrate else ""
+        blocco = (letto + "; " if letto else "") + f"{n} more are left out: ask me for the others to see them."
+        blocco = blocco[0].upper() + blocco[1:]
+    else:
+        letto = (f"Ho letto le posizioni da {da + 1} a {da + mostrate}" if da else f"Ho letto le prime {mostrate}") if mostrate else ""
+        blocco = (letto + " della classifica; " if letto else "") + f"altre {n} regioni restano fuori: chiedimi le altre per vederle."
+        blocco = blocco[0].upper() + blocco[1:]
+    return _con_blocco(nuovo, blocco)
+
+
+_RIGA_VOCE = re.compile(r"^[\s|>*_#\-•]{0,8}\d{1,2}\b")
+_DA_NON_TOCCARE = re.compile(r"(?i)\b(?:sicur\w+|safe\w*|affidabil\w*|garanz\w*|decisione|prevedon\w*|domani|previsione)\b")
+_GAP_SOLA = re.compile(r"(?i)^(?:non\s+(?:[eè]|e['’])\s+possibile\s+controllar\w*|non\s+controllabil\w*|non\s+ho\s+dati)\b[^\d]*$")
+_INTESTA_GAP = re.compile(r"(?i)^(?:cosa\s+manca|manca|mancano|mancanze|non\s+controllabil\w*|non\s+ho\s+dati|niente\s+entro"
+                          r"|controllato|nessun\w*\s+(?:dato|risultato)|fonti\s+senza\s+dati)\b")
+
+
+def _stelo(etichetta: str) -> str:
+    """'conflitto (liveuamap)' -> 'conflitt': il nome della fonte come lo scrive il modello (singolare, plurale, senza la parentesi)."""
+    b = re.sub(r"\s*\(.*", "", str(etichetta)).strip().lower()
+    return b[:-1] if len(b) > 4 and b[-1] in "aeio" else b
+
+
+def _e_intestazione_gap(riga: str) -> bool:
+    t = re.sub(r"[\s|>*_#\-•]+", " ", riga).strip()
+    return bool(t) and t.endswith(":") and len(t.split()) <= 8 and bool(_INTESTA_GAP.match(t))
+
+
+def rete_intorno(messaggi, domanda: str, testo: str) -> str:
+    """D1 Q3/Q10: "niente entro 50 km" (controllato, vuoto) e "non controllabile" (la fonte non da' dati) sono cose diverse e il 2B le
+    scambiava (anche nei "mancano"). Prima pagina dell'elenco, domanda italiana: le righe che nominano una di quelle fonti (e le loro
+    intestazioni) cadono, le due frasi `da_dire` del codice, con le stesse fonti, vanno in coda. Una risposta che ha gia' le due frasi
+    com'e' resta com'e'. Voci numerate, frasi di cautela ("non e' un controllo di sicurezza") e chiusura non si toccano."""
+    if lingua(domanda) != "it" or not str(testo or "").strip():
+        return testo
+    d = next((x for x in (_esito_json(t, "raggio_km", "centro") for t in reversed(_esiti_del_turno(messaggi))) if x), None)
+    dire = str((d or {}).get("da_dire") or "").strip()
+    if not dire:
+        return testo
+    el = d.get("elenco") if isinstance(d.get("elenco"), list) else []
+    if el and not (isinstance(el[0], dict) and el[0].get("n") == 1):  # pagine dopo la prima: le due liste le ha gia' dette la prima
+        return testo
+    if " ".join(dire.split()) in " ".join(str(testo).split()):
+        return testo
+    steli = [s for s in (_stelo(e) for e in list(d.get("niente_entro") or []) + list(d.get("mancano") or [])) if len(s) >= 5]
+    if not steli:
+        return testo
+    cerca = re.compile("|".join(r"(?<!\w)" + re.escape(s) for s in steli), re.I)
+
+    def da_togliere(f: str) -> bool:
+        if _DA_NON_TOCCARE.search(f):
+            return False
+        if _GAP_SOLA.match(f.strip(" *_|")) and len(f.split()) <= 8:  # "Non e' possibile controllare ora." dopo una lista tolta
+            return True
+        nomi = {m[0].lower() for m in cerca.finditer(f)}
+        return len(nomi) >= 2 or (len(nomi) == 1 and bool(re.match(r"^[\s|>*_#]*[-•*]\s", f)) and len(f.split()) <= 8)
+
+    righe = []
+    for riga in str(testo).split("\n"):
+        if _RIGA_VOCE.match(riga):
+            righe.append(riga)  # voce numerata (anche riga di tabella "| **1** |"): mai toccata
+            continue
+        if _e_intestazione_gap(riga):
+            continue
+        if riga.lstrip().startswith("|"):  # riga di tabella: o e' una riga di fonti o e' un'altra
+            if not da_togliere(riga):
+                righe.append(riga)
+            continue
+        tenute = [f for f in _frasi_di_riga(riga) if not da_togliere(f)]
+        if len(tenute) == len(_frasi_di_riga(riga)):
+            righe.append(riga)
+        elif tenute:
+            righe.append(re.match(r"\s*", riga)[0] + " ".join(t.strip() for t in tenute))
+    nuovo = re.sub(r"\n{3,}", "\n\n", "\n".join(righe)).strip()
+    return _con_blocco(nuovo, dire) if nuovo else dire
+
+
+def rete_esiti(messaggi, domanda: str, testo: str, fl=None) -> str:
+    """Le due reti sul testo di fine turno (osint_rischio: quante restano fuori; osint_intorno: niente entro / non controllabile). Un
+    aiuto: se fallisce resta il testo del modello."""
+    fl = flag() if fl is None else fl
+    for flag_, rete in (("rischio", rete_rischio), ("intorno", rete_intorno)):
+        if flag_ in fl:
+            try:
+                testo = rete(messaggi, domanda, testo)
+            except Exception:  # noqa: BLE001
+                pass
+    return testo
 
 
 def data_italiana(testo: str) -> str:

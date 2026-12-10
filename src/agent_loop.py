@@ -40679,6 +40679,22 @@ async def stream_agent_loop(
                     round_texts[-1] = full_response
             yield f"data: {json.dumps({'type': 'final_response', 'content': full_response})}\n\n"
 
+    if tool_events and full_response.strip() and ("rischio" in _v7_fl or "intorno" in _v7_fl):
+        # LEAD #1435 (2)(3): quante regioni restano fuori dalla classifica, e "niente entro 50 km" contro "non controllabile": lo dice
+        # il codice con i numeri e le liste dell'esito, non il 2B (D1 Q3/Q8/Q10). Fuori da trasforma (vv7 a 0); toglie solo frasi
+        # che il codice ridice con le stesse voci.
+        try:
+            _rete_testo = _harness_v7.rete_esiti(messages, _harness_v7.domanda_del_turno(messages) or _last_user, full_response, _v7_fl)
+        except Exception:  # noqa: BLE001 - un aiuto: se fallisce resta la risposta del modello
+            _rete_testo = full_response
+        if _rete_testo != full_response:
+            full_response = _rete_testo
+            for _idx in range(len(round_texts) - 1, -1, -1):
+                if _visible_response_text(str(round_texts[_idx] or "")):
+                    round_texts[_idx] = full_response.strip()
+                    break
+            yield f"data: {json.dumps({'type': 'final_response', 'content': full_response.strip()})}\n\n"
+
     if _web_search_completed and full_response.strip():
         full_response = _web_search_safety_touch_hygiene_postprocess(
             _web_search_user_text,
