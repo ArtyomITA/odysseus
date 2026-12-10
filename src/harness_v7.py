@@ -766,6 +766,25 @@ RICETTA_SEGNI = ("- Map PINS and pin GROUPS of the assistant: osint_segni(azione
                  "for the written yes, only then osint_segni azione='cancella_zone'. ONE note: osint_mappa azione='cancella_nota' "
                  "(by id): the first one of a conversation just happens, from the second on the user gets an approval card; if "
                  "refused, nothing was deleted, say so.")
+# "segni2" (REVISORE #1249 a, 10 dic, spento di default): "cancella la nota 3", "togli la nota dalla mappa", "elimina la nota con id
+# abc" non accendevano la famiglia segni e il modello non leggeva la frase della scheda dalla 2a cancellazione (RICETTA_SEGNI).
+# Lessico stretto, perche' "la nota spese" e "prendi nota" sono altro: il verbo di cancellazione E (un numero, un ordinale, "con
+# id", "dalla mappa" o "zona di analisi"). Resta fuori (D3): "cancella quella nota" da sola, senza un segno che sia la mappa.
+_SEGNI2_VERBO = r"(?:cancell\w+|tog(?:li|lier\w*|liam\w*|lim\w+)|elimin\w+|rimuov\w+|rimuover\w+|cestin\w+|delete|remove|erase)"
+_SEGNI2_ART = r"(?:(?:la|una|quella|questa|the|a|that|this)\s+|l['’]\s*)?"
+_SEGNI2_ORD = r"(?:(?:prim|second|terz|quart|quint|ultim)[ao]|first|second|third|fourth|fifth|last)"
+_SEGNI2 = re.compile(
+    r"(?i)\b" + _SEGNI2_VERBO + r"\s+" + _SEGNI2_ART + r"(?:" + _SEGNI2_ORD + r"\s+)?(?:"
+    r"(?:nota|note)\s+(?:(?:n\.?|numero|number|no\.|#)\s*)?\d{1,3}\b"
+    r"|" + _SEGNI2_ORD + r"\s+(?:nota|note)\b"
+    r"|(?:nota|note)\s+(?:con\s+id|with\s+(?:the\s+)?id)\b"
+    r"|(?:nota|note)\b[^.?!\n]{0,30}\b(?:dalla|sulla|della|nella|from|on)\s+(?:the\s+)?(?:mappa|map|cruscotto|dashboard)\b"
+    r"|zon[ae]\s+di\s+analisi(?:\s+(?:n\.?|numero)?\s*\d{1,3})?\b"
+    r"|analysis\s+zone\b)")
+RICETTA_SEGNI2 = (" A note is deleted by its id, not by the number the user says: if you do not have the id, osint_mappa "
+                  "azione='note' lists them first (the number is the position in that list). Ask which one if more than one "
+                  "fits. Say it before the second deletion of the conversation: an approval card will appear and nothing is "
+                  "deleted until the user approves it.")
 # D1 MACRO (T38, LEAD #947/#957): la domanda vaga di chi e' in emergenza o in guerra ("che succede qui", "e' sicuro andare a
 # Kherson", "c'e' pericolo vicino a me"). Il codice fa la catena (osint_intorno: un giro, una lista), il modello sceglie.
 # Solo "a <Citta'>": "in" porta paesi e regioni ("in Medio Oriente", "in Ucraina"), troppo larghi per un raggio di 50 km.
@@ -812,7 +831,8 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("sar2", "sar", _SAR2, RICETTA_SAR2),
                    ("radio2", "radio", _RADIO2, RICETTA_RADIO2),
                    ("radio3", "radio", _RADIO3, ""),  # la ricetta di radio3 prende il posto di quella di base: _ricetta_base
-                   ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2))
+                   ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2),
+                   ("segni2", "segni", _SEGNI2, RICETTA_SEGNI2))
 _ESTENSIONI_NO = {"radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
 MAX_VIVI = 2
@@ -1229,6 +1249,22 @@ def _serie_ultima_risposta(storia) -> dict:
     return _serie_numerata(ass[-1]) if ass else {}
 
 
+_CHIEDE_QUANTITA = re.compile(r"(?i)\b(?:quant[oiae]|how\s+(?:many|much))\b")
+
+
+def _chiede_una_quantita(storia) -> bool:
+    """L'ultima frase dell'ultima risposta dell'assistente chiede un numero ("quanti giorni di storico vuoi?"): un "2" nudo
+    dopo e' la risposta, non la voce 2 di un elenco che sta sopra (REVISORE #1249 b)."""
+    for x in reversed(storia):
+        if x.get("role") == "user":
+            return False
+        c = str(x.get("content") or "").strip("⁣ \t\r\n") if x.get("role") == "assistant" else ""
+        if c:
+            frasi = [f for f in re.split(r"(?<=[.!?])\s+|\n+", c) if f.strip()]
+            return bool(frasi and _CHIEDE_QUANTITA.search(frasi[-1]))
+    return False
+
+
 def _riga_ordinale_senza_id(storia, dom: str, frase: str, n: int) -> str:
     """Un messaggio fatto SOLO di un ordinale ("la 2", "la seconda") senza un id da dare. Se l'ultima risposta dell'assistente ha
     un elenco numerato con quella voce, e' la scelta dell'utente (nessun nome nei suggerimenti: la voce la rilegge lui). Se il
@@ -1239,6 +1275,9 @@ def _riga_ordinale_senza_id(storia, dom: str, frase: str, n: int) -> str:
     if not pulito(frase) or pulito(dom) != pulito(frase):
         return ""
     serie = _serie_ultima_risposta(storia)
+    if serie and re.fullmatch(r"\d{1,2}", pulito(frase)) and _chiede_una_quantita(storia):  # "2" senza articolo: un numero, non "la 2"
+        return (f"- The user's \"{frase}\" answers your last question, which asks for an amount: take it as that number, not as "
+                f"item {frase} of the list above it. Ask only if the amount is still unclear.")
     if serie and (n == 0 or n in serie):
         return (f"- The user's \"{frase}\" is item {max(serie) if n == 0 else n} of the numbered list in your last message: it is "
                 "their choice, act on that item. Do not answer from memory.")
