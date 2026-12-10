@@ -64,12 +64,22 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
              prima: vista_*/mcp__windows__, browser_*, osint_sar. Il resto (OSINT e base) e' un prefisso fisso; con `fissa_pc`, `sar_unione`
              chi entra o cambia rompe la cache solo dalla coda in poi (+ sistema e storia). Cambia l'ordine in cui il modello vede gli
              strumenti (non quali)
+  storia_aggiunte (10 dic, cache, spento di default) cio' che harness_v7 aggiunge SOLO all'ultimo messaggio utente (la data italiana nel
+             blocco, "Reply language" e "Oggi e'", "Hints for this request") manca quando quel messaggio e' storia: Odysseus lo rigioca
+             com'era prima di trasforma. Con la flag il messaggio torna com'era quando era l'ultimo (memoria di processo, vedi _STORIA).
+             Stessa riga di prima, non una nuova: il modello vede di piu' sui turni vecchi (token in piu', e una ricetta vecchia in
+             storia che il banco non ha misurato)
+  cache_stabile (10 dic, cache, spento di default) una flag sola per la config che VERIFICA ha misurato (B2 con sar_unione): accende
+             lista_fissa, fissa_pc, sar_unione, coda_fissa e storia_aggiunte. Serve sar3 (gia' nelle flag del vivo)
 """
+import collections
 import datetime
 import copy
+import hashlib
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -88,9 +98,21 @@ def attivo() -> bool:
     return (os.getenv("VERGILIUS_HARNESS", "") or "").strip().lower() == "v7"
 
 
+_IMPLICA = {"cache_stabile": ("lista_fissa", "fissa_pc", "sar_unione", "coda_fissa", "storia_aggiunte")}
+
+
+def _espandi(f) -> set:
+    """Le flag che ne accendono altre (cache_stabile): vale per flag() e per trasforma, qualunque via abbia portato l'insieme."""
+    f = set(f)
+    for k, altre in _IMPLICA.items():
+        if k in f:
+            f.update(altre)
+    return f
+
+
 def flag() -> set:
     v = (os.getenv("VERGILIUS_HARNESS_V7", "") or PREDEFINITI).strip()
-    return {x.strip() for x in v.split(",") if x.strip()}
+    return _espandi({x.strip() for x in v.split(",") if x.strip()})
 
 
 # ── lingua ─────────────────────────────────────────────────────────────────────
@@ -2545,6 +2567,47 @@ def _togli_sezione(testo: str, titolo: str) -> str:
     return (testo[:i].rstrip("\n") + "\n" + "\n".join(righe[j:])).rstrip() + "\n"
 
 
+# "storia_aggiunte" (cache): harness_v7 aggiunge solo all'ULTIMO messaggio utente la data italiana (giorno2), "Reply language"/"Oggi e'" e
+# "Hints for this request". Quando quel messaggio diventa storia Odysseus lo rigioca com'era PRIMA di trasforma (core/models.py
+# get_llm_messages + agent_loop._history_tail_for_persist): il prefisso cambia gia' alla riga della data (VERIFICA #1751, REVISORE #1753).
+# Memoria di processo: chiave = i messaggi non-system fino a quello (compreso), come arrivano; valore = il contenuto dopo le aggiunte.
+# Il turno dopo, lo stesso messaggio in storia torna com'era. Senza voce (riavvio, storia accorciata, altra conversazione) resta come oggi.
+_STORIA_MAX = 512
+_STORIA = collections.OrderedDict()
+_STORIA_LOCK = threading.Lock()
+
+
+def _chiavi_storia(m) -> dict:
+    """{indice: sha256} per ogni messaggio utente col blocco di contesto: i messaggi non-system fino a lui (compreso)."""
+    out, sha = {}, hashlib.sha256()
+    for j, x in enumerate(m):
+        if x.get("role") == "system":
+            continue
+        sha.update(json.dumps(x, sort_keys=True, default=str, ensure_ascii=False).encode("utf-8", "replace") + b"\n")
+        if x.get("role") == "user" and _CONTESTO in str(x.get("content") or ""):
+            out[j] = sha.hexdigest()
+    return out
+
+
+def _storia_rimetti(m, chiavi, k) -> None:
+    """Rimette nei messaggi utente di storia (prima dell'ultimo, k) il contenuto che avevano da ultimi."""
+    with _STORIA_LOCK:
+        for j, c in chiavi.items():
+            if k is not None and j < k and c in _STORIA and isinstance(m[j].get("content"), str):
+                m[j]["content"] = _STORIA[c]
+                _STORIA.move_to_end(c)
+
+
+def _storia_ricorda(chiave, grezzo, finale) -> None:
+    if chiave is None or not isinstance(grezzo, str) or not isinstance(finale, str) or finale == grezzo:
+        return
+    with _STORIA_LOCK:
+        _STORIA[chiave] = finale
+        _STORIA.move_to_end(chiave)
+        while len(_STORIA) > _STORIA_MAX:
+            _STORIA.popitem(last=False)
+
+
 def _turno_utente(messaggi):
     """Indice del messaggio utente vero del turno (quello col blocco di contesto), o l'ultimo utente."""
     for k in range(len(messaggi) - 1, -1, -1):
@@ -2596,8 +2659,18 @@ def _prima_della_domanda(messaggi, domanda, aggiunta):
 def trasforma(p: dict, dom: str, fl: set) -> dict:
     """Payload (con messages, tools, tool_choice, max_tokens) -> payload v7. Stesso codice di varianti_vero.trasforma
     del banco (verificato in scripts/banco-vero/verifica_v7.py)."""
+    fl = _espandi(fl)
     p = copy.deepcopy(p)
     m = p["messages"]
+    chiave_k = grezzo_k = None  # "storia_aggiunte": i messaggi come arrivano, prima di ogni cambio
+    if "storia_aggiunte" in fl and m:
+        try:
+            chiavi, k0 = _chiavi_storia(m), _turno_utente(m)
+            if k0 is not None:
+                chiave_k, grezzo_k = chiavi.get(k0), m[k0].get("content")
+                _storia_rimetti(m, chiavi, k0)
+        except Exception:  # un aiuto: senza, la storia resta com'e' oggi
+            chiave_k = None
     if "fresco" in fl and p.get("tool_choice") == "required" and not vuole_dato(dom):
         p.pop("tool_choice", None)
     if "tetto" in fl and p.get("max_tokens"):
@@ -2791,6 +2864,9 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         k = _turno_utente(m)
         if k is not None and CONFINE not in str(m[k].get("content") or ""):
             _prima_della_domanda(m, dom, CONFINE)
+    if chiave_k is not None:
+        kf = _turno_utente(p["messages"])
+        _storia_ricorda(chiave_k, grezzo_k, p["messages"][kf].get("content") if kf is not None else None)
     return p
 
 
