@@ -569,6 +569,9 @@ body:not(.sb-dock-active) #modo-bar .mmod { font-size: 12px; }
 @media (min-height: 821px) and (max-height: 1100px) and (min-width: 769px) {
   .cal-day-detail { height: var(--cal-detail-h, 220px); }
 }
+/* Conteggi nei titoli delle finestre ("0 memories", "11 tasks"): lo stile in linea li porta a 8,4 px (n.32). */
+h2 .memory-count, h4 .memory-count { font-size: max(10.5px, 0.6em) !important; }
+.settings-sidebar-build { font-size: 10.5px; }
 /* Sul telefono il benvenuto resta quello di prima: le tessere non ci stanno. */
 @media (max-width: 768px) {
   #ver-skill { display: none; }
