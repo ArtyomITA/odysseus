@@ -82,6 +82,13 @@ def test_la_coda_non_nomina_lo_strumento_al_pubblico_e_non_promette_trasmissioni
     assert "transmit it" not in coda and "I will transmit" not in coda
 
 
+def test_la_coda_manda_qui_alla_mappa_e_chiede_il_luogo_solo_senza_mappa():
+    # VERIFICA RA5/RA6/RA8: "qui vicino" non si geocodifica e non si richiede se la mappa e' aperta
+    coda = v7.RICETTA_RADIO4
+    for parola in ("luogo='qui'", "center of the map", "only if the answer says there is no map", "never 'Type the place'"):
+        assert parola in coda, parola
+
+
 def test_la_coda_dice_che_il_radioamatore_non_e_la_polizia():
     # VERIFICA RA7 (Houston): i ripetitori DMR radioamatori presentati come "la radio della polizia"
     coda = v7.RICETTA_RADIO4
