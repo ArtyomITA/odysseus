@@ -612,7 +612,8 @@ RICETTA_RADIO3 = ("- Radio, RECEIVE ONLY (it never transmits): osint_radio(azion
                   "come_averli = more rows, ask again with da; radius is capped and the answer says so; read `rete` and say the "
                   "avviso_rete line for private ones. VHF/UHF networks need a VHF/UHF receiver, not a KiwiSDR. A UK row (Ofcom "
                   "licence): say its prodotto and the frequencies as listed, 'frequenze_altre' = more in the register, not shown; "
-                  "licences of private persons are hidden and counted in `fonti`: say how many, never guess them. "
+                  "licences of private persons are hidden and counted in `fonti`: say how many, never guess them. A Canadian row "
+                  "(ISED) is one licence holder, always private; its public_safety comes from the holder's name: say 'by name'. "
                   "azione='scanner' = feeds near a place; azione='acars' = aircraft messages.")
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "

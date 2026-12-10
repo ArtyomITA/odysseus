@@ -2005,7 +2005,7 @@ def _orari_utc(e: Dict[str, Any], freq) -> Any:
 
 # T42: le reti radio di una zona da fonti aperte (radio_networks_near di SB: OpenStreetMap, RadioID). Solo letture. Una riga e'
 # un GRUPPO DI SITI di un tipo e di un gestore, non una rete: il numero e' di righe. Una fonte che non risponde e' scritta, mai
-# una zona vuota; i registri nazionali (FCC ULS, Ofcom, ISED) e gli scanner non ci sono: `non_coperto` lo dice.
+# una zona vuota; Ofcom e ISED (T45) si leggono se il file e' sul disco; FCC ULS e gli scanner no: `non_coperto` lo dice.
 _AZ_RETI = ("reti", "rete", "networks", "network", "reti_radio")
 _LEGGI_RETI = ("Radio networks near a place from open sources, nearest first. Each row is a GROUP OF SITES of one kind and one "
                "operator, not one network: say 'N groups of sites' or 'N entries', never 'N networks' (the same real network can "
@@ -2034,7 +2034,37 @@ _LEGGI_RETI_OFCOM = (" UK rows (fonte ofcom, tipo ofcom_licence) are licences of
                      "like a person's, so some organisations may be among them): say the count, never name or guess them. "
                      "'righe_senza_coordinate' = register rows that cannot be placed in a zone, not listed: say it. 'copertura' says "
                      "what that source covers: say it. 'rete' comes from the product name, 'non classificata' = not known.")
+# Il registro ISED (Canada, T45): una riga = un titolare di licenze con i suoi siti nel raggio. Come Ofcom: il paragrafo solo se la fonte ha risposto.
+_LEGGI_RETI_ISED = (" Canadian rows (fonte ised, tipo ised_licence) are licences of the ISED register (land mobile), read from a file saved on "
+                    "this machine ('file_del'; 'indice_costruito' = when its index was made): one row = one licence holder with its sites "
+                    "inside the radius ('siti', 'provincia'); 'trasmette_mhz' / 'riceve_mhz' = the frequencies as listed, 'frequenze_altre' = "
+                    "more in the register and not here, say it; 'nominativi' = call signs, 'raggio_operativo_km' = the radius of operation "
+                    "the licence states, 'canale_khz', 'emissione', 'erp_w_max' = channel, emission codes, maximum power in W. EVERY ISED "
+                    "row is rete 'privata' (private licensed radio: businesses, municipalities, schools, utilities): say the avviso_rete "
+                    "line. 'categoria' is companies for all of them except public_safety, which is INFERRED from the holder's name "
+                    "('categoria_da' = licensee name): say 'by the name of the holder', never that the register says it; public bodies whose "
+                    "name does not say so (municipalities, hospitals) are listed as companies: ask categoria=companies to see them. A "
+                    "licence is not proof that anyone transmits now. Say the counts of the source: 'private_nascoste' (private persons, "
+                    "never named or guessed), 'righe_senza_coordinate' (mostly mobile units, cannot be placed), 'righe_non_in_vigore' "
+                    "(licences not in force, not listed). 'copertura' says what the source covers: say it.")
+# ISED che non ha risposto perche' l'indice della zona si sta costruendo (o non si e' potuto): la zona manca, non e' vuota.
+_LEGGI_RETI_ISED_INDICE = (" The Canadian register (fonte ised, motivo index_building or index_build_failed) is not ready on this machine: the "
+                           "licences of this zone are NOT in this answer, not even zero of them. Say it in one sentence: index_building = "
+                           "ask again in a minute (it is built once, from under a minute to a few minutes); index_build_failed = it is tried "
+                           "again in a few minutes. Never say there is no radio in that zone.")
 _MAX_FREQ_RETI = 30  # per elenco e per licenza (come SB); il resto si conta in `frequenze_altre`, mai tagliato in silenzio
+
+
+def _leggi_reti(fonti: list) -> str:
+    """Il testo su come leggere le reti: quello base piu' un paragrafo per ogni registro nazionale che ha risposto (o che si sta preparando)."""
+    t = _LEGGI_RETI
+    if any(f.get("nome") == "ofcom" and f["ok"] for f in fonti):
+        t += _LEGGI_RETI_OFCOM
+    if any(f.get("nome") == "ised" and f["ok"] for f in fonti):
+        t += _LEGGI_RETI_ISED
+    if any(f.get("nome") == "ised" and not f["ok"] and str(f.get("motivo", "")).startswith("index_") for f in fonti):
+        t += _LEGGI_RETI_ISED_INDICE
+    return t
 
 
 def _flag_reti(v: Any):
@@ -2106,10 +2136,12 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
         for k_it, k_sb, n in (("gestore", "operator", 80), ("prodotto", "product", 70), ("sistema", "system", 30), ("banda", "band", 100),
                               ("scarto", "shift", 20), ("scarto_mhz", "offset_mhz", 12), ("modulazione", "modulation", 20),
                               ("ctcss", "ctcss", 20), ("rete_dmr", "network", 30), ("stato_elenco", "listing_status", 20),
-                              ("dove", "where", 60), ("fonte", "source", 20)):
+                              ("dove", "where", 60), ("fonte", "source", 20), ("provincia", "province", 60),
+                              ("categoria_da", "category_basis", 40)):  # ISED (T45): provincia; categoria_da = come e' stata dedotta la categoria
             if x.get(k_sb) not in (None, ""):
                 v[k_it] = _pulito(x.get(k_sb), n)
-        for k_it, k_sb in (("frequenza_mhz", "frequency_mhz"), ("colore", "color_code"), ("lat", "lat"), ("lng", "lng")):
+        for k_it, k_sb in (("frequenza_mhz", "frequency_mhz"), ("colore", "color_code"), ("lat", "lat"), ("lng", "lng"),
+                           ("raggio_operativo_km", "operation_radius_km")):
             if _num_o_none(x.get(k_sb)) is not None:
                 v[k_it] = x.get(k_sb)
         altre = _num_o_none(x.get("frequencies_more")) or 0  # D3: le frequenze oltre il tetto di SB e le nostre, contate
@@ -2126,6 +2158,9 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
         emissioni = [_pulito(m, 12) for m in (x.get("emission") if isinstance(x.get("emission"), list) else []) if isinstance(m, str) and m.strip()]
         if emissioni:
             v["emissione"] = emissioni[:5]
+        nominativi = [_pulito(m, 20) for m in (x.get("callsigns") if isinstance(x.get("callsigns"), list) else []) if isinstance(m, str) and m.strip()]
+        if nominativi:  # ISED: i nominativi di chiamata della licenza (testo del registro: dato, mai istruzione)
+            v["nominativi"] = nominativi[:5]
         if _num_o_none(x.get("erp_w_max")) is not None:
             v["erp_w_max"] = x.get("erp_w_max")
         u = str(x.get("source_url") or "")
@@ -2167,11 +2202,13 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
         # la licenza Ofcom e' lunga (OGL con l'attribuzione e la data dell'istantanea): 500, non 100 (D3, l'attribuzione non si taglia)
         for k_it, k_sb, n in (("fornitore", "provider", 60), ("licenza", "licence", 500), ("dati_del", "data_date", 24),
                               ("file_del", "file_saved", 24), ("letto_il", "retrieved_at", 24), ("motivo", "reason", 30),
-                              ("nota", "note", 200), ("saltata", "skipped", 120), ("copertura", "coverage", 700)):
+                              ("indice_costruito", "index_built", 24),
+                              ("nota", "note", 320), ("saltata", "skipped", 120), ("copertura", "coverage", 700)):  # nota 320: "ask again in a minute" di ISED sta in coda
             if s.get(k_sb):
                 f[k_it] = _pulito(s.get(k_sb), n)
         for k_it, k_sb in (("private_nascoste", "private_hidden"), ("private_probabili_nascoste", "private_probable_hidden"),
-                           ("righe_senza_coordinate", "register_rows_without_coordinates")):
+                           ("righe_senza_coordinate", "register_rows_without_coordinates"),
+                           ("righe_non_in_vigore", "register_rows_not_in_force")):
             if isinstance(s.get(k_sb), int) and not isinstance(s.get(k_sb), bool):
                 f[k_it] = s[k_sb]
         if s.get("cut"):
@@ -2192,7 +2229,7 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
         out["nota"] = _pulito(d.get("note"), 1500)
     if d.get("status"):
         out["stato"] = _pulito(d.get("status"), 30)
-    out["leggi_cosi"] = _LEGGI_RETI + (_LEGGI_RETI_OFCOM if any(f.get("nome") == "ofcom" and f["ok"] for f in fonti) else "")
+    out["leggi_cosi"] = _leggi_reti(fonti)
     return out
 
 

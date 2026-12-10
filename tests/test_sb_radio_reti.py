@@ -429,6 +429,119 @@ def test_la_ricetta_dice_ofcom_prodotto_frequenze_e_conti_nascosti():
     assert "Ofcom" in r and "prodotto" in r and "frequenze_altre" in r and "never guess them" in r and "hidden and counted" in r
 
 
+# ── registro ISED (T45, sb-t45 a897b06): una riga = un titolare di licenze, sempre privata ──────────
+
+def _ised_riga(**k):
+    """La forma di _ised_row di sb-t45 (radio_networks.py)."""
+    d = {"id": "ised:98765", "name": "ISED licensee 98765: land mobile", "kind": "ised_licence", "category": "public_safety",
+         "category_basis": "licensee name", "rete": "privata", "operator": "City of Montreal Police Service",
+         "product": "land mobile: Mobile, Base", "digital": True, "encrypted": None, "province": "QC", "sites": 3, "distance_km": 2.4,
+         "lat": 45.5, "lng": -73.57, "transmit_mhz": [155.37, 155.4], "receive_mhz": [155.37], "frequencies_more": None,
+         "channel_khz": [12.5], "emission": ["11K0F3E"], "erp_w_max": 25.0, "callsigns": ["VE2ABC", "VE2XYZ"], "operation_radius_km": 80.0,
+         "source": "ised", "source_url": "https://open.canada.ca/data/en/dataset/508040d7-6fa9-46e4-afbc-aa61f3ca317e", "works_now": None}
+    d.update(k)
+    return d
+
+
+def _ised_fonte(**k):
+    d = {"name": "ised", "ok": True, "provider": "ISED Canada Spectrum Management System, land mobile authorization data (file on this machine)",
+         "licence": "Open Government Licence - Canada", "file_saved": "2026-12-01", "index_built": "2026-12-10T00:40:00Z", "elements": 1,
+         "private_hidden": 18, "private_probable_hidden": 18, "register_rows_without_coordinates": 40, "register_rows_not_in_force": 6,
+         "coverage": "one row per licensee, with the sites inside the radius and its frequencies; only licences in force; " + "z" * 300}
+    d.update(k)
+    return d
+
+
+def _montreal(**k):
+    d = _reti(0, networks=[_ised_riga()], count=1, sources=[_ised_fonte()])
+    d.update(k)
+    return d
+
+
+def test_ised_la_riga_porta_provincia_nominativi_raggio_e_da_dove_viene_la_categoria(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _montreal()}))
+    d = _dati(_run({"azione": "reti", "luogo": "45.5,-73.57"}))
+    v = d["reti"][0]
+    assert v["tipo"] == "ised_licence" and v["gestore"] == "City of Montreal Police Service" and v["provincia"] == "QC"
+    assert v["categoria"] == "public_safety" and v["categoria_da"] == "licensee name"
+    assert v["nominativi"] == ["VE2ABC", "VE2XYZ"] and v["raggio_operativo_km"] == 80.0 and v["siti"] == 3 and v["digitale"] is True
+    assert v["trasmette_mhz"] == [155.37, 155.4] and v["riceve_mhz"] == [155.37] and v["canale_khz"] == [12.5] and v["erp_w_max"] == 25.0
+    assert v["rete"] == "privata" and "avviso_rete" in d  # ISED e' sempre privata: l'avviso viene dal dato
+
+
+def test_ised_la_fonte_porta_conti_indice_e_righe_non_in_vigore(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _montreal()}))
+    f = _dati(_run({"azione": "reti", "luogo": "45.5,-73.57"}))["fonti"][0]
+    assert f["nome"] == "ised" and f["ok"] is True and f["file_del"] == "2026-12-01" and f["indice_costruito"] == "2026-12-10T00:40:00Z"
+    assert (f["private_nascoste"], f["private_probabili_nascoste"], f["righe_senza_coordinate"], f["righe_non_in_vigore"]) == (18, 18, 40, 6)
+    assert f["copertura"].endswith("z" * 300)  # D3: la copertura non si taglia
+
+
+def test_ised_zero_righe_non_in_vigore_resta_uno_zero_detto(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _montreal(sources=[_ised_fonte(register_rows_not_in_force=0)])}))
+    assert _dati(_run({"azione": "reti", "luogo": "45.5,-73.57"}))["fonti"][0]["righe_non_in_vigore"] == 0
+
+
+def test_ised_il_paragrafo_su_come_leggerla_c_e_solo_se_la_fonte_ha_risposto(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _montreal()}))
+    t = _dati(_run({"azione": "reti", "luogo": "45.5,-73.57"}))["leggi_cosi"]
+    assert t.startswith(T._LEGGI_RETI) and T._LEGGI_RETI_ISED in t and T._LEGGI_RETI_OFCOM not in t and T._LEGGI_RETI_ISED_INDICE not in t
+    # la categoria e' dedotta dal nome del titolare: il testo lo dice, e dice come vedere gli enti che il nome non rivela
+    assert "INFERRED from the holder's name" in t and "categoria=companies" in t and "righe_non_in_vigore" in t
+    _con(monkeypatch, Finto({"radio_networks_near": _reti(1)}))
+    assert _dati(_run({"azione": "reti", "luogo": BOLOGNA}))["leggi_cosi"] == T._LEGGI_RETI  # senza ISED: parola per parola come prima
+
+
+@pytest.mark.parametrize("motivo,nota", [
+    ("index_building", "the index of the ISED register is being built on this machine (once: from under a minute to a few minutes, longer "
+                       "when the machine is busy): this Canadian zone is missing until it is ready, ask again in a minute"),
+    ("index_build_failed", "the index of the ISED register could not be built (disk full): it is tried again in a few minutes")])
+def test_ised_indice_non_pronto_la_zona_manca_e_la_nota_non_si_taglia(monkeypatch, r3, motivo, nota):
+    fuori = _reti(0, networks=[], count=0, complete=False,
+                  sources=[{"name": "ised", "ok": False, "reason": motivo, "note": nota}])
+    _con(monkeypatch, Finto({"radio_networks_near": fuori}))
+    d = _dati(_run({"azione": "reti", "luogo": "45.5,-73.57"}))
+    f = d["fonti"][0]
+    assert f["ok"] is False and f["motivo"] == motivo and f["nota"] == nota and d["completo"] is False  # D3: "ask again in a minute" e' in coda
+    assert T._LEGGI_RETI_ISED_INDICE in d["leggi_cosi"] and T._LEGGI_RETI_ISED not in d["leggi_cosi"]
+    assert "NOT in this answer" in d["leggi_cosi"] and "Never say there is no radio" in d["leggi_cosi"]
+
+
+def test_ised_un_altro_motivo_non_accende_il_paragrafo_dell_indice(monkeypatch, r3):
+    fuori = _reti(0, networks=[], count=0, complete=False,
+                  sources=[{"name": "ised", "ok": False, "reason": "not_on_disk", "note": "the ISED register file is not on this machine"}])
+    _con(monkeypatch, Finto({"radio_networks_near": fuori}))
+    assert _dati(_run({"azione": "reti", "luogo": "45.5,-73.57"}))["leggi_cosi"] == T._LEGGI_RETI
+
+
+def test_ised_la_categoria_si_chiede_a_sb_e_la_nota_public_safety_arriva_intera(monkeypatch, r3):
+    nota = ("ISED: public_safety here comes only from the holder's name (police, fire, ambulance...): public bodies whose name does not say "
+            "it (municipalities, hospitals, schools) are listed as companies, ask category=companies to see them")
+    c = _con(monkeypatch, Finto({"radio_networks_near": _montreal(note=nota)}))
+    d = _dati(_run({"azione": "reti", "luogo": "45.5,-73.57", "categoria": "public_safety"}))
+    assert c.chiamate == [("radio_networks_near", {"lat": 45.5, "lng": -73.57, "category": "public_safety"})]
+    assert d["nota"].endswith("ask category=companies to see them")
+
+
+def test_ised_una_riga_osm_non_prende_i_campi_ised(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti(1)}))
+    v = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))["reti"][0]
+    assert not {"provincia", "categoria_da", "nominativi", "raggio_operativo_km"} & set(v)
+
+
+def test_ised_campi_sporchi_non_rompono_e_non_si_inventano(monkeypatch, r3):
+    riga = _ised_riga(callsigns="VE2ABC", operation_radius_km=True, province=None, category_basis="")
+    _con(monkeypatch, Finto({"radio_networks_near": _montreal(networks=[riga])}))
+    v = _dati(_run({"azione": "reti", "luogo": "45.5,-73.57"}))["reti"][0]
+    assert not {"nominativi", "raggio_operativo_km", "provincia", "categoria_da"} & set(v)
+
+
+def test_la_ricetta_dice_ised_titolare_sempre_privata_e_categoria_dal_nome():
+    r = v7.RICETTA_RADIO3
+    assert "ISED" in r and "always private" in r and "holder's name" in r and "say 'by name'" in r
+    assert "\n" not in r and len(r) < 3100
+
+
 # ── classe, schema, ricetta ───────────────────────────────────────────────
 
 def test_radio_networks_near_e_classe_l_nessuna_scheda():
