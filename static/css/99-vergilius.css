@@ -518,6 +518,14 @@ body.sb-dock-active .sb-dock-grip { display: block; }
   .ver-tess .vt-es { display: none; }
   .ver-tess { padding: 8px 10px; }
 }
+/* n.22 (catalogo T47): a 1920x1080 il benvenuto stava in alto e la casella in basso, con 200 px di vuoto
+   in mezzo. Sopra i 900 px di altezza e senza mappa agganciata il blocco scende al 14% e la casella lo
+   segue: la sua distanza dal fondo e' calcolata dall'altezza del blocco (circa 534 px dall'attacco),
+   cosi' lo stacco resta di una trentina di pixel a 1080 e a 1440. */
+@media (min-width: 1501px) and (min-height: 900px) {
+  body:not(.sb-dock-active) #welcome-screen:has(#ver-skill) { top: 14%; }
+  body:not(.sb-dock-active) .chat-container.welcome-active:has(#ver-skill) .chat-input-bar { margin-bottom: calc(86vh - 534px); }
+}
 /* Mappa agganciata a destra su uno schermo medio: la chat resta stretta (443 px a 1366). Le tessere
    vanno su due colonne, senza la riga di spiegazione, la barra dei modi perde il punto e l'etichetta
    del modello (la barra era larga 645 px in 411 e usciva a sinistra sotto la barra laterale), e la
