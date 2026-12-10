@@ -76,7 +76,7 @@ from core.middleware import (
     path_is_route_or_child,
     with_asgi_root_path,
 )
-from core.auth import AuthManager, normalize_known_username
+from core.auth import AuthManager, DEV_USER, is_direct_loopback, normalize_known_username
 from core.exceptions import (
     SessionNotFoundError, InvalidFileUploadError,
     LLMServiceError, WebSearchError,
@@ -396,11 +396,7 @@ if AUTH_ENABLED:
     # nginx, Caddy, Tailscale Funnel, …). cloudflared connects to the app FROM
     # 127.0.0.1, so without this check every tunneled request would look like
     # loopback and could bypass auth.
-    _PROXY_FWD_HEADERS = (
-        "cf-connecting-ip", "cf-ray", "cf-visitor",
-        "x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded",
-    )
-
+    # (the header list and the check itself live in core.auth, shared with the dev login)
     def _is_trusted_loopback(request: Request) -> bool:
         """True ONLY for a DIRECT loopback connection with no proxy/tunnel
         forwarding headers. A bare ``client.host in ('127.0.0.1','::1')`` check is
@@ -409,13 +405,7 @@ if AUTH_ENABLED:
         slip past LOCALHOST_BYPASS or spoof the internal-tool path. Odysseus's own
         in-process agent loopback calls carry none of these headers, so they still
         qualify."""
-        host = request.client.host if request.client else None
-        if host not in ("127.0.0.1", "::1"):
-            return False
-        for _h in _PROXY_FWD_HEADERS:
-            if request.headers.get(_h):
-                return False
-        return True
+        return is_direct_loopback(request)
 
     class AuthMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request: Request, call_next):
@@ -535,6 +525,14 @@ if AUTH_ENABLED:
 
             # Attach current username to request state for downstream routes
             request.state.current_user = auth_manager.get_username_for_token(token)
+            if request.state.current_user == DEV_USER and not _is_trusted_loopback(request):
+                # the dev login (admin1) counts only from this computer; the session stays for local use
+                if path.startswith("/api/"):
+                    return JSONResponse(status_code=401, content={"error": "Not authenticated"})
+                return RedirectResponse(
+                    url=with_asgi_root_path(request.scope, "/login"),
+                    status_code=302,
+                )
             request.state.api_token = False
             return await call_next(request)
 
