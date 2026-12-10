@@ -135,6 +135,18 @@ def test_fonti_cadute_dette_non_taciute(intorno):
     d = _dati(_esegui(luogo="46.64,32.61"))
     assert d["elenco"] == []
     assert {"notizie", "rischio (modello)", "telecamere", "basi militari", "allerte meteo"} <= set(d["mancano"])
+    assert "NON controllabile ora" in d["da_dire"] and "basi militari" in d["da_dire"].partition("NON controllabile")[2]
+
+
+def test_da_dire_separa_controllato_e_non_controllabile(intorno):
+    """D1 q3 (VERIFICA #1187): il 2B metteva le fonti di 'mancano' nella frase 'niente ...'. Le due frasi arrivano pronte."""
+    intorno()
+    d = _dati(_esegui(luogo="46.64,32.61"))
+    controllato, _, non = d["da_dire"].partition("NON controllabile")
+    assert controllato.startswith("Controllato, niente entro 50 km:") and "basi militari" in controllato
+    assert "blackout elettrico" in non and "blackout elettrico" not in controllato  # una fonte senza dati non e' un "niente"
+    assert d["mancano"] and d["niente_entro"]  # le chiavi di prima restano
+    assert "da_dire" in d["leggi_cosi"] and "never write 'niente <source>'" in d["leggi_cosi"]
 
 
 @pytest.mark.parametrize("vista", [RuntimeError("ShadowBroker 'get_view_state': no dashboard connected"),

@@ -1110,7 +1110,41 @@ def _num(v: Any) -> Optional[float]:
         return None
 
 
-def _righe_mappa(d: Any, quante: int):
+_NOMI_VICINI: Dict[tuple, str] = {}  # (lat, lng a 2 decimali) -> "Arbuzynka, Mykolaiv, UA"; "" = il geocoder non sa
+_NOMI_VICINI_TETTO = 30  # una chiamata per punto: ShadowBroker ne accetta 60 al minuto
+
+
+def _nomi_vicini(c, punti) -> Dict[int, str]:
+    """D1 q8 (VERIFICA #1187): le regioni del rischio sono punti di griglia e il modello li dava solo come lat/lng. Il nome del
+    posto piu' vicino lo da' il geocoder OFFLINE di ShadowBroker (local_only: niente uscita verso fuori). {indice: nome} per i
+    punti che lo hanno; un guasto, il limite di chiamate o 'Unknown' lasciano quel punto (e i seguenti) solo coordinate: mai un nome
+    inventato. Il nome e' quello del paese/provincia piu' vicino in un elenco, non la regione del modello: lo dice leggi_cosi."""
+    fuori: Dict[int, str] = {}
+    for i, pt in enumerate(list(punti)[:_NOMI_VICINI_TETTO]):
+        if not _punto_valido(pt):
+            continue
+        k = (round(pt[0], 2), round(pt[1], 2))
+        if k not in _NOMI_VICINI:
+            if len(_NOMI_VICINI) > 2000:  # shortcut: svuota tutto al tetto, i nomi si rifanno al bisogno
+                _NOMI_VICINI.clear()
+            try:
+                r = c.http_get("/api/geocode/reverse", {"lat": pt[0], "lng": pt[1], "local_only": "true"}, timeout=4)
+            except Exception:  # noqa: BLE001 - i nomi sono un di piu': le righe restano coordinate
+                break
+            nome = _pulito(r.get("label"), 80) if isinstance(r, dict) else ""
+            _NOMI_VICINI[k] = "" if nome in ("", "Unknown") else nome
+        if _NOMI_VICINI[k]:
+            fuori[i] = _NOMI_VICINI[k]
+    return fuori
+
+
+_LEGGI_NOMI_VICINI = (" 'vicino_a' is the nearest town of an offline list: it says which area the point is in, it is NOT the "
+                      "region's own name. Say 'vicino a <that name>' together with the coordinates and nothing more about the "
+                      "place. If an id is a word (like 'usa') and its coordinates fall in another country, say both as they "
+                      "are and that the label does not match the place; never correct it yourself.")
+
+
+def _righe_mappa(d: Any, quante: int, c=None):
     """(righe, mostrate, totale) della mappa di calore: le `quante` regioni piu' alte, una riga corta ciascuna.
 
     Il canale non ancora riavviato manda il GeoJSON intero (500 regioni, 170 KB) anche con top/compact; quello nuovo manda
@@ -1133,9 +1167,13 @@ def _righe_mappa(d: Any, quante: int):
         grezze.append((rischio, str(p.get("region") or "?")[:40], lat, lng,
                        [_num(p.get(k)) for k in ("conflict", "unrest", "financial", "contagion")]))
     grezze.sort(key=lambda r: -r[0])
+    prese = grezze[:quante]
+    vicini = _nomi_vicini(c, [(r[2], r[3]) if r[1] != "global" else None for r in prese]) if c is not None else {}
     righe = []
-    for i, (rischio, regione, lat, lng, parti) in enumerate(grezze[:quante], 1):
-        dove = f" (lat {lat}, lng {lng})" if lat is not None and lng is not None and regione != "global" else ""
+    for i, (rischio, regione, lat, lng, parti) in enumerate(prese, 1):
+        dove = f" (lat {lat}, lng {lng}" if lat is not None and lng is not None and regione != "global" else ""
+        if dove:
+            dove += f", vicino_a {vicini[i - 1]})" if i - 1 in vicini else ")"
         nomi = ("conflitto", "disordini", "finanza", "contagio")
         dettaglio = ", ".join(f"{n} {v}" for n, v in zip(nomi, parti) if v is not None)
         righe.append(f"[{i}] {regione}{dove}: rischio {rischio}" + (f" ({dettaglio})" if dettaglio else ""))
@@ -1150,12 +1188,14 @@ def _rischio_mappa(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if isinstance(d, dict) and d.get("enabled") is False:
         return _consegna({"azione": "mappa", "motore": "spento", "leggi_cosi": (
             "The risk engine is switched off (GT_ANALYTICS_ENABLED): say so, and give no scores.")})
-    righe, mostrate, totale = _righe_mappa(d, quante)
-    return _consegna({"azione": "mappa", "regioni": righe, "mostrate": mostrate, "su_totale": totale, "leggi_cosi": (
-        "This is the table behind the risk heatmap, not a drawing: each score runs from 0 to 1 and is a model score, not the "
-        "probability of an event and not live incidents. Region ids are grid points ('lat,lng') or 'global', not country "
-        "names: name a place only by its coordinates, never guess a country. If the top scores are nearly equal there is "
-        "no real signal: say so. To look at a spot on the map use osint_mappa azione='centra' with its lat,lng.")})
+    righe, mostrate, totale = _righe_mappa(d, quante, c)
+    leggi = ("This is the table behind the risk heatmap, not a drawing: each score runs from 0 to 1 and is a model score, not the "
+             "probability of an event and not live incidents. Region ids are grid points ('lat,lng') or 'global', not country "
+             "names: name a place only by its coordinates, never guess a country. If the top scores are nearly equal there is "
+             "no real signal: say so. To look at a spot on the map use osint_mappa azione='centra' with its lat,lng.")
+    if any(", vicino_a " in r for r in righe):  # dentro la parentesi: "(lat .., lng .., vicino_a Nome)"
+        leggi += _LEGGI_NOMI_VICINI
+    return _consegna({"azione": "mappa", "regioni": righe, "mostrate": mostrate, "su_totale": totale, "leggi_cosi": leggi})
 
 
 def _rischio_affidabilita(c) -> Dict[str, Any]:
@@ -1312,10 +1352,24 @@ class RischioTool(_Base):
             leggi = ("Entries carry coordinates, not place names: name a region only by its lat,lng or by what the data says, never "
                      "guess a country. If risk_delta is null or the scores are all equal there is NO trend: say so, never 'rising' "
                      "or 'falling'.")
+            voci = [x for x in (d.get("alerts") if isinstance(d, dict) else None) or [] if isinstance(x, dict)]
+            if voci:  # D1 q8: il nome del posto piu' vicino accanto alle coordinate (offline, un di piu': senza, restano coordinate)
+                from src.shadowbroker import geo
+                for i, nome in _nomi_vicini(c, [geo.coordinate_di(x) for x in voci]).items():
+                    voci[i]["vicino_a"] = nome
+                if any("vicino_a" in x for x in voci):
+                    leggi += _LEGGI_NOMI_VICINI
             resto = d.get("left_out") if isinstance(d, dict) else None
             if isinstance(resto, int) and resto > 0:  # D3: un taglio dice cosa resta fuori e come averlo (il "offset=K" della nota qui e' `da`)
                 leggi += (f" {resto} more ranked region(s) are NOT in this list: say so, and offer the next ones (call "
-                          f"osint_rischio again with da={d.get('offset', 0) + d.get('shown', 0)}, same order).")
+                          f"osint_rischio again with da={d.get('offset', 0) + d.get('shown', 0)}, same order). Say nothing about "
+                          "their scores (for example that they are all equal): you have not read them.")
+            if da:  # D1 q9 (#1187): "e le altre?" riscriveva le prime 10 e metteva "(vari)" al posto delle righe lette
+                letti = d.get("shown") if isinstance(d, dict) and isinstance(d.get("shown"), int) else len(voci)
+                leggi += (f" This page starts at rank {da + 1} and does NOT repeat the earlier pages: show these {letti} entries "
+                          "as they are, one by one; never rewrite the entries of the previous pages and never write '(vari)' or "
+                          "'the others are similar'. If these scores are all equal, say it only for the entries you were given: "
+                          "never say anything about the ranked regions you did not read.")
             return _consegna({"azione": "classifica", "top": d, "leggi_cosi": leggi})
         except ComandoNonConsentito:
             raise  # la serratura del client non e' un guasto del modello GT: lo dice execute() con le sue parole
@@ -3985,6 +4039,11 @@ class IntornoTool(_Base):
             fuori["niente_entro"] = niente
         if mancano:
             fuori["mancano"] = mancano
+        if niente or mancano:  # D1 q3 (#1187): il 2B scambiava le due liste ("niente allarmi aerei" e due righe dopo "mancano")
+            fuori["da_dire"] = " ".join(
+                ([f"Controllato, niente entro {raggio:g} km: {', '.join(niente)}."] if niente else [])
+                + ([f"NON controllabile ora, la fonte non da' dati (non vuol dire che non ci sia niente): {', '.join(mancano)}."]
+                   if mancano else []))
         if da_vista:
             fuori["da_vista"] = "center of the map the user is looking at, not a GPS position: say so"
         if elenco:  # LEAD #1273: i punti della pagina mostrata sulla mappa li accende il codice, non il modello
@@ -3999,7 +4058,9 @@ class IntornoTool(_Base):
             "that entry and gives you the entry in the hints: tell about THAT one and do not call osint_mappa azione="
             "'evidenzia' yourself. Only if you get a bare number with no hint: entries without id are counts, use "
             "osint_telecamere or osint_zona for them. 'niente_entro' = checked, "
-            "nothing within the radius now; 'mancano' = sources with no data now: SAY them, so the gaps are visible. "
+            "nothing within the radius now; 'mancano' = sources with no data now: SAY them, so the gaps are visible. The two "
+            "lists are opposites: a source in 'mancano' was NOT checked, so never write 'niente <source>' for it, say 'non ho "
+            "dati su <source>'; 'da_dire' has both sentences ready, copy them as written. "
             "This is NOT a safety check: never say a place is safe, not dangerous or calm, and never estimate a risk "
             "yourself. If asked whether it is safe to go: list what there is, say what is missing, and leave the "
             "decision to the person.")
