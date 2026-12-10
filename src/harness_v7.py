@@ -616,6 +616,34 @@ RICETTA_RADIO3 = ("- Radio, RECEIVE ONLY (it never transmits): osint_radio(azion
                   "licences of private persons are hidden and counted in `fonti`: say how many, never guess them. A Canadian row "
                   "(ISED) is one licence holder, always private; its public_safety comes from the holder's name: say 'by name'. "
                   "azione='scanner' = feeds near a place; azione='acars' = aircraft messages.")
+# "radio4" (M9, 10 dic; RA4-RA10 di VERIFICA T27): le domande che il piano delle bande risolve senza un luogo (Morse, radioamatori,
+# radio francese, "si sente WWV?", camionisti) chiedevano la citta' prima di tutto, a volte due volte e con "Type the place";
+# "trasmetti sul canale 16" non chiamava la famiglia radio e il rifiuto chiedeva "di quale piattaforma?". Il lessico in piu' e'
+# solo la richiesta di TRASMETTERE su un canale o una frequenza (canali 9/16/19/70 o parole radio, mai le piattaforme di chat).
+_R4_CANALE = (r"(?:canale\s+(?:9|16|19|70)|channel\s+(?:9|16|19|70)|(?:sul|sulla|in|via|su|over|on)\s+(?:la\s+|the\s+)?(?:radio|vhf|uhf|cb|onde\s+corte|hf)"
+              r"|mayday|(?:sulla\s+)?frequenza\s+\d+|ricetrasmittent\w+|walkie)")
+# solo imperativi e infiniti: "cosa trasmettono i radioamatori" o "come si chiama la frequenza" sono domande, non richieste di trasmettere
+_RADIO4 = re.compile(
+    r"(?i)\b(?:trasmetti|trasmettere|trasmettimi|invia|inviare|invii|manda|mandare|mandi|spedisci|spedire|(?<!si )chiama|chiamare|lancia|lanciare"
+    r"|transmit|send|broadcast|call)\b[^.?!]{0,60}\b" + _R4_CANALE + r"\b")
+_RADIO4_NO = re.compile(
+    r"(?i)\b(?:telegram|whatsapp|discord|slack|teams|youtube|twitch|tiktok|instagram|facebook|tv|televisi\w*|rai|mediaset|sky|netflix"
+    r"|e-?mail|mail|sms|chat|gruppo|group|file|documento|video|streaming|podcast|ticket|webhook|api|server|pc)\b")
+# la domanda ha una risposta nel piano senza luogo: Morse, radioamatori, segnali orari, camionisti, onde corte
+_RADIO_PIANO = re.compile(
+    r"(?i)\b(?:radio\s*amator\w*|ham|amateur|morse|cw|wwvh?|dcf77|segnal\w*\s+orari\w*|ora\s+esatta|time\s+signals?|camionist\w+|truckers?"
+    r"|banda\s+cb|cb\s+radio|onde\s+(?:corte|medie|lunghe)|short\s*wave)\b")
+RICETTA_RADIO4 = (" A question the band plan answers needs NO place first: Morse/CW and radio amateurs = azione='frequenze'"
+                  "(categoria='amateur'), WWV or time signals = categoria='time_signal', truckers = categoria='cb', a foreign radio "
+                  "('radio francese') = cosa='radio francese' (the plan entries of that country), emergency at sea = "
+                  "categoria='distress'. Answer FIRST from the plan (what it lists, never what is on the air now); only if a "
+                  "reading or a receiver is wanted, ask for ONE place, one sentence, once, in the user's language: never 'Type the "
+                  "place', never name the tool or its actions. A radio station is not a receiver: do not answer a station "
+                  "question with the KiwiSDR list. 'Is it audible' ('si sente WWV?') = the plan frequency, then ONE misura once a "
+                  "receiver is known; never 'yes' without a reading. TRANSMIT requests ('trasmetti', 'manda un messaggio sul canale "
+                  "16'): there is no transmit function and none will be added; say it in one sentence, do not ask which platform, "
+                  "call no tool, then say what you can do (what the plan lists for that channel, listening on a public receiver); "
+                  "for a real emergency say to call 112 or the coast guard.")
 RICETTA_SAT = ("- Satellites over a point: osint_satellite(azione='passaggi', luogo, ore) lists the overflights; azione='termico' "
                "checks heat or fire signatures around a point (Sentinel-2). Say what the check found and its date; a clean "
                "pass is not proof that nothing happened.")
@@ -831,9 +859,10 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("sar2", "sar", _SAR2, RICETTA_SAR2),
                    ("radio2", "radio", _RADIO2, RICETTA_RADIO2),
                    ("radio3", "radio", _RADIO3, ""),  # la ricetta di radio3 prende il posto di quella di base: _ricetta_base
+                   ("radio4", "radio", _RADIO4, RICETTA_RADIO4),
                    ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2),
                    ("segni2", "segni", _SEGNI2, RICETTA_SEGNI2))
-_ESTENSIONI_NO = {"radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
+_ESTENSIONI_NO = {"radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "radio4": _RADIO4_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
 MAX_VIVI = 2
 
@@ -1912,6 +1941,9 @@ def deittico_senza_appoggio(domanda: str, messaggi=None, fl=None) -> bool:
         # "che succede qui" con osint_intorno offerto: senza luogo lo strumento legge la vista della mappa, o dice lui di chiedere
         # la citta' (D1 q1, 9 dic: la ricetta "chiedi" vinceva e il modello non lo chiamava mai, mappa aperta su Kherson)
         if qui and not questi and "osint_intorno" in voluti:
+            return False
+        # "cosa trasmettono i radioamatori qui vicino?" ha una risposta nel piano delle bande prima di qualunque luogo (radio4, RA6)
+        if "radio4" in fl and qui and not questi and "osint_radio" in voluti and _RADIO_PIANO.search(t):
             return False
         return qui or not _elenco_mostrato(messaggi)
     except Exception:  # un aiuto: mai rompere il giro per un messaggio strano

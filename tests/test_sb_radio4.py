@@ -1,0 +1,127 @@
+"""radio4 (M9, RA4-RA8 di VERIFICA): `cosa` di osint_radio azione 'frequenze' sceglie la categoria del piano delle bande ("morse" ->
+amateur, "wwv" -> time_signal) o filtra la radiodiffusione per il codice ITU del paese ("radio francese" -> voci con "(ITU F)").
+L'esito dice sempre cosa e' stato fatto (`filtrata_per`). Senza il flag `cosa` resta ignorato come prima."""
+import json
+
+import pytest
+
+from src.agent_tools import shadowbroker_tools as T
+
+
+class Finto:
+    def __init__(self, entries):
+        self.entries = entries
+        self.chiamate = []
+
+    def comando(self, nome, args=None, timeout=None):
+        self.chiamate.append((nome, dict(args or {})))
+        return {"entries": list(self.entries), "count": len(self.entries), "total": 142, "categories": ["broadcast", "amateur"]}
+
+    comando_rapido = comando
+
+
+def _voce(i, nome=None, **k):
+    d = {"id": f"v{i}", "category": "broadcast", "name": nome or f"Stazione {i}", "range_khz": [6000, 6200], "mode": "AM",
+         "what": "onde corte", "source": "piano pubblico"}
+    d.update(k)
+    return d
+
+
+PIANO = [_voce(1, "Radio France Int. (ITU F)"), _voce(2, "BBC World Service (ITU G)"), _voce(3, "Mystery for Joy (ITU F)"),
+         _voce(4, "Radio Romania (ITU ROU)")]
+
+
+@pytest.fixture
+def r4(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3,radio4")
+
+
+def _con(monkeypatch, finto):
+    monkeypatch.setattr("src.shadowbroker.client.get_client", lambda: finto)
+    return finto
+
+
+def _run(a):
+    r = T.RadioTool().run(dict(a, azione="frequenze"), {})
+    assert r.get("exit_code") == 0, r
+    return json.loads(r["output"])
+
+
+@pytest.mark.parametrize("cosa,cat", [
+    ("morse", "amateur"), ("Morse code", "amateur"), ("radioamatori", "amateur"), ("radio amatori", "amateur"), ("CW", "amateur"),
+    ("WWV", "time_signal"), ("segnale orario", "time_signal"), ("dcf77", "time_signal"), ("ora esatta", "time_signal"),
+    ("camionisti", "cb"), ("truckers", "cb"), ("banda cb", "cb"), ("mayday", "distress"), ("naufragio", "distress"),
+    ("meteo per gli aerei", "aero_weather"), ("volmet", "aero_weather"), ("navtex", "maritime_weather"),
+])
+def test_cosa_sceglie_la_categoria_del_piano(monkeypatch, r4, cosa, cat):
+    c = _con(monkeypatch, Finto([_voce(1)]))
+    d = _run({"cosa": cosa})
+    assert c.chiamate == [("radio_band_plan", {"category": cat})]
+    assert cat in d["filtrata_per"] and cosa[:20] in d["filtrata_per"]
+
+
+def test_radio_straniera_per_paese_filtra_con_il_codice_itu(monkeypatch, r4):
+    c = _con(monkeypatch, Finto(PIANO))
+    d = _run({"cosa": "radio francese"})
+    assert c.chiamate == [("radio_band_plan", {"category": "broadcast", "limit": 100})]
+    assert [v["nome"] for v in d["voci"]] == ["Radio France Int. (ITU F)", "Mystery for Joy (ITU F)"]
+    assert d["trovate"] == 2 and "ITU F" in d["filtrata_per"]
+
+
+def test_radio_straniera_senza_voci_nel_piano_lo_dice_e_non_nega_la_trasmissione(monkeypatch, r4):
+    _con(monkeypatch, Finto(PIANO))
+    d = _run({"cosa": "radio giapponese"})
+    assert d["voci"] == [] and d["trovate"] == 0
+    assert "il piano non la copre" in d["filtrata_per"] and "non vuol dire che non trasmetta" in d["filtrata_per"]
+
+
+def test_il_filtro_per_paese_rispetta_quanti_e_da(monkeypatch, r4):
+    piano = [_voce(i, f"Radio {i} (ITU F)") for i in range(1, 8)] + [_voce(9, "Altra (ITU G)")]
+    c = _con(monkeypatch, Finto(piano))
+    d = _run({"cosa": "radio francese", "quanti": 3, "da": 2})
+    assert c.chiamate[0][1] == {"category": "broadcast", "limit": 100}  # la fetta si taglia qui, non in SB
+    assert [v["nome"] for v in d["voci"]] == ["Radio 3 (ITU F)", "Radio 4 (ITU F)", "Radio 5 (ITU F)"]
+    assert d["voci"][0]["n"] == 3 and d["trovate"] == 7 and d["da"] == 2
+
+
+def test_radio_straniera_generica_e_broadcast_senza_filtro_di_paese(monkeypatch, r4):
+    c = _con(monkeypatch, Finto(PIANO))
+    d = _run({"cosa": "radio straniere"})
+    assert c.chiamate == [("radio_band_plan", {"category": "broadcast"})]
+    assert len(d["voci"]) == 4 and "broadcast" in d["filtrata_per"]
+
+
+def test_cosa_sconosciuta_non_filtra_e_dice_le_categorie_valide(monkeypatch, r4):
+    c = _con(monkeypatch, Finto(PIANO))
+    d = _run({"cosa": "gatti"})
+    assert c.chiamate == [("radio_band_plan", {})]
+    assert "nessuna categoria" in d["filtrata_per"] and "amateur" in d["filtrata_per"]
+
+
+def test_categoria_o_frequenza_esplicite_battono_cosa(monkeypatch, r4):
+    c = _con(monkeypatch, Finto(PIANO))
+    _run({"cosa": "morse", "categoria": "cb"})
+    _run({"cosa": "morse", "freq_khz": 7030})
+    assert c.chiamate[0] == ("radio_band_plan", {"category": "cb"})
+    assert c.chiamate[1] == ("radio_band_plan", {"freq_khz": 7030.0})
+
+
+def test_senza_il_flag_cosa_resta_ignorato_come_prima(monkeypatch):
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,radio,radio3")
+    c = _con(monkeypatch, Finto(PIANO))
+    d = _run({"cosa": "morse"})
+    assert c.chiamate == [("radio_band_plan", {})]
+    assert "filtrata_per" not in d
+
+
+def test_cosa_vuota_o_con_spazi_non_cambia_nulla(monkeypatch, r4):
+    c = _con(monkeypatch, Finto(PIANO))
+    d = _run({"cosa": "   "})
+    assert c.chiamate == [("radio_band_plan", {})] and "filtrata_per" not in d
+
+
+def test_nessuna_trasmissione_nei_comandi_chiesti(monkeypatch, r4):
+    c = _con(monkeypatch, Finto(PIANO))
+    for cosa in ("morse", "radio francese", "wwv", "mayday", "gatti"):
+        _run({"cosa": cosa})
+    assert {n for n, _ in c.chiamate} == {"radio_band_plan"}

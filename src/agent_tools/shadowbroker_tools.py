@@ -1961,12 +1961,56 @@ def _ricevitori_sulla_mappa(c, voci: list, lat: float, lng: float) -> Dict[str, 
     return esito
 
 
+# radio4 (M9, RA4-RA8 di VERIFICA): `cosa` e' scritto nello schema ma `_radio_frequenze` lo ignorava, cosi' "morse" o "radio francese"
+# tornavano le prime 30 voci del piano (radiodiffusione). Con radio4 le parole dell'utente scelgono la categoria del piano e una
+# nazionalita' filtra la radiodiffusione per il codice ITU che il piano scrive nel nome ("Radio France Int. (ITU F)"). L'esito dice
+# sempre cosa e' stato fatto (`filtrata_per`), mai un filtro in silenzio.
+_COSA_CATEGORIA = (
+    ("amateur", re.compile(r"(?i)\b(?:morse|cw|radio\s*amator\w*|ham|amateur\w*|qrp|ft[48])\b")),
+    ("time_signal", re.compile(r"(?i)\b(?:wwvh?|dcf77|segnal\w*\s+orari\w*|ora\s+esatta|time\s+signals?)\b")),
+    ("cb", re.compile(r"(?i)\b(?:camionist\w+|truckers?|cb|27\s*mhz|11\s+metri|citizens?\W*band)\b")),
+    ("distress", re.compile(r"(?i)\b(?:mayday|distress|naufrag\w+|soccors\w*\s+in\s+mare|emergenz\w+\s+in\s+mare)\b")),
+    ("aero_weather", re.compile(r"(?i)\b(?:volmet|meteo\s+(?:per\s+)?(?:gli\s+)?aere\w+|aviation\s+weather)\b")),
+    ("maritime_weather", re.compile(r"(?i)\b(?:navtex|meteo\s+(?:per\s+)?(?:le\s+)?(?:navi|marin\w+)|marine\s+weather)\b")),
+)
+_COSA_PAESE = (  # (codice ITU come nel piano, parole): solo nazioni che hanno voci di radiodiffusione nel piano
+    ("F", r"franc\w+|french"), ("D", r"tedesc\w+|german\w*"), ("E", r"spagnol\w+|spagna|spanish|spain"),
+    ("G", r"ingles\w*|britannic\w+|inghilterra|regno\s+unito|british|bbc|english|uk"), ("RUS", r"russ\w+"),
+    ("CHN", r"cines\w+|cina|chin\w+"), ("J", r"giappon\w+|japan\w*"), ("TUR", r"turc\w+|turchia|turk\w+"),
+    ("USA", r"americ\w+|usa|stati\s+uniti|united\s+states"), ("POL", r"polacc\w+|polonia|polish|poland"),
+    ("UKR", r"ucrain\w+|ukrain\w+"), ("ROU", r"romen\w+|romania"), ("GRC", r"grec\w+|grecia|greek|greece"),
+    ("CVA", r"vatican\w+"), ("HOL", r"olandes\w+|olanda|dutch|netherlands"), ("IND", r"indian\w+|india"))
+_COSA_PAESE_RX = tuple((cod, re.compile(r"(?i)\b(?:" + p + r")\b")) for cod, p in _COSA_PAESE)
+_COSA_STRANIERA = re.compile(r"(?i)\b(?:radio\s+(?:straniere?|estere?|internazionali)|(?:foreign|international)\s+(?:radio|stations?)"
+                             r"|onde\s+(?:corte|medie|lunghe)|short\s*wave|broadcast\w*)\b")
+
+
+def _cosa_radio(cosa: str):
+    """(categoria, codice ITU o None, nota) per le parole `cosa` dell'utente; categoria '' = nessuna riconosciuta."""
+    for cat, rx in _COSA_CATEGORIA:
+        if rx.search(cosa):
+            return cat, None, f"cosa='{cosa}' letta come categoria '{cat}' del piano"
+    for cod, rx in _COSA_PAESE_RX:
+        if rx.search(cosa):
+            return "broadcast", cod, (f"cosa='{cosa}' letta come radiodiffusione con codice ITU {cod}: solo le voci del piano che "
+                                      f"hanno '(ITU {cod})' nel nome")
+    if _COSA_STRANIERA.search(cosa):
+        return "broadcast", None, f"cosa='{cosa}' letta come categoria 'broadcast' del piano"
+    return "", None, (f"cosa='{cosa}' non corrisponde a nessuna categoria del piano: elenco non filtrato; con una categoria "
+                      "(amateur, time_signal, cb, distress, aero_weather, maritime_weather, broadcast) l'elenco si restringe")
+
+
 def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
+    from src import harness_v7
     par: Dict[str, Any] = {}
     cat = str(a.get("categoria") or a.get("category") or "").strip()
+    freq = _radio_khz(a.get("freq_khz"))
+    nota_cosa, paese = "", None
+    cosa = _pulito(a.get("cosa"), 80)
+    if cosa and not cat and freq is None and "radio4" in harness_v7.flag():
+        cat, paese, nota_cosa = _cosa_radio(cosa)
     if cat:
         par["category"] = cat
-    freq = _radio_khz(a.get("freq_khz"))
     if freq is not None:
         par["freq_khz"] = freq
     # D3 (REVISORE #1144): il piano ha 142 voci e SB ne manda 30 per volta; senza limit/offset il resto era irraggiungibile
@@ -1977,8 +2021,21 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if da not in (None, ""):
         par["offset"] = int(_numero(da, 0, 0, 100000))
     inizio = par.get("offset", 0)
+    limite = par.get("limit", 30)
+    if paese:  # il filtro per nazione sta qui: la categoria intera (73 voci, sotto il tetto di 100) e poi la fetta chiesta
+        par.pop("offset", None)
+        par["limit"] = 100
     d = c.comando("radio_band_plan", par, timeout=20)
     d = d if isinstance(d, dict) else {}
+    if paese:
+        rx = re.compile(r"\(ITU\s+" + paese + r"\)")
+        tutte = [e for e in (d.get("entries") if isinstance(d.get("entries"), list) else [])
+                 if isinstance(e, dict) and rx.search(str(e.get("name") or ""))]
+        fetta = tutte[inizio:inizio + limite]
+        d = dict(d, entries=fetta, count=len(tutte), omitted=max(0, len(tutte) - inizio - len(fetta)),
+                 next_offset=inizio + len(fetta))
+        if not tutte:
+            nota_cosa += f". Nessuna voce del piano ha (ITU {paese}): il piano non la copre, non vuol dire che non trasmetta"
     righe = [e for e in (d.get("entries") if isinstance(d.get("entries"), list) else []) if isinstance(e, dict)]
     breve = len(righe) > _MAX_DETTAGLI_FREQUENZE
     voci = []
@@ -2017,6 +2074,8 @@ def _radio_frequenze(c, a: Dict[str, Any]) -> Dict[str, Any]:
                            "categorie": d.get("categories"), "voci": voci}
     if inizio:
         out["da"] = inizio
+    if nota_cosa:
+        out["filtrata_per"] = nota_cosa
     avviso = _avviso_rete(v["rete"] for v in voci)
     if avviso:
         out["avviso_rete"] = avviso
