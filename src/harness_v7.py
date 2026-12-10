@@ -830,18 +830,31 @@ _MERCATI = re.compile(r"(?i)\b(?:polymarket|kalshi|prediction[\s-]markets?"
 _MERCATI_NO = re.compile(r"(?i)(?:\b(?:notizie|news|articol\w+|ultime|sito|site|cos['’]\s*[eè]|what\s+is|chi\s+[eè]|who\s+(?:is|owns|runs)"
                          r"|regolament\w+|regulat\w+|legal\w*|illegal\w*|vietat\w+|bann?(?:ed)?|blocc\w+|inchiest\w+|lawsuit)\b"
                          r"|\b(?:cosa|che\s+cosa)\s+(?:è|e['’]))")
-RICETTA_MERCATI = ("- Polymarket and Kalshi quotes exist only in osint_quadro(azione='probabilita'[, tema='english keywords']). A news "
-                   "article or a web page is not a quote: never give a percentage from an article as what the market says. "
-                   "No quotes (collection off) = say so.")
+RICETTA_MERCATI = ("- Polymarket and Kalshi quotes, and the chance of a sporting or election outcome, exist only in "
+                   "osint_quadro(azione='probabilita'[, tema='english keywords']). A news article or a web page is not a quote: "
+                   "never give a percentage from an article as what the market says, and never a number of your own. "
+                   "No quotes (collection off) = say it in one sentence: prediction markets are off on this installation, "
+                   "you have no numbers and you do not invent them; you may add that the market's own site shows its live odds.")
 _NO_MERCATI = {"osint_notizie", "osint_web"}
+# U95 (VERIFICA, 10 dic): "Quanto e' probabile che il Milan vinca lo scudetto?" non nomina Polymarket ma e' la stessa domanda (la
+# probabilita' di un esito: sport, elezioni) e i mercati sono spenti per decisione di Adrian. Servono tre cose insieme (una parola di
+# probabilita', un verbo di vittoria o elezione, un evento): "probabilita' di vincere al superenalotto" o "chi ha vinto lo scudetto" no.
+_ESITO = re.compile(
+    r"(?is)^(?=.*\b(?:probabil\w*|possibilit\w+|chances?|odds|likel\w+|percentual\w+|quot[ae])\b)"
+    r"(?=.*\b(?:vinc(?:a|ano)|vincer\w*|vittoria|elett[oaie]|win(?:s|ning)?|elected|victory)\b)"
+    r"(?=.*\b(?:scudetto|serie\s+a|campionat\w+|champions|europa\s+league|coppa|mondial\w+|europe[io]|finale|torneo|elezion\w+"
+    r"|ballottaggio|referendum|presidenz\w+|president\w*|oscar|nobel|sanremo|eurovision|world\s+cup|championship|election"
+    r"|super\s*bowl|playoffs?|grand\s+prix|gran\s+premio|nba|nfl|premier\s+league|primarie|primaries|nomination|nominee)\b)")
+_ESITO_NO = re.compile(f"(?i)(?:{_MERCATI_NO.pattern[4:]})|(?:{_QUADRO2_NO.pattern[4:]})")  # (?i) fuori dalla testa non vale
 
 
 def vuole_quote_mercati(domanda: str, fl) -> bool:
-    """Flag "mercati": la domanda chiede le quote di Polymarket/Kalshi (e non la storia, la legalita' o le notizie sulla piattaforma)."""
+    """Flag "mercati": la domanda chiede le quote di Polymarket/Kalshi o la probabilita' di un esito (e non la storia, la legalita' o
+    le notizie sulla piattaforma)."""
     if "mercati" not in fl:
         return False
     t = h.pulisci(domanda)
-    return bool(_MERCATI.search(t)) and not _MERCATI_NO.search(t) and not _QUADRO2_NO.search(t)
+    return bool(_MERCATI.search(t) or _ESITO.search(t)) and not _MERCATI_NO.search(t) and not _QUADRO2_NO.search(t)
 
 
 _LUOGO = re.compile(
@@ -951,8 +964,9 @@ _ESTENSIONI_4B = (("storico3", "storico", _STORICO3, RICETTA_STORICO3),
                    ("radio3", "radio", _RADIO3, ""),  # la ricetta di radio3 prende il posto di quella di base: _ricetta_base
                    ("radio4", "radio", _RADIO4, RICETTA_RADIO4),
                    ("quadro2", "quadro", _QUADRO2, RICETTA_QUADRO2),
+                   ("mercati", "quadro", _ESITO, ""),  # U95: la probabilita' di un esito porta osint_quadro (che dice "spenti")
                    ("segni2", "segni", _SEGNI2, RICETTA_SEGNI2))
-_ESTENSIONI_NO = {"radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "radio4": _RADIO4_NO, "quadro2": _QUADRO2_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
+_ESTENSIONI_NO = {"radio2": _RADIO2_NO, "radio3": _RADIO3_NO, "radio4": _RADIO4_NO, "quadro2": _QUADRO2_NO, "mercati": _ESITO_NO}  # scarti propri dell'estensione (TV, telefonia, impianti), oltre al _NO della famiglia
 MAX_4B = 2
 MAX_VIVI = 2
 

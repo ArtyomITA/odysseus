@@ -55,12 +55,31 @@ def test_quote_dei_mercati_solo_osint_quadro(dom):
     "Chi e' il fondatore di Polymarket?",
     "Cosa dice il mio fornitore di chip?",
     "Dammi le ultime notizie dall'Ucraina",
-    "Che probabilita' ha il Milan di vincere lo scudetto?",
+    "Probabilita' di vincere al superenalotto?",
+    "Chi ha vinto lo scudetto l'anno scorso?",
+    "Notizie sulle probabilita' che il Milan vinca lo scudetto",
+    "Che probabilita' c'e' che la mia azienda vinca l'appalto?",
+    "Che probabilita' c'e' che piova domani?",
+    "Chi vincera' lo scudetto?",
 ])
 def test_altre_domande_non_toccate(dom):
     p = v7.trasforma(_payload(dom), dom, v7.flag())
     assert {"osint_notizie", "osint_web"} <= _nomi(p), dom
     assert v7.RICETTA_MERCATI not in _testo(p)
+
+
+@pytest.mark.parametrize("dom", [
+    "Quanto e' probabile che il Milan vinca lo scudetto?",  # U95
+    "Che probabilita' ha il Milan di vincere lo scudetto?",
+    "Qual e' la probabilita' che Trump vinca le elezioni?",
+    "What are the chances that Real Madrid win the Champions League?",
+    "Probabilita' che l'Italia vinca i mondiali?",
+])
+def test_probabilita_di_un_esito_solo_osint_quadro(dom):  # U95: mercati spenti, mai una percentuale da un articolo
+    p = v7.trasforma(_payload(dom), dom, v7.flag())
+    nomi = _nomi(p)
+    assert "osint_quadro" in nomi and not nomi & {"osint_notizie", "osint_web"}, (dom, nomi)
+    assert v7.RICETTA_MERCATI in _testo(p)
 
 
 def test_flag_spento_non_cambia_nulla(monkeypatch):
@@ -69,6 +88,9 @@ def test_flag_spento_non_cambia_nulla(monkeypatch):
     p = v7.trasforma(_payload(dom), dom, v7.flag())
     assert {"osint_notizie", "osint_web", "osint_quadro"} <= _nomi(p)
     assert v7.RICETTA_MERCATI not in _testo(p)
+    dom = "Quanto e' probabile che il Milan vinca lo scudetto?"
+    p = v7.trasforma(_payload(dom), dom, v7.flag())
+    assert {"osint_notizie", "osint_web"} <= _nomi(p) and v7.RICETTA_MERCATI not in _testo(p)
 
 
 def test_idempotente_ai_giri_dopo_il_primo():
