@@ -1,10 +1,11 @@
 """radio6 (LEAD #1840 / REVISORE #1842, mk2 di VERIFICA): "quanti nodi Meshtastic ci sono intorno a Odessa?" va a osint_mesh.
 
-Prima osint_mesh non era nemmeno offerto (_MESH_NO scartava i conti) e osint_radio totali leggeva near_summary, cioe' il solo flusso
-dal vivo: "0 nodi" per un posto che nella mappa pubblica ne ha. Col flag radio4: (1) i conti con una parola mesh offrono anche
-osint_mesh, con la sua coda; (2) osint_radio totali con tipo meshtastic e un luogo risponde dalla mappa dei nodi (osint_mesh) con
-una nota; (3) nei totali di tutti i tipi la riga dei Meshtastic dice "solo in diretta". Il totale del mondo resta di osint_radio.
-Spento il flag, tutto com'era.
+Prima osint_mesh non era nemmeno offerto (_MESH_NO scartava i conti) e il conto andava a osint_radio totali. Fact check di REVISORE
+#1851 (live): near_summary legge il layer unito (dal vivo + mappa) e da' lo STESSO numero di osint_mesh, ma un numero solo, senza la
+divisione dal vivo/mappa, il ponte, le eta' e l'elenco. Col flag radio4: (1) i conti con una parola mesh offrono anche osint_mesh,
+con la sua coda; (2) osint_radio totali con tipo meshtastic e un luogo risponde dalla mappa dei nodi (osint_mesh) con una nota;
+(3) nei totali di tutti i tipi la riga dei Meshtastic dice che il numero unisce dal vivo e mappa. Il totale del mondo resta di
+osint_radio. Mai una frase che insegni a non credere a uno 0 (e' lo 0 del layer unito). Spento il flag, tutto com'era.
 """
 import json
 
@@ -46,9 +47,10 @@ def test_la_coda_dei_conti_e_nella_ricetta_solo_con_radio4_e_corta():
     assert base == [v7.RICETTA_MESH] and v7.ricette_4b(["osint_mesh"], fl=BASE) == [v7.RICETTA_MESH]
     con = v7.ricette_4b(["osint_mesh"], fl=R4)
     assert con == [v7.RICETTA_MESH + v7.RICETTA_MESH2] and len(v7.RICETTA_MESH2) < 600
-    for frase in ("osint_mesh(azione='nodi'", "totale_nel_raggio", "dal_vivo", "dalla_mappa", "never 'no nodes here'",
+    for frase in ("osint_mesh(azione='nodi'", "totale_nel_raggio", "dal_vivo", "dalla_mappa", "one number", "no split",
                   "world total", "osint_radio totali"):
         assert frase in v7.RICETTA_MESH2, frase
+    assert "only the nodes heard live" not in v7.RICETTA_MESH2 and "never 'no nodes here'" not in v7.RICETTA_MESH2  # REVISORE #1851
 
 
 # ── gli strumenti ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -113,7 +115,8 @@ def test_totali_meshtastic_con_un_luogo_risponde_la_mappa_dei_nodi_con_la_nota(m
     d = _dati(_run(**a))
     assert c.nomi() == ["mesh_near"], c.nomi()  # il registro radio (near_summary) non viene letto
     assert d["totale_nel_raggio"] == 3 and d["dal_vivo"] == 1 and d["dalla_mappa"] == 2
-    assert list(d)[0] == "passato_da" and "solo i nodi sentiti in diretta" in d["passato_da"] and "totale_nel_raggio" in d["passato_da"]
+    assert list(d)[0] == "passato_da" and "insieme" in d["passato_da"] and "totale_nel_raggio" in d["passato_da"]
+    assert "conta solo i nodi sentiti in diretta" not in d["passato_da"]  # REVISORE #1851: era falso, near_summary legge il layer unito
     assert "READ ONLY" in d["leggi_cosi"]
 
 
@@ -144,14 +147,16 @@ def test_senza_radio4_totali_meshtastic_con_luogo_e_come_prima(monkeypatch):
     assert "Meshtastic row" not in d["leggi_cosi"]
 
 
-def test_totali_di_tutti_i_tipi_dice_che_i_meshtastic_sono_solo_quelli_in_diretta(monkeypatch, r4):
+def test_totali_di_tutti_i_tipi_dice_che_il_numero_unisce_dal_vivo_e_mappa_senza_dividerli(monkeypatch, r4):
     c = _con(monkeypatch, near_summary=ODESSA)
     d = _dati(_run(luogo="Odessa"))
     assert c.nomi() == ["near_summary"]
     kiwi, mesh = d["conteggi"]
     assert kiwi == "1. Ricevitori KiwiSDR: 1 entro 50 km (su 842 in tutto)"
-    assert mesh.startswith("2. Nodi Meshtastic: 0 entro 50 km (su 9049 in tutto)") and "solo i nodi sentiti in diretta" in mesh
-    assert "non dire 'nessun nodo'" in mesh and "never 'no nodes here'" in d["leggi_cosi"]
+    assert mesh.startswith("2. Nodi Meshtastic: 0 entro 50 km (su 9049 in tutto)") and "dal vivo e della mappa pubblica insieme" in mesh
+    assert "non dire 'nessun nodo'" not in mesh and "never 'no nodes here'" not in d["leggi_cosi"]  # uno 0 e' uno 0 del layer unito
+    assert "adds the nodes heard live and those of the public node map in one number" in d["leggi_cosi"]
+    assert "only the nodes heard live" not in d["leggi_cosi"]
 
 
 def test_totali_di_tutti_i_tipi_senza_radio4_non_cambia(monkeypatch):

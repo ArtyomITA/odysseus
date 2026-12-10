@@ -1932,16 +1932,19 @@ _LEGGI_RADIO = ("It counts what the loaded feeds hold, not every real antenna: s
                 + _NELLA_LINGUA)
 
 
-# radio4 (LEAD #1840, mk2 di VERIFICA): near_summary conta i Meshtastic del solo flusso dal vivo (il ponte radio), non la mappa
-# pubblica dei nodi che legge osint_mesh: "0 entro 50 km di Odessa" non vuol dire che non ce ne siano. Per i nodi vicino a un luogo
-# risponde osint_mesh; qui, se il modello chiama comunque totali con tipo meshtastic e un luogo, la risposta viene da li'.
-_SOLO_DAL_VIVO = (", solo i nodi sentiti in diretta dal ponte radio, non la mappa pubblica dei nodi: non dire 'nessun nodo' da "
-                  "questo numero")
-_LEGGI_MESH_VIVO = (" The Meshtastic row counts only the nodes heard live by the radio bridge, not the public node map: a low or "
-                    "zero number there is never 'no nodes here'. The nodes near a place are read with osint_mesh when you have it.")
-_NOTA_DA_MESH = ("osint_radio totali con tipo meshtastic e un luogo: il registro radio conta solo i nodi sentiti in diretta, i "
-                 "nodi vicino a un luogo stanno nella mappa pubblica che legge osint_mesh. Questa risposta viene da li' (azione "
-                 "'nodi'): usa 'totale_nel_raggio', 'dal_vivo' e 'dalla_mappa'.")
+# radio4 (LEAD #1840, mk2 di VERIFICA; testi corretti dopo il fact check di REVISORE #1851, misura dal vivo su Odessa, Kyiv e Firenze):
+# near_summary legge il layer "sigint" gia' unito (nodi dal vivo piu' mappa pubblica) e da' lo STESSO numero di osint_mesh, ma un
+# numero solo: senza la divisione dal vivo/mappa, senza lo stato del ponte, senza le eta' delle posizioni e senza l'elenco. Per i
+# nodi vicino a un luogo risponde osint_mesh (stesso conto, piu' campi); qui, se il modello chiama comunque totali con tipo meshtastic
+# e un luogo, la risposta viene da li'. Uno 0 e' uno 0 vero del layer unito: nessuna frase insegna a non crederci.
+_SENZA_DIVISIONE = (", nodi dal vivo e della mappa pubblica insieme, senza dire quali sono dal vivo ne' l'eta' delle posizioni "
+                    "(osint_mesh lo dice)")
+_LEGGI_MESH_UNITO = (" The Meshtastic row adds the nodes heard live and those of the public node map in one number: it does not say "
+                     "which are live, whether the radio bridge is on, how old the positions are or who they are. That split, the "
+                     "ages and the list of the nodes near a place are read with osint_mesh when you have it.")
+_NOTA_DA_MESH = ("osint_radio totali con tipo meshtastic e un luogo: il registro radio da un solo numero (nodi dal vivo e della "
+                 "mappa pubblica insieme, senza divisione ne' eta' delle posizioni). Questa risposta viene da osint_mesh (azione "
+                 "'nodi'), che li divide: usa 'totale_nel_raggio', 'dal_vivo' e 'dalla_mappa'.")
 
 
 def _totali_meshtastic_con_luogo(a: Dict[str, Any]) -> bool:
@@ -2008,11 +2011,11 @@ def _radio_totali(c, a: Dict[str, Any]) -> Dict[str, Any]:
             continue
         n_riga += 1
         righe.append(f"{n_riga}. {etichetta[k]}: {x.get('n', 0)} entro {raggio:g} km (su {x.get('of', 0)} in tutto)"
-                     + (_SOLO_DAL_VIVO if k == "meshtastic" and r4 else ""))
+                     + (_SENZA_DIVISIONE if k == "meshtastic" and r4 else ""))
     senza = [etichetta.get(k, _pulito(k, 30)) for k in (d.get("no_data") or []) if isinstance(k, str)]
     leggi = _LEGGI_RADIO
     if r4 and any(k == "meshtastic" for k in chiavi):
-        leggi += _LEGGI_MESH_VIVO
+        leggi += _LEGGI_MESH_UNITO
     return {"azione": "totali", "ambito": "luogo", "lat": lat, "lng": lng, "raggio_km": raggio, "conteggi": righe,
             "senza_dati": senza, "leggi_cosi": leggi}
 
