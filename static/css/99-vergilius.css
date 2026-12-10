@@ -193,7 +193,6 @@ body.sb-dock-active .sb-dock-grip { display: block; }
 
 /* Pulsante della barra evidenziato mentre il pannello e aperto. */
 .icon-rail-btn.rail-active { color: var(--red, #9cdef2); opacity: 1; }
-
 /* Dal 30 nov 2026 la mappa e' una finestra mobile: la chat dietro resta intera (barra compresa). */
 
 /* ```chart fences — rendered by trusted client code (charts.js + vendored
@@ -559,6 +558,16 @@ body:not(.sb-dock-active) #modo-bar .mmod { font-size: 12px; }
 }
 @media (max-width: 1500px) and (max-height: 820px) {
   body.sb-dock-active .chat-container.welcome-active:has(#ver-skill) .chat-input-bar { margin-bottom: 14vh; }
+}
+/* Calendario a 1366x768 (n.28): la griglia del mese si vedeva per meta' (211 px su 496) perche' il pannello
+   del giorno ha 240 px fissi e le celle 78 px. Con lo schermo basso il pannello parte a 150 px e le celle a 44. */
+@media (max-height: 820px) and (min-width: 769px) {
+  .cal-day { min-height: 44px; }
+  .cal-day-detail { height: var(--cal-detail-h, 150px); }
+}
+/* A 1920x1080 la griglia mancava di 11 px (485 su 496): il pannello del giorno scende da 240 a 220. */
+@media (min-height: 821px) and (max-height: 1100px) and (min-width: 769px) {
+  .cal-day-detail { height: var(--cal-detail-h, 220px); }
 }
 /* Sul telefono il benvenuto resta quello di prima: le tessere non ci stanno. */
 @media (max-width: 768px) {
