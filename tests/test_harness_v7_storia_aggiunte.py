@@ -156,3 +156,27 @@ def test_contenuto_non_testo_non_si_tocca():
          {"role": "user", "content": [{"type": "text", "text": CTX + PORTAMI}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}]
     v7.trasforma({"messages": m, "tools": v7.strumenti_fissi((), PORTAMI, m)}, PORTAMI, v7.flag())
     assert len(v7._STORIA) == 0  # un contenuto a blocchi non entra in memoria
+
+
+def _righe_log(caplog):
+    return [r.getMessage() for r in caplog.records if "storia_aggiunte" in r.getMessage()]
+
+
+def test_il_log_dice_se_la_memoria_becca(caplog):
+    """REVISORE #1760: senza prova a due turni veri, la riga di log dice dal vivo quanti messaggi di storia sono stati rimessi."""
+    caplog.set_level("INFO", logger=v7.__name__)
+    _invia(CATANIA)
+    assert _righe_log(caplog) == []  # il primo turno non ha storia: nessuna riga
+    _invia(CATANIA, PORTAMI)
+    assert "rimessi 1 su 1 messaggi utente di storia" in _righe_log(caplog)[-1]
+    v7._STORIA.clear()  # riavvio: la memoria e' vuota, la riga lo dice
+    _invia(CATANIA, PORTAMI, MALTA)
+    assert "rimessi 0 su 2 messaggi utente di storia" in _righe_log(caplog)[-1]
+
+
+def test_senza_la_flag_nessuna_riga_di_log(monkeypatch, caplog):
+    _senza(monkeypatch, "storia_aggiunte")
+    caplog.set_level("INFO", logger=v7.__name__)
+    _invia(CATANIA)
+    _invia(CATANIA, PORTAMI)
+    assert _righe_log(caplog) == []

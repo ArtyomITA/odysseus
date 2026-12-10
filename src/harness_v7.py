@@ -77,6 +77,7 @@ import datetime
 import copy
 import hashlib
 import json
+import logging
 import os
 import re
 import threading
@@ -84,6 +85,8 @@ import time
 from pathlib import Path
 
 from src import harness_p5 as h
+
+_log = logging.getLogger(__name__)
 
 # Variante scelta dal banco vero: H9 la notte del 6 dic (72/76), H10d il pomeriggio (87/88 contro 82/88 di H9, banco v3),
 # H11c la sera (H10d + confine, memoria, scrivi: banco v4 con turni PC e memoria, H11b 96/98 contro 91/98, m7 4/4),
@@ -2589,13 +2592,20 @@ def _chiavi_storia(m) -> dict:
     return out
 
 
-def _storia_rimetti(m, chiavi, k) -> None:
-    """Rimette nei messaggi utente di storia (prima dell'ultimo, k) il contenuto che avevano da ultimi."""
+def _storia_rimetti(m, chiavi, k):
+    """Rimette nei messaggi utente di storia (prima dell'ultimo, k) il contenuto che avevano da ultimi.
+    Torna (rimessi, di_storia): il log dice se la memoria becca (REVISORE #1760: senza prova a due turni veri)."""
+    rimessi = di_storia = 0
     with _STORIA_LOCK:
         for j, c in chiavi.items():
-            if k is not None and j < k and c in _STORIA and isinstance(m[j].get("content"), str):
+            if k is None or j >= k:
+                continue
+            di_storia += 1
+            if c in _STORIA and isinstance(m[j].get("content"), str):
                 m[j]["content"] = _STORIA[c]
                 _STORIA.move_to_end(c)
+                rimessi += 1
+    return rimessi, di_storia
 
 
 def _storia_ricorda(chiave, grezzo, finale) -> None:
@@ -2668,9 +2678,13 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             chiavi, k0 = _chiavi_storia(m), _turno_utente(m)
             if k0 is not None:
                 chiave_k, grezzo_k = chiavi.get(k0), m[k0].get("content")
-                _storia_rimetti(m, chiavi, k0)
-        except Exception:  # un aiuto: senza, la storia resta com'e' oggi
+                rimessi, di_storia = _storia_rimetti(m, chiavi, k0)
+                if di_storia:  # una riga a turno con storia; il primo turno non scrive nulla
+                    _log.info("[v7] storia_aggiunte: rimessi %d su %d messaggi utente di storia (memoria %d voci; senza voce = "
+                              "riavvio, storia accorciata o messaggio senza aggiunte)", rimessi, di_storia, len(_STORIA))
+        except Exception as e:  # un aiuto: senza, la storia resta com'e' oggi
             chiave_k = None
+            _log.warning("[v7] storia_aggiunte: errore, la storia resta com'e' oggi: %r", e)
     if "fresco" in fl and p.get("tool_choice") == "required" and not vuole_dato(dom):
         p.pop("tool_choice", None)
     if "tetto" in fl and p.get("max_tokens"):
