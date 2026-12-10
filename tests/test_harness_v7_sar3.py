@@ -64,6 +64,10 @@ def test_senza_verbo_lo_schema_resta_intero(dom):
     "Anomalie radar a Gaza: edifici cancellati?",
     "Quali anomalie radar a Gaza hanno eliminato i palazzi?",
     "Is there an alert on the radar for Kherson?",
+    "Quali anomalie radar sono state cancellate a Kherson?",  # REVISORE #1371: il participio plurale in -te non e' un imperativo
+    "Quali anomalie radar sono state eliminate a Kherson?",
+    "Quali anomalie radar sono state monitorate a Kherson?",
+    "Ci sono anomalie radar sorvegliate o avvisate a Kherson?",
 ])
 def test_un_sostantivo_non_e_un_verbo_e_le_anomalie_restano(dom):
     p = v7.trasforma(_payload(dom), dom, FL)
