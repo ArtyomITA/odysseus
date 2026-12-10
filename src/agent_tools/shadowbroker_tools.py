@@ -2204,8 +2204,7 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
         prossimo = d.get("next_offset") if isinstance(d.get("next_offset"), int) and not isinstance(d.get("next_offset"), bool) \
             else inizio + len(voci)
         out["altri"] = altri
-        out["come_averli"] = (f"azione='reti' again with the same luogo/raggio_km/filters and da={prossimo} (quanti up to 50), "
-                              "or narrow with rete, categoria, digitale or cifrata")
+        out["come_averli"] = _come_averli_reti(prossimo)
     fonti = []
     for s in (d.get("sources") if isinstance(d.get("sources"), list) else []):
         if not isinstance(s, dict):
@@ -2242,7 +2241,32 @@ def _radio_reti(c, a: Dict[str, Any]) -> Dict[str, Any]:
     if d.get("status"):
         out["stato"] = _pulito(d.get("status"), 30)
     out["leggi_cosi"] = _leggi_reti(fonti)
+    # D3 (T49, REVISORE #1283): _consegna taglia la CODA oltre _MAX_CARATTERI, e la coda e' la parte fissa (leggi_cosi, nota,
+    # non_coperto, avviso_rete, fonti) mentre le righe ISED pesano ~1000 car l'una. Si tolgono le righe dalla CODA finche' tutto
+    # entra, dette in 'altri' e 'come_averli' (da=): il resto fisso arriva sempre intero, quello che manca e' contato.
+    margine = len(json.dumps(a["_ambiguo"], ensure_ascii=False)) + 60 if a.get("_ambiguo") else 0  # la nota del luogo ambiguo va in testa
+    tolte = 0
+    while len(voci) > 1 and len(json.dumps(out, ensure_ascii=False, indent=1, default=str)) + margine > _MAX_CARATTERI:
+        voci.pop()
+        tolte += 1
+        out["mostrate"] = len(voci)
+        out["altri"] = max(altri, 0) + tolte
+        out["come_averli"] = _come_averli_reti(inizio + len(voci))
+        avviso = _avviso_rete(v["rete"] for v in voci)  # l'avviso vale per le righe che restano; le altre lo portano alla loro pagina
+        if avviso:
+            out["avviso_rete"] = avviso
+        else:
+            out.pop("avviso_rete", None)
+    if tolte:  # le chiavi nuove stanno al posto di sempre, non in fondo dopo leggi_cosi
+        testa = ("azione", "centro", "raggio_km", "trovate", "mostrate", "prima_dei_filtri", "reti", "da", "fatti", "avviso_rete",
+                 "altri", "come_averli")
+        out = {**{k: out[k] for k in testa if k in out}, **{k: x for k, x in out.items() if k not in testa}}
     return out
+
+
+def _come_averli_reti(da: int) -> str:
+    return (f"azione='reti' again with the same luogo/raggio_km/filters and da={da} (quanti up to 50), "
+            "or narrow with rete, categoria, digitale or cifrata")
 
 
 _AZ_MISURA = ("misura", "misure", "smeter", "s-meter")

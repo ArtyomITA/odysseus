@@ -559,3 +559,98 @@ def test_la_ricetta_dice_gruppi_di_siti_e_la_zona_non_vuota():
                                      "ci sono ripetitori radioamatori vicino a Bologna?"])
 def test_le_domande_sulle_reti_accendono_radio3(domanda):
     assert v7._RADIO3.search(domanda)
+
+
+# ── T49: il tetto di _consegna taglia la coda, la coda e' la parte fissa (D3, REVISORE #1283) ──
+
+def _pesante(i, **k):
+    """Una riga come quelle ISED/Ofcom: elenchi di frequenze lunghi (tetto di 30 per elenco)."""
+    return _riga(i, operator="Operatore con un nome molto lungo " * 3, product="Prodotto " * 12, band="banda " * 20,
+                 transmit_mhz=[150.0 + j * 0.0125 + i / 1000 for j in range(30)],
+                 receive_mhz=[155.0 + j * 0.0125 + i / 1000 for j in range(30)], **k)
+
+
+def _reti_pesanti(n=20, privata_da=None, **extra):
+    righe = [_pesante(i + 1, **({"rete": "privata"} if privata_da is not None and i >= privata_da else {})) for i in range(n)]
+    fonti = _fonti()
+    fonti[0]["note"] = "N" * 320
+    d = _reti(n, networks=righe, sources=fonti, count=n + 400, omitted=400, next_offset=n,
+              note="conti nascosti e righe senza coordinate " * 30, not_covered="X" * 420, rows_note="R" * 250)
+    d.update(extra)
+    return d
+
+
+def _json_len(d):
+    return len(json.dumps(d, ensure_ascii=False, indent=1, default=str))
+
+
+def test_reti_il_tetto_toglie_righe_dalla_coda_e_il_resto_fisso_arriva_intero(monkeypatch, r3):
+    c = _con(monkeypatch, Finto({"radio_networks_near": _reti_pesanti(20)}))
+    r = _run({"azione": "reti", "luogo": BOLOGNA})
+    assert "TAGLIATO" not in r["output"]  # niente taglio muto: tutto entra
+    d = _dati(r)
+    assert 0 < d["mostrate"] < 20 and len(d["reti"]) == d["mostrate"]
+    for k in ("leggi_cosi", "nota", "non_coperto", "righe_nota", "fonti", "completo", "in_funzione"):
+        assert k in d, k  # la parte fissa arriva sempre intera
+    assert d["nota"].startswith("conti nascosti") and len(d["nota"]) >= 1169 and d["non_coperto"] == "X" * 420  # note intere
+    assert d["fonti"][0]["nota"] == "N" * 320
+    assert [v["n"] for v in d["reti"]] == list(range(1, d["mostrate"] + 1))  # le prime, in ordine, senza buchi
+    assert d["altri"] == 400 + (20 - d["mostrate"])  # i 400 di SB piu' le righe tolte qui, mai in silenzio
+    assert f"da={d['mostrate']} " in d["come_averli"]  # la pagina dopo parte da dove ci siamo fermati
+    assert d["trovate"] == 420
+    assert c.tentativi == ["radio_networks_near"]
+
+
+def test_reti_il_tetto_si_ferma_alla_prima_riga_che_fa_entrare_tutto(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti_pesanti(20)}))
+    d = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))
+    assert _json_len(d) <= T._MAX_CARATTERI
+    # una riga in piu' non ci starebbe: non si toglie piu' del necessario (D3, cosi' non si perde un dato per niente)
+    riga = _json_len(d["reti"][-1]) + 4
+    assert _json_len(d) + riga > T._MAX_CARATTERI
+
+
+def test_reti_i_nuovi_campi_stanno_al_loro_posto_non_in_coda(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti_pesanti(20, omitted=0, count=20)}))
+    d = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))
+    chiavi = list(d)
+    assert chiavi.index("reti") < chiavi.index("altri") < chiavi.index("come_averli") < chiavi.index("fonti") < chiavi.index("leggi_cosi")
+    assert d["altri"] == 20 - d["mostrate"]  # SB non ne aveva lasciate fuori: sono solo quelle tolte qui
+
+
+def test_reti_la_seconda_pagina_tolta_riparte_dal_numero_giusto(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti_pesanti(20, next_offset=40)}))
+    d = _dati(_run({"azione": "reti", "luogo": BOLOGNA, "da": 20}))
+    assert d["da"] == 20 and d["reti"][0]["n"] == 21
+    assert f"da={20 + d['mostrate']} " in d["come_averli"]  # non il next_offset di SB (40): le righe tolte qui non si saltano
+    assert d["altri"] == 400 + (20 - d["mostrate"])
+
+
+def test_reti_l_avviso_di_rete_privata_resta_se_una_riga_mostrata_e_privata(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti_pesanti(20, privata_da=0)}))
+    d = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))
+    assert d["mostrate"] < 20 and "avviso_rete" in d and "responsabilita" in d["avviso_rete"].lower().replace("à", "a")
+
+
+def test_reti_senza_righe_private_mostrate_nessun_avviso_inventato(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti_pesanti(20)}))
+    d = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))
+    assert "avviso_rete" not in d  # righe tutte pubbliche: nessun avviso, e nessuna coda tagliata
+
+
+def test_reti_poche_righe_non_cambiano_niente(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti(2)}))
+    d = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))
+    assert d["mostrate"] == 2 and "altri" not in d and "come_averli" not in d
+    assert list(d)[:8] == ["azione", "centro", "raggio_km", "trovate", "mostrate", "prima_dei_filtri", "reti", "fonti"]
+
+
+def test_reti_il_luogo_ambiguo_in_testa_non_rimanda_il_taglio(monkeypatch, r3):
+    c = _con(monkeypatch, Finto({"radio_networks_near": _reti_pesanti(20)}))
+    a = {"azione": "reti", "luogo": BOLOGNA, "_ambiguo": "Montreal esiste anche in Francia: " * 15}
+    out = T._con_ambiguo(_run(a), a)
+    assert "TAGLIATO" not in out["output"] and out["output"].count("Montreal esiste anche") >= 1
+    assert len(out["output"]) <= T._MAX_CARATTERI
+    d = json.loads(out["output"])
+    assert "ambiguo" in d and "leggi_cosi" in d and "non_coperto" in d and d["mostrate"] < 20
+
