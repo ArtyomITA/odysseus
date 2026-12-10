@@ -526,6 +526,11 @@ body.sb-dock-active .sb-dock-grip { display: block; }
   body:not(.sb-dock-active) #welcome-screen:has(#ver-skill) { top: 14%; }
   body:not(.sb-dock-active) .chat-container.welcome-active:has(#ver-skill) .chat-input-bar { margin-bottom: calc(86vh - 534px); }
 }
+/* n.23: a 1366x768 (chat intera, 1126 px) le tessere si disponevano 4 + 2 con un buco a destra. Sotto gli 780 px
+   di altezza, con la chat larga, restano tre colonne come a 1920. */
+@media (max-height: 780px) and (min-width: 1041px) {
+  #ver-skill { grid-template-columns: repeat(3, 1fr); }
+}
 /* Mappa agganciata a destra su uno schermo medio: la chat resta stretta (443 px a 1366). Le tessere
    vanno su due colonne, senza la riga di spiegazione, la barra dei modi perde il punto e l'etichetta
    del modello (la barra era larga 645 px in 411 e usciva a sinistra sotto la barra laterale), e la
