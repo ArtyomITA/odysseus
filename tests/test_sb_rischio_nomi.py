@@ -68,6 +68,15 @@ def test_classifica_ha_il_nome_vicino_e_dice_cosa_e(monkeypatch):
     assert "nearest town of an offline list" in d["leggi_cosi"] and "NOT the region's own name" in d["leggi_cosi"]
 
 
+def test_un_punto_di_mare_non_e_in_quella_citta(monkeypatch):  # REVISORE #1354: reverse_geocoder da' la citta' piu' vicina anche a mille km
+    mare = {"alerts": _voci((30.0, -40.0)), "offset": 0, "shown": 1, "left_out": 0}  # Atlantico aperto: il geocoder risponde Ribeira Grande
+    _con(monkeypatch, Finto({"gt_top_alerts": mare}, {(30.0, -40.0): "Ribeira Grande, Azores, PT"}))
+    d = _dati(T.RischioTool().run({"azione": "classifica"}, {}))
+    assert d["top"]["alerts"][0]["vicino_a"] == "Ribeira Grande, Azores, PT"
+    t = d["leggi_cosi"]
+    assert "hundreds of km" in t and "at sea" in t and "never 'in <name>'" in t and "la citta' piu' vicina nell'elenco" in t
+
+
 def test_classifica_senza_nomi_resta_quella_di_prima(monkeypatch):
     for finto in (FintoSenzaHttp({"gt_top_alerts": CLASSIFICA}), Finto({"gt_top_alerts": CLASSIFICA}, guasto=OSError("giu'"))):
         T._NOMI_VICINI.clear()

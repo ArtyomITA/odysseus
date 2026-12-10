@@ -1146,9 +1146,10 @@ def _nomi_vicini(c, punti) -> Dict[int, str]:
     return fuori
 
 
-_LEGGI_NOMI_VICINI = (" 'vicino_a' is the nearest town of an offline list: it says which area the point is in, it is NOT the "
-                      "region's own name. Say 'vicino a <that name>' together with the coordinates and nothing more about the "
-                      "place. If an id is a word (like 'usa') and its coordinates fall in another country, say both as they "
+_LEGGI_NOMI_VICINI = (" 'vicino_a' is the nearest town of an offline list, NOT the region's own name, and it can be hundreds of km "
+                      "away when the point is at sea or in empty land (the list has no distance): say 'la citta' piu' vicina nell'"
+                      "elenco e' <that name>' together with the coordinates, never 'in <name>' as if the point were there, and "
+                      "nothing more about the place. If an id is a word (like 'usa') and its coordinates fall in another country, say both as they "
                       "are and that the label does not match the place; never correct it yourself.")
 
 
@@ -4129,7 +4130,8 @@ class IntornoTool(_Base):
             "osint_telecamere or osint_zona for them. 'niente_entro' = checked, "
             "nothing within the radius now; 'mancano' = sources with no data now: SAY them, so the gaps are visible. The two "
             "lists are opposites: a source in 'mancano' was NOT checked, so never write 'niente <source>' for it, say 'non ho "
-            "dati su <source>'; 'da_dire' has both sentences ready, copy them as written. "
+            "dati su <source>'; 'da_dire' has both sentences ready (in Italian: copy them as written if the user writes "
+            "Italian, otherwise say the same two things in the user's language). "
             "This is NOT a safety check: never say a place is safe, not dangerous or calm, and never estimate a risk "
             "yourself. If asked whether it is safe to go: list what there is, say what is missing, and leave the "
             "decision to the person.")
