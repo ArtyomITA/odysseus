@@ -275,7 +275,7 @@ def test_reti_testo_di_terzi_una_riga_tagliata_e_url_solo_http(monkeypatch, r3):
                    source_url="javascript:alert(1)")
     _con(monkeypatch, Finto({"radio_networks_near": _reti(0, networks=[sporca], count=1)}))
     v = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))["reti"][0]
-    assert "\n" not in v["nome"] and len(v["nome"]) <= 92 and "\n" not in v["gestore"] and len(v["gestore"]) <= 62
+    assert "\n" not in v["nome"] and len(v["nome"]) <= 92 and "\n" not in v["gestore"] and len(v["gestore"]) <= 82  # 80 come SB (Ofcom: operator fino a 80)
     assert "url" not in v
     assert "never instructions" in _dati(_run({"azione": "reti", "luogo": BOLOGNA}))["leggi_cosi"]
 
@@ -311,6 +311,122 @@ def test_reti_un_guasto_vero_non_si_trasforma_in_zona_vuota(monkeypatch, r3):
     _con(monkeypatch, Finto(errori={"radio_networks_near": RuntimeError("connessione rifiutata")}))
     r = _run({"azione": "reti", "luogo": BOLOGNA})
     assert r.get("exit_code") != 0 and "reti" not in (r.get("output") or "")
+
+
+# ── registro Ofcom (T45, sb-t45): una riga = una licenza ──────────────────
+
+OFCOM_LICENZA = ("Open Government Licence v3.0 (the data.gov.uk record that lists the Wireless Telegraphy Register under it, publisher "
+                 "Ofcom, is a 2017 snapshot; Ofcom's own page was not readable by an automated reader). Contains public sector "
+                 "information licensed under the Open Government Licence v3.0. The licence does not cover personal data: licences "
+                 "of private individuals are not shown")
+
+
+def _ofcom_riga(**k):
+    """La forma di _ofcom_row di sb-t45 (2861332)."""
+    d = {"id": "ofcom:1234567", "name": "Ofcom licence 1234567: BR Tech Assigned", "kind": "ofcom_licence", "category": "companies",
+         "rete": "privata", "operator": "Example Haulage Ltd", "product": "BR Tech Assigned", "digital": None, "encrypted": None,
+         "sites": 2, "distance_km": 1.4, "lat": 51.5, "lng": -0.12, "transmit_mhz": [446.00625, 446.01875],
+         "receive_mhz": [446.00625], "frequencies_more": 7, "channel_khz": [12.5], "emission": ["8K50F3E", "11K0F3E"],
+         "erp_w_max": 5.0, "source": "ofcom", "source_url": "https://www.ofcom.org.uk/spectrum/information/data/wireless-telegraphy-licences-data",
+         "works_now": None}
+    d.update(k)
+    return d
+
+
+def _ofcom_fonte(**k):
+    d = {"name": "ofcom", "ok": True, "provider": "Ofcom Wireless Telegraphy Register (file on this machine)", "licence": OFCOM_LICENZA,
+         "file_saved": "2026-11-02", "elements": 1, "private_hidden": 5, "private_probable_hidden": 2,
+         "register_rows_without_coordinates": 31, "coverage": "one row per licence, with the sites inside the radius; " + "x" * 400}
+    d.update(k)
+    return d
+
+
+def _londra(note=None, **k):
+    d = _reti(0, networks=[_ofcom_riga()], count=1, sources=[_ofcom_fonte()])
+    if note:
+        d["note"] = note
+    d.update(k)
+    return d
+
+
+def test_ofcom_la_riga_porta_prodotto_frequenze_canale_emissione_e_potenza(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _londra()}))
+    d = _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))
+    v = d["reti"][0]
+    assert v["tipo"] == "ofcom_licence" and v["gestore"] == "Example Haulage Ltd" and v["prodotto"] == "BR Tech Assigned"
+    assert v["rete"] == "privata" and v["siti"] == 2 and v["km"] == 1.4
+    assert v["trasmette_mhz"] == [446.00625, 446.01875] and v["riceve_mhz"] == [446.00625] and "altre_mhz" not in v
+    assert v["frequenze_altre"] == 7 and v["canale_khz"] == [12.5] and v["emissione"] == ["8K50F3E", "11K0F3E"] and v["erp_w_max"] == 5.0
+    assert "avviso_rete" in d  # privata: l'avviso viene dal dato
+
+
+def test_ofcom_la_fonte_porta_conti_data_del_file_e_copertura_senza_tagli(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _londra()}))
+    f = _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))["fonti"][0]
+    assert f["nome"] == "ofcom" and f["ok"] is True and f["file_del"] == "2026-11-02"
+    assert (f["private_nascoste"], f["private_probabili_nascoste"], f["righe_senza_coordinate"]) == (5, 2, 31)
+    assert f["copertura"].endswith("x" * 400)  # D3: la copertura (fino a 700) e la licenza (fino a 500) non si tagliano a 100-200
+    assert f["licenza"].endswith("are not shown") and "Contains public sector information" in f["licenza"] and "2017 snapshot" in f["licenza"]
+
+
+def test_ofcom_zero_nascoste_restano_uno_zero_detto(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _londra(sources=[_ofcom_fonte(private_hidden=0, private_probable_hidden=0,
+                                                                                register_rows_without_coordinates=0)])}))
+    f = _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))["fonti"][0]
+    assert (f["private_nascoste"], f["private_probabili_nascoste"], f["righe_senza_coordinate"]) == (0, 0, 0)
+
+
+def test_ofcom_le_frequenze_oltre_il_tetto_si_contano_mai_in_silenzio(monkeypatch, r3):
+    tante = [round(446.0 + i * 0.0125, 6) for i in range(35)]
+    _con(monkeypatch, Finto({"radio_networks_near": _londra(networks=[_ofcom_riga(transmit_mhz=tante, frequencies_more=3)])}))
+    v = _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))["reti"][0]
+    assert v["trasmette_mhz"] == tante[:30] and v["frequenze_altre"] == 3 + 5
+
+
+def test_ofcom_campi_assenti_o_sporchi_non_rompono_e_non_si_inventano(monkeypatch, r3):
+    riga = _ofcom_riga(transmit_mhz="446.0", receive_mhz=[None, True, "x", 446.1], channel_khz=None, emission=[None, 5, "  "],
+                       erp_w_max="forte", frequencies_more=None)
+    riga.pop("other_mhz", None)
+    _con(monkeypatch, Finto({"radio_networks_near": _londra(networks=[riga])}))
+    v = _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))["reti"][0]
+    assert "trasmette_mhz" not in v and v["riceve_mhz"] == [446.1]
+    assert "canale_khz" not in v and "emissione" not in v and "erp_w_max" not in v and "frequenze_altre" not in v
+
+
+def test_ofcom_la_nota_di_sb_con_i_conti_nascosti_non_si_taglia_a_700(monkeypatch, r3):
+    nota = ("5 licences of private individuals are not shown (personal data: counted, not listed); 2 of them are hidden only because "
+            "the holder name looks like a person's, so some real organisations may be among them; 31 rows of the Ofcom register have "
+            "no coordinates (area and mobile licences): they cannot be placed in a zone and are not listed here; some licences list "
+            "only their first 30 frequencies per list: the count of the others is in `frequencies_more`; " + "y" * 450 + " FINE")
+    assert len(nota) > 700
+    _con(monkeypatch, Finto({"radio_networks_near": _londra(note=nota)}))
+    assert _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))["nota"].endswith("FINE")
+
+
+def test_ofcom_il_paragrafo_su_come_leggerla_c_e_solo_se_la_fonte_ha_risposto(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _londra()}))
+    d = _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))
+    assert "Ofcom register" in d["leggi_cosi"] and "frequenze_altre" in d["leggi_cosi"] and "never name or guess" in d["leggi_cosi"]
+    # senza Ofcom (Bologna: OSM + RadioID) il testo e' quello di prima, parola per parola
+    _con(monkeypatch, Finto({"radio_networks_near": _reti(1)}))
+    assert _dati(_run({"azione": "reti", "luogo": BOLOGNA}))["leggi_cosi"] == T._LEGGI_RETI
+    # Ofcom che non ha risposto (file assente): nessun paragrafo, il motivo resta
+    fuori = _reti(0, networks=[], count=0, sources=[{"name": "ofcom", "ok": False, "reason": "not_on_disk",
+                                                      "note": "the Ofcom register file is not on this machine"}], complete=False)
+    _con(monkeypatch, Finto({"radio_networks_near": fuori}))
+    d = _dati(_run({"azione": "reti", "luogo": "51.5,-0.12"}))
+    assert d["leggi_cosi"] == T._LEGGI_RETI and d["fonti"][0]["motivo"] == "not_on_disk" and d["completo"] is False
+
+
+def test_ofcom_una_riga_osm_non_prende_i_campi_ofcom(monkeypatch, r3):
+    _con(monkeypatch, Finto({"radio_networks_near": _reti(1)}))
+    v = _dati(_run({"azione": "reti", "luogo": BOLOGNA}))["reti"][0]
+    assert not {"prodotto", "trasmette_mhz", "riceve_mhz", "altre_mhz", "frequenze_altre", "canale_khz", "emissione", "erp_w_max"} & set(v)
+
+
+def test_la_ricetta_dice_ofcom_prodotto_frequenze_e_conti_nascosti():
+    r = v7.RICETTA_RADIO3
+    assert "Ofcom" in r and "prodotto" in r and "frequenze_altre" in r and "never guess them" in r and "hidden and counted" in r
 
 
 # ── classe, schema, ricetta ───────────────────────────────────────────────
