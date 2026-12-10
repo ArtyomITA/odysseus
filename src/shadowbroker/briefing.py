@@ -986,6 +986,10 @@ def _voce_meteo(e: Dict[str, Any]) -> Dict[str, Any]:
         g = _giorno_dpc(e.get("onset"))
         if g:
             v["giorno"] = g
+            if g == "domani":
+                # vivo5/vivo5b (REVISORE #1873): col solo `dal` in ISO il 2B diceva "c'e' un'allerta" per una che parte
+                # domani; `testo` e' la riga che il modello cita, quindi la parola va li' (nelle due lingue)
+                v["testo"] = ("(da domani / starts tomorrow) " + str(v.get("testo") or "")).strip()
     return v
 
 

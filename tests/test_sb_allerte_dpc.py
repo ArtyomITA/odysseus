@@ -161,6 +161,17 @@ def test_voce_che_parte_domani_lo_dice(monkeypatch):
     assert "'domani' = starts tomorrow" in r["protezione_civile"]["giorno"]
 
 
+def test_la_voce_di_domani_porta_la_parola_nel_testo_e_le_altre_no(monkeypatch):
+    """REVISORE #1873: `giorno` da solo non bastava, il 2B citava `testo` e la data ISO e diceva "c'e' un'allerta"."""
+    _con(monkeypatch, _dpc("Liguria-A"), _dpc("Liguria-B", onset="2026-12-11T00:00:00+01:00"),
+         _dpc("Liguria-C", onset="non una data"))
+    r = B.allerte(luogo=GENOVA, raggio_km=30)
+    t = {v["zona"]: v["testo"] for v in r["allerte"]}
+    assert t["Liguria-B"] == "(da domani / starts tomorrow) " + f"{EVENTO} (zona Liguria-B)"
+    assert t["Liguria-A"] == f"{EVENTO} (zona Liguria-A)" and t["Liguria-C"] == f"{EVENTO} (zona Liguria-C)"
+    assert "domani" not in t["Liguria-A"]
+
+
 def test_il_giorno_e_quello_d_italia(monkeypatch):
     """23:30 UTC del 10/12 e' gia' l'11/12 in Italia: una zona che parte alle 00:00 italiane dell'11/12 e' di OGGI."""
     monkeypatch.setattr(B, "_ora", lambda: datetime(2026, 12, 10, 23, 30, tzinfo=timezone.utc))
