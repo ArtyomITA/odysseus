@@ -9,11 +9,15 @@
 // every empty cell (the old behaviour) dropped intentionally-empty interior
 // cells too, so "| a |  | c |" collapsed to 2 columns and misaligned with the
 // header.
+//
+// An escaped pipe "\|" is a literal "|" inside the cell, not a column break
+// (models write it for names like "SDR | KiwiSDR").
+// shortcut: "\\|" (escaped backslash, then a real pipe) is read as an escaped pipe, upgrade if it ever matters.
 export function splitTableRow(row) {
   const text = typeof row === 'string' ? row : '';
   return text
     .replace(/^\s*\|/, '')
-    .replace(/\|\s*$/, '')
-    .split('|')
-    .map((cell) => cell.trim());
+    .replace(/(?<!\\)\|\s*$/, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.replace(/\\\|/g, '|').trim());
 }

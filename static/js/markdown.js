@@ -1123,7 +1123,9 @@ export function mdToHtml(src, opts) {
 
   // Handle pipe tables
   s = s.replace(/(?:^|\n)([^\n]*\|[^\n]*\|[^\n]*)(?:\n([^\n]*\|[^\n]*\|[^\n]*))*/g, (table) => {
-    if (table.includes('___CODE_BLOCK_') || table.includes('___ALLOWED_HTML_')) return table;
+    // A link, image or autolinked URL in a cell is an ___ALLOWED_HTML_ placeholder that is restored
+    // into the cell below, like inline code: it must not turn the whole table into raw text.
+    if (table.includes('___CODE_BLOCK_')) return table;
 
     const rows = table.trim().split('\n');
     if (rows.length < 2) return table;

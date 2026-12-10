@@ -65,11 +65,13 @@ def _run_markdown_case(markdown: str, render_expr: str = "mod.mdToHtml(input)", 
           /import uiModule from ['"]\.\/ui\.js(?:[?#][^'"]*)?['"];?/,
           ''
         );
+        // Inline the REAL table-row splitter (minus its export) so the table tests
+        // exercise the shipped code, not a copy of it.
+        const tableRowSource = fs.readFileSync('./static/js/markdown/tableRow.js', 'utf8')
+          .replace(/export function /g, 'function ');
         source = source.replace(
           /import \{ splitTableRow \} from ['"]\.\/markdown\/tableRow\.js['"];/,
-          `function splitTableRow(row) {
-            return (row || '').replace(/^\\s*\\|/, '').replace(/\\|\\s*$/, '').split('|').map(c => c.trim());
-          }`
+          () => tableRowSource
         );
         // markdown.js imports the emoji-shortcode helpers relatively (issue #345),
         // which a data: URL module can't resolve. Inline the REAL helpers (minus
@@ -339,6 +341,26 @@ def test_table_cell_br_becomes_line_break_and_other_html_stays_escaped(node_avai
     assert "&lt;script&gt;" in html
     assert "<script>" not in html
     assert "onclick" not in html.replace("&lt;br onclick=z&gt;", "")
+
+
+def test_table_cell_escaped_pipe_stays_in_its_cell(node_available):
+    html = _run_markdown_case("| # | Name |\n|---|---|\n| 1 | SDR \\| KiwiSDR \\| IW2KPL |")
+
+    assert html.count("<th") == 2
+    assert html.count("<td") == 2
+    assert "SDR | KiwiSDR | IW2KPL" in html
+    assert "\\" not in html
+
+
+def test_table_cell_with_url_or_link_is_still_a_table(node_available):
+    html = _run_markdown_case(
+        "| # | URL | Site |\n|---|---|---|\n| 1 | http://milano1602.dyndns.org:8073 | [site](https://example.org/a) |"
+    )
+
+    assert "<table" in html
+    assert html.count("<td") == 3
+    assert 'href="http://milano1602.dyndns.org:8073/"' in html
+    assert "___ALLOWED_HTML_" not in html
 
 
 def test_process_with_thinking_handles_gemma4_thought_channel(node_available):
