@@ -300,15 +300,80 @@ def test_voci_oltre_tre_si_contano(avvisi):
     assert len(riga["voci"]) == 3 and riga["altre_voci"] == 6  # 5 - 3 mostrate + 4 che SB non ha mandato
 
 
-def test_il_taglio_di_consegna_non_porta_via_le_note(avvisi):
-    """Le liste vanno in fondo: se l'esito e' troppo lungo si perde la coda degli avvisi, mai il 'cosa resta fuori'."""
+def test_il_tetto_di_consegna_non_taglia_a_meta_e_dice_cosa_diventa_conteggio(avvisi):
+    """REVISORE #1551 limite 2: sotto il tetto di 21600 caratteri 'mostrati' e' quello che si legge davvero; le righe che non stanno
+    diventano conteggio in 'piu_vecchi' e lo dice, mai un taglio a meta' con le righe contate come mostrate."""
     r = Anello()
     r.scatta(60, testo="parola " * 60, matches=[{"title": "titolo lungo " * 20, "source": "x" * 100} for _ in range(5)])
     avvisi(r)
     out = _leggi(quanti=50)["output"]
-    assert "TAGLIATO" in out
+    assert "TAGLIATO" not in out and len(out) <= T._MAX_CARATTERI
+    d = json.loads(out)
+    assert 1 <= d["mostrati"] == len(d["avvisi"]) < 50 and d["nuovi"] == 60
+    assert d["avvisi"][0]["seq"] == 60 and d["voci_ridotte"] and all(len(x["voci"]) == 1 for x in d["avvisi"])
+    assert d["avvisi"][-1]["seq"] == 60 - d["mostrati"] + 1  # le righe tenute sono le piu' recenti, di fila
+    assert d["piu_vecchi"]["avvisi_totali"] == 60 - d["mostrati"]
+    assert d["ridotti_per_il_tetto"].startswith(f"{50 - d['mostrati']} of the 50 lines asked")
     for chiave in ('"leggi_cosi"', '"watchdog"', '"non_coperto"', '"piu_vecchi"'):
         assert out.index(chiave) < out.index('"avvisi": [')
+
+
+def test_prima_si_accorciano_le_voci_poi_le_righe(avvisi):
+    r = Anello()
+    r.scatta(20, matches=[{"title": "titolo " * 17, "source": "fonte " * 19, "url": "https://x/" + "a" * 100} for _ in range(5)])
+    avvisi(r)
+    d = _dati(_leggi(quanti=20))
+    assert d["mostrati"] == 20 and "ridotti_per_il_tetto" not in d and "piu_vecchi" not in d
+    assert "voci_ridotte" in d and all(len(x["voci"]) == 1 and x["altre_voci"] == 4 for x in d["avvisi"])
+
+
+def test_senza_il_tetto_nessuna_nota_di_riduzione(avvisi):
+    r = Anello()
+    r.scatta(5)
+    avvisi(r)
+    d = _dati(_leggi())
+    assert d["mostrati"] == 5 and "voci_ridotte" not in d and "ridotti_per_il_tetto" not in d
+
+
+def test_leggi_cosi_dice_dove_stanno_i_vecchi_e_la_memoria_persa_al_riavvio(avvisi):
+    r = Anello()
+    r.scatta(2)
+    avvisi(r)
+    t = _dati(_leggi())["leggi_cosi"]
+    assert "da_capo=true and quanti=50" in t and "only counted" in t and "restart" in t and "repeats" in t
+
+
+MERCATO = [{"title": "Will X happen in 2026?", "probability": 0.62, "yes_price": 0.61, "outcomePrices": "[0.61, 0.39]",
+            "volume": 1000, "url": "https://m/x"},
+           {"zzz": "forma sconosciuta", "yes_price": 0.61, "no_price": 0.39}]  # senza nome: passa dai "primi campi semplici"
+
+
+def _senza_numeri_di_mercato(testo):
+    for s in ("0.62", "0.61", "0.39", "62%", "probability", "yes_price", "outcomePrices"):
+        assert s not in testo, s
+
+
+def test_mercati_di_previsione_mai_una_percentuale(avvisi):
+    """Adrian (15:08): i mercati sono spenti su questa installazione, mai una percentuale. REVISORE #1551 limite 8."""
+    r = Anello()
+    r.scatta(1, tipo="prediction_market", testo="Market moved: Will X happen in 2026? now 62% (was 55%)", matches=MERCATO)
+    r.scatta(1, tipo="keyword", testo="Il 62% dei voti", matches=[{"title": "sondaggio al 62%", "probability": 0.62}])
+    avvisi(r)
+    d = _dati(_leggi())
+    mercato = next(x for x in d["avvisi"] if x["tipo"] == "prediction_market")
+    _senza_numeri_di_mercato(json.dumps(mercato, ensure_ascii=False))
+    assert "55%" not in json.dumps(mercato) and "OFF on this installation" in mercato["quote"]
+    assert mercato["voci"][0]["testo"].startswith('"Will X happen') and mercato["voci"][1] == {"zzz": "forma sconosciuta"}
+    altro = next(x for x in d["avvisi"] if x["tipo"] == "keyword")  # le altre sorveglianze non si toccano
+    assert "62%" in altro["avviso"] and altro["voci"][0]["probability"] == 0.62 and "quote" not in altro
+
+
+def test_mercati_di_previsione_anche_nella_situazione():
+    r = Anello()
+    r.scatta(1, tipo="prediction_market", testo="Will X happen? 62%", matches=MERCATO)
+    f = T._avvisi_situazione(ClienteFinto(r))
+    _senza_numeri_di_mercato(json.dumps(f, ensure_ascii=False))
+    assert "OFF on this installation" in f["avvisi"][0]["quote"]
 
 
 def test_sb_vecchio_ricade_sulla_coda_con_la_nota(avvisi):
