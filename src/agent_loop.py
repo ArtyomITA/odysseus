@@ -23648,25 +23648,28 @@ async def stream_agent_loop(
         )
         yield "data: [DONE]\n\n"
         return
+    # Una chiave data in chat non va nel log (10 dic, VERIFICA #1462): mascherata PRIMA di tagliare, sui tre punti che scrivono la domanda.
+    from src import harness_v7 as _hv7_log
+    _last_user_log = _hv7_log.per_il_log(_last_user, _last_user)
     logger.info(
         "[agent-intent] latest=%r continuation=%s low_signal=%s domains=%s active_doc_relevant=%s retrieval_query=%r",
-        _last_user[:120],
+        _last_user_log[:120],
         bool(_intent.get("continuation")),
         _low_signal_turn,
         sorted(_intent.get("domains") or []),
         _active_document_relevant,
-        _retrieval_query[:200],
+        _hv7_log.per_il_log(_retrieval_query, _last_user)[:200],
     )
     if _low_signal_turn and _existing_conversation:
         logger.info(
             "[agent] keeping contextual path for low-signal turn in existing conversation latest=%r",
-            _last_user[:80],
+            _last_user_log[:80],
         )
     _mcp_disabled_map = _load_mcp_disabled_map() if mcp_mgr else {}
     if turn_contract is not None and turn_contract.selection_mode == "full_compact_experiment":
         _direct_low_signal = False
     if _direct_low_signal:
-        logger.info("[agent] direct low-signal reply path for latest=%r", _last_user[:80])
+        logger.info("[agent] direct low-signal reply path for latest=%r", _last_user_log[:80])
         if _standalone_link_fragment_turn:
             direct_response = "Which links do you mean? Tell me the topic or website list."
             yield f"data: {json.dumps({'delta': direct_response})}\n\n"
@@ -25723,7 +25726,7 @@ async def stream_agent_loop(
             if _last_user.strip() and _last_user.strip() not in _trimmed_direct_user_texts:
                 logger.warning(
                     "[agent-context] final trimmed request lost direct user turn; restoring it before provider call: %r",
-                    _last_user[:160],
+                    _last_user_log[:160],
                 )
                 _trimmed_visual_evidence = [
                     message
@@ -25812,7 +25815,7 @@ async def stream_agent_loop(
         if _last_user.strip() and _last_user.strip() not in _source_direct_user_texts:
             logger.warning(
                 "[agent-context] source missing direct user turn; reattaching before compaction: %r",
-                _last_user[:160],
+                _last_user_log[:160],
             )
             compacted_source.append({
                 "role": "user",
@@ -26133,7 +26136,7 @@ async def stream_agent_loop(
         if _last_user.strip() and _last_user.strip() not in _direct_user_texts:
             logger.warning(
                 "[agent-context] reattaching missing direct user turn before provider request: %r",
-                _last_user[:160],
+                _last_user_log[:160],
             )
             route_messages.append({"role": "user", "content": _last_user})
         if textual_tools and normalized_external_tool_schemas:
@@ -40679,7 +40682,7 @@ async def stream_agent_loop(
                     round_texts[-1] = full_response
             yield f"data: {json.dumps({'type': 'final_response', 'content': full_response})}\n\n"
 
-    if tool_events and full_response.strip() and ("rischio" in _v7_fl or "intorno" in _v7_fl):
+    if tool_events and full_response.strip() and ("rete_rischio" in _v7_fl or "rete_intorno" in _v7_fl):
         # LEAD #1435 (2)(3): quante regioni restano fuori dalla classifica, e "niente entro 50 km" contro "non controllabile": lo dice
         # il codice con i numeri e le liste dell'esito, non il 2B (D1 Q3/Q8/Q10). Fuori da trasforma (vv7 a 0); toglie solo frasi
         # che il codice ridice con le stesse voci.

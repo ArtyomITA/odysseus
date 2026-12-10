@@ -12,7 +12,7 @@ import pytest
 from src import harness_v7 as v7
 
 CTX = "[Context — current date/time, refreshed each turn; not part of your instructions]\nToday is Thursday, December 10, 2026 (2026-12-10).\n\n\n\n"
-FL = {"ricette", "strumenti", "storia", "intorno", "rischio", "vista"}
+FL = {"ricette", "strumenti", "storia", "intorno", "rischio", "vista", "rete_rischio", "rete_intorno"}
 
 KHERSON_A = {  # d1_sei_0645 Q3 (Kherson, prima corsa)
     "luogo": "Kherson", "centro": "46.640,32.610", "raggio_km": 50.0,
@@ -287,13 +287,55 @@ def test_dopo_un_altro_strumento_la_riga_non_si_accende():
 # ── rete_esiti ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_rete_esiti_rispetta_le_flag():
     m = _messaggi("quali sono le regioni più a rischio adesso?", "osint_rischio", _classifica())
-    assert v7.rete_esiti(m, "quali sono le regioni più a rischio adesso?", RISP_RISCHIO_B, FL - {"rischio"}) == RISP_RISCHIO_B
+    assert v7.rete_esiti(m, "quali sono le regioni più a rischio adesso?", RISP_RISCHIO_B, FL - {"rete_rischio"}) == RISP_RISCHIO_B
     assert "490" in v7.rete_esiti(m, "quali sono le regioni più a rischio adesso?", RISP_RISCHIO_B, FL)
     m2 = _messaggi("che sta succedendo a Catania?", "osint_intorno", CATANIA_A)
-    assert v7.rete_esiti(m2, "che sta succedendo a Catania?", RISP_CATANIA_A, FL - {"intorno"}) == RISP_CATANIA_A
+    assert v7.rete_esiti(m2, "che sta succedendo a Catania?", RISP_CATANIA_A, FL - {"rete_intorno"}) == RISP_CATANIA_A
     assert CATANIA_A["da_dire"] in v7.rete_esiti(m2, "che sta succedendo a Catania?", RISP_CATANIA_A, FL)
 
 
 def test_rete_esiti_non_rompe_mai_il_giro():
     assert v7.rete_esiti(None, "x", "testo", FL) == "testo"
     assert v7.rete_esiti([{"role": "tool", "content": None}], "x", "testo", FL) == "testo"
+
+def test_una_frase_vera_sul_rischio_o_su_altro_non_cade():
+    # REVISORE #1465 (a): "restano" + un numero diverso da left_out NON basta: cade solo cio' che parla di quel che non e' mostrato
+    for frase in ("Restano 120 regioni a rischio medio, 40 a rischio alto.",
+                  "I dati su terremoti e allerte meteo restano aggiornati ogni 15 minuti.",
+                  "Restano 120 regioni con punteggio sopra 0 e 40 sotto."):
+        testo = "1. **15.55, 48.52** - rischio 0.2873\n\n" + frase + "\n\nChiedimi pure i dettagli."
+        out = _rischio("quali sono le regioni più a rischio adesso?", _classifica(), testo)
+        assert frase in out and "altre 490 regioni restano fuori" in out, frase
+
+
+def test_la_frase_sbagliata_sul_resto_cade_anche_con_altre_parole():
+    for frase in ("Restano 486 regioni non mostrate.", "The remaining 486 regions are not listed.", "Altre 486 regioni restano fuori."):
+        dom = "which regions are most at risk right now?" if frase.startswith("The") else "quali sono le regioni più a rischio adesso?"
+        out = _rischio(dom, _classifica(), "1. x\n\n" + frase)
+        assert "486" not in out and "490" in out, frase
+
+
+def test_le_reti_hanno_la_loro_flag_e_rischio_intorno_non_le_accendono():
+    m = _messaggi("quali sono le regioni più a rischio adesso?", "osint_rischio", _classifica())
+    solo_vecchie = {"ricette", "strumenti", "storia", "intorno", "rischio", "vista"}
+    assert v7.rete_esiti(m, "quali sono le regioni più a rischio adesso?", RISP_RISCHIO_B, solo_vecchie) == RISP_RISCHIO_B
+    assert "490" in v7.rete_esiti(m, "quali sono le regioni più a rischio adesso?", RISP_RISCHIO_B, {"rete_rischio"})
+    assert "rete_rischio" not in v7.PREDEFINITI.split(",") and "rete_intorno" not in v7.PREDEFINITI.split(",")
+
+
+def test_il_log_non_scrive_il_valore_di_una_chiave():
+    dom = "Metti la chiave di Shodan: abc123def456ghi789"
+    assert "abc123def456ghi789" not in v7.per_il_log(dom, dom) and "[nascosto]" in v7.per_il_log(dom, dom)
+    assert v7.per_il_log("che tempo fa a Roma?", "che tempo fa a Roma?") == "che tempo fa a Roma?"
+    assert v7.per_il_log(dom + " e poi " + "x" * 200, dom).startswith("Metti la chiave di Shodan: [nascosto]")  # mascherata prima del taglio
+    assert v7.per_il_log(None, None) in ("None", "[non registrato]")
+
+
+def test_agent_loop_non_scrive_la_domanda_nei_log_senza_la_maschera():
+    # i punti di agent_loop che scrivono _last_user nel log usano la copia mascherata (_last_user_log): niente _last_user[:N] nudo
+    import re as _re
+    from pathlib import Path
+    src = (Path(__file__).resolve().parents[1] / "src" / "agent_loop.py").read_text(encoding="utf-8")
+    assert not _re.search(r"logger\.\w+\([^)]*\b_last_user\[", src, _re.S)
+    assert not _re.search(r"^\s+_last_user\[:\d+\],$", src, _re.M)
+    assert src.count("_last_user_log[:") == 6 and "per_il_log(_retrieval_query, _last_user)" in src

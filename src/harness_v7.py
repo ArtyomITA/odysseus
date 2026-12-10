@@ -36,6 +36,9 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
   storia     (8 dic, LOTTO 0 S2, spento di default, con ricette) stato dalla storia dei messaggi: gli strumenti 4b dei due
              turni prima restano offerti (tetto 2), "la seconda"/"il terzo" risolti dall'ultima lista numerata (id), "si'/no"
              con la domanda dell'assistente nei suggerimenti
+  rete_rischio / rete_intorno  (10 dic, M9, spenti di default, vedi rete_esiti) il testo di fine turno dopo osint_rischio (quante
+             restano fuori) e osint_intorno (niente entro / non controllabile): tolgono frasi del modello, quindi D3 vuole VERIFICA
+             che misuri risposte uguali o migliori; ognuna ha la sua flag (fuori da `rischio` e `intorno`, che non le accendono)
 """
 import datetime
 import copy
@@ -296,6 +299,16 @@ def rete_chiave(domanda: str, testo: str) -> str:
     if not _CH_DOVE.search(nuovo):
         nuovo = nuovo.rstrip() + "\n\n" + FRASE_CHIAVE[lingua(h.pulisci(domanda))]
     return nuovo
+
+
+def per_il_log(testo: str, domanda: str) -> str:
+    """Il testo da scrivere nel log: il valore di una chiave data in chat mascherato (VERIFICA #1462 (1): `[agent-intent] latest=` lo
+    scriveva in chiaro). Senza flag: e' solo il log. Se la maschera fallisce il testo NON si scrive. Domande normali: testo com'e'."""
+    try:
+        v = valori_chiave(domanda)
+        return togli_valori(str(testo), v) if v else str(testo)
+    except Exception:
+        return "[non registrato]"
 
 
 def nascondi_valori_nei_messaggi(messaggi: list, valori: list) -> None:
@@ -1925,6 +1938,13 @@ _RESTA_FRASE = re.compile(r"(?i)\b(?:restan\w*|rimanent\w*|rimast\w*|non\s+(?:mo
                           r"|remain\w*|not\s+(?:shown|listed)|left\s+out)\b|\baltr[ei]\b[^.!?\n]{0,40}\bfuori\b")
 
 
+# REVISORE #1465 (a): cade solo una frase che parla di quel che NON e' sullo schermo (classifica, elenco, altre regioni) e non del
+# rischio: "Restano 120 regioni a rischio medio, 40 a rischio alto." e' un dato vero e resta, come "restano aggiornati ogni 15 minuti".
+_DEL_RESTO = re.compile(r"(?i)\b(?:region\w*|classifica\w*|list[ae]|elenc\w*|posizion\w*|altre|altri|others?|rest[oi]|rank\w*|more)\b")
+_DEL_RISCHIO = re.compile(r"(?i)\b(?:rischi\w*|risk\w*|punteggi\w*|scor[ei]\w*|livell\w*|levels?|alt[ao]|medi[ao]|bass[ao]|high|medium|low"
+                          r"|critic\w*)\b")
+
+
 def _resto_rischio(messaggi):
     """(left_out, shown, offset) dell'ultima classifica di osint_rischio del turno; (0, 0, 0) se non c'e'."""
     for t in reversed(_esiti_del_turno(messaggi)):
@@ -1943,8 +1963,8 @@ def rete_rischio(messaggi, domanda: str, testo: str) -> str:
     tn, righe = str(n), []
     for riga in str(testo).split("\n"):
         tenute = [f for f in _frasi_di_riga(riga)
-                  if not (_RESTA_FRASE.search(f) and not re.search(r"\d[.,]\d", f)
-                          and (c := re.findall(r"\b\d{2,5}\b", f)) and tn not in c)]
+                  if not (_RESTA_FRASE.search(f) and _DEL_RESTO.search(f) and not _DEL_RISCHIO.search(f)
+                          and not re.search(r"\d[.,]\d", f) and (c := re.findall(r"\b\d{2,5}\b", f)) and tn not in c)]
         if len(tenute) != len(_frasi_di_riga(riga)):
             riga = re.match(r"\s*", riga)[0] + " ".join(t.strip() for t in tenute)
             if not riga.strip():
@@ -2036,7 +2056,7 @@ def rete_esiti(messaggi, domanda: str, testo: str, fl=None) -> str:
     """Le due reti sul testo di fine turno (osint_rischio: quante restano fuori; osint_intorno: niente entro / non controllabile). Un
     aiuto: se fallisce resta il testo del modello."""
     fl = flag() if fl is None else fl
-    for flag_, rete in (("rischio", rete_rischio), ("intorno", rete_intorno)):
+    for flag_, rete in (("rete_rischio", rete_rischio), ("rete_intorno", rete_intorno)):
         if flag_ in fl:
             try:
                 testo = rete(messaggi, domanda, testo)
