@@ -55,6 +55,11 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
              fissa se nessuna domanda della conversazione (le precedenti, come `prefisso`, e quella in corso) li vuole, con le regole
              di oggi (_NAVIGA, vista_toglie_pc): niente browser_open a vuoto, lista piu' corta; quando una domanda li vuole entrano
              e restano (una rottura della cache al massimo per ingresso). Le ricette restano quelle della sola domanda
+  sar_unione (10 dic, cache, spento di default; serve con `lista_fissa` e `sar3`) l'enum dell'azione di osint_sar si restringe solo
+             se OGNI domanda della conversazione (le precedenti e quella in corso) ha un verbo sar3, alle azioni di tutte; con una
+             domanda senza verbo resta l'enum pieno. Costo: una domanda col verbo dopo una generica vede 9 azioni invece di 2-3 (la
+             riga di ricetta dice quale usare); vantaggio: lo schema di osint_sar cambia solo quando cresce l'insieme delle azioni, non a ogni
+             domanda col verbo (e al massimo fino a 9: l'enum pieno)
 """
 import datetime
 import copy
@@ -885,16 +890,24 @@ def _sar3(domanda: str):
     return None
 
 
-def _sar3_restringi(p: dict, domanda: str) -> None:
-    """Restringe l'enum dell'azione di osint_sar alle azioni del verbo (idempotente: al giro dopo e' gia' ristretto)."""
+def _sar3_restringi(p: dict, domanda: str, domande=None) -> None:
+    """Restringe l'enum dell'azione di osint_sar alle azioni del verbo (idempotente: al giro dopo e' gia' ristretto).
+    "sar_unione" (`domande` = tutte le domande della conversazione): si restringe solo se OGNI domanda ha un verbo, alle azioni di tutte;
+    appena una e' senza verbo l'enum resta pieno e non cambia piu' (uno schema per conversazione, non uno per domanda)."""
     voluto = _sar3(domanda)
     if not voluto:
         return
+    ammesse = set(voluto[0])
+    if domande:
+        altri = [_sar3(d) for d in domande]
+        if not all(altri):
+            return
+        ammesse = {a for v in altri for a in v[0]}
     for t in p.get("tools") or []:
         if _nome(t) == "osint_sar":
             az = (((t.get("function") or {}).get("parameters") or {}).get("properties") or {}).get("azione")
             if isinstance(az, dict) and isinstance(az.get("enum"), list):
-                resta = [a for a in az["enum"] if a in voluto[0]]
+                resta = [a for a in az["enum"] if a in ammesse]
                 if resta:
                     az["enum"] = resta
 # "vista" (7 dic notte, bus della mappa di ShadowBroker: get_view_state, select_entity, clear_selection, map_focus con raggio):
@@ -2647,7 +2660,13 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
     if vuole_quote_mercati(dom, fl):  # U96: prima di pulisci (righe fantasma); osint_quadro entra da ricette_4b / schemi_4b come prima
         togli(lambda n: n in _NO_MERCATI, True)
     if "sar3" in fl:  # il verbo radar decide quali azioni di osint_sar il modello puo' chiamare
-        _sar3_restringi(p, dom)
+        sar_doms = None  # "sar_unione": con la lista fissa l'enum cambia una volta per conversazione, non a ogni domanda col verbo
+        if "sar_unione" in fl and "lista_fissa" in fl and m:
+            try:
+                sar_doms = [d for d, _ in domande_precedenti(m)] + [dom]
+            except Exception:
+                sar_doms = [dom]
+        _sar3_restringi(p, dom, sar_doms)
     if "pulisci" in fl:
         s = m[0]["content"] if m and m[0].get("role") == "system" else ""
         if s:
