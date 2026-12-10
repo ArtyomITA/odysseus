@@ -193,6 +193,12 @@ body.sb-dock-active .sb-dock-grip { display: block; }
 
 /* Pulsante della barra evidenziato mentre il pannello e aperto. */
 .icon-rail-btn.rail-active { color: var(--red, #9cdef2); opacity: 1; }
+/* Barra a icone (n.35): le icone a riposo erano al 50% e quella del Cookbook al 35% (stile in linea 0.7 sopra lo 0.5
+   del pulsante, tratto 1.4): quasi invisibili sul fondo synapse. Ora 75% per tutte e il Cookbook come le altre. */
+.icon-rail-btn:not(.rail-pericolo) { opacity: .75; }
+.icon-rail-btn.rail-active, .icon-rail-btn:hover, .icon-rail-btn.active-section { opacity: 1; }
+#rail-cookbook svg { opacity: 1 !important; stroke-width: 2; }
+
 /* Dal 30 nov 2026 la mappa e' una finestra mobile: la chat dietro resta intera (barra compresa). */
 
 /* ```chart fences — rendered by trusted client code (charts.js + vendored
