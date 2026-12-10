@@ -30,7 +30,7 @@ export const THEMES = {
   light:      { bg:'#f3f5f7', fg:'#26313a', panel:'#ffffff', border:'#cbd3da', red:'#b34d5c' },
   midnight:   { bg:'#0d1117', fg:'#c9d1d9', panel:'#161b22', border:'#30363d', red:'#f85149' },
   // Spicy / fun themes
-  cyberpunk:  { bg:'#10121a', fg:'#9bdde0', panel:'#171a26', border:'#514b78', red:'#d45aa8' },
+  cyberpunk:  { bg:'#0a0a0f', fg:'#0ff0fc', panel:'#12101a', border:'#9b30ff', red:'#e040fb' },
   retrowave:  { bg:'#1a1a2e', fg:'#e94560', panel:'#16213e', border:'#533483', red:'#e94560' },
   forest:     { bg:'#1b2a1b', fg:'#a8d5a2', panel:'#142414', border:'#3d6b3d', red:'#7cb871' },
   ocean:      { bg:'#0b1a2c', fg:'#64d2ff', panel:'#091422', border:'#1e5074', red:'#4facfe' },
@@ -51,9 +51,10 @@ export const THEMES = {
   yoyo:       { bg:'#211f23', fg:'#dfdbd7', panel:'#141415', border:'#3e5146', red:'#e09d6c' },
 };
 
-// Predefinito per chi non ha ancora scelto nulla (installazione nuova).
+// Predefinito per chi non ha ancora scelto nulla (installazione nuova): il tema
+// di Adrian (cyberpunk neon). 'vergilius' e 'vergilius-chiaro' restano scelte.
 // Chi ha gia' un tema salvato in localStorage resta dov'e'.
-const DEFAULT_THEME = 'vergilius';
+const DEFAULT_THEME = 'cyberpunk';
 const THEME_DISPLAY_NAMES = { ocean: 'starfield' };
 const LS_KEY = 'odysseus-theme';
 const CUSTOM_THEMES_KEY = 'odysseus-custom-themes';
@@ -1190,16 +1191,18 @@ export function initThemeUI() {
   // Font, density, background pattern controls
   const _initFont = normalizeFont(saved && saved.font);
   const _initDensity = (saved && saved.density) || DEFAULT_DENSITY;
-  const _initPattern = (saved && saved.bgPattern) || (saved && THEME_DEFAULT_PATTERN[saved.name]) || 'none';
-  const _initEffectColor = (saved && saved.bgEffectColor) || (saved && THEME_DEFAULT_EFFECT_COLOR[saved.name]) || '';
+  // Senza tema salvato (utente nuovo) valgono gli sfondi/effetti del tema predefinito.
+  const _initName = saved ? saved.name : DEFAULT_THEME;
+  const _initPattern = (saved && saved.bgPattern) || THEME_DEFAULT_PATTERN[_initName] || 'none';
+  const _initEffectColor = (saved && saved.bgEffectColor) || THEME_DEFAULT_EFFECT_COLOR[_initName] || '';
   const _initEffectIntensity = (saved && saved.bgEffectIntensity !== undefined)
     ? saved.bgEffectIntensity
-    : (saved && THEME_DEFAULT_INTENSITY[saved.name] !== undefined ? THEME_DEFAULT_INTENSITY[saved.name] : 1);
-  const _initEffectSize = (saved && saved.bgEffectSize !== undefined) ? saved.bgEffectSize : (saved && THEME_DEFAULT_SIZE[saved.name] !== undefined ? THEME_DEFAULT_SIZE[saved.name] : 1);
-  const _initEffectSpeed = (saved && saved.bgEffectSpeed !== undefined) ? saved.bgEffectSpeed : (saved && THEME_DEFAULT_SPEED[saved.name] !== undefined ? THEME_DEFAULT_SPEED[saved.name] : 1);
+    : (THEME_DEFAULT_INTENSITY[_initName] !== undefined ? THEME_DEFAULT_INTENSITY[_initName] : 1);
+  const _initEffectSize = (saved && saved.bgEffectSize !== undefined) ? saved.bgEffectSize : (THEME_DEFAULT_SIZE[_initName] !== undefined ? THEME_DEFAULT_SIZE[_initName] : 1);
+  const _initEffectSpeed = (saved && saved.bgEffectSpeed !== undefined) ? saved.bgEffectSpeed : (THEME_DEFAULT_SPEED[_initName] !== undefined ? THEME_DEFAULT_SPEED[_initName] : 1);
   const _initFrosted = (saved && saved.frosted !== undefined)
     ? !!saved.frosted
-    : (saved && THEME_DEFAULT_FROSTED[saved.name] === true);
+    : (THEME_DEFAULT_FROSTED[_initName] === true);
   applyFontDensity(_initFont, _initDensity);
   applyBgEffectColor(_initEffectColor);
   applyBgEffectIntensity(_initEffectIntensity);
