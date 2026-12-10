@@ -80,10 +80,12 @@ def test_giorno_verde_risponde_con_la_data_non_con_non_lo_so(monkeypatch):
     r = B.allerte(luogo=MILANO, raggio_km=50)
     assert r["allerte"] == [] and r["trovate"] == 0
     pc = r["protezione_civile"]
-    assert pc["risposta"] == "nessuna allerta gialla o peggiore nel bollettino del 10/12/2026 (oggi e domani)"
+    assert pc["risposta"] == ("nessuna allerta gialla o peggiore nel bollettino del 10/12/2026 "
+                              "(copre il giorno di uscita e il successivo)")
     assert pc["zone_sul_posto"] == 0 and pc["zone_altrove"] == 0
     assert "non lo so" in pc["come"] and "yellow or worse" in pc["come"]
-    assert "today AND tomorrow" in pc["come"]  # REVISORE #1737: il bollettino copre oggi e domani
+    assert "AND the next one" in pc["come"]  # REVISORE #1737/#1745: copre il giorno di uscita e il successivo
+    assert "oggi e domani" not in pc["risposta"]  # falso fra la mezzanotte e il bollettino nuovo
     # nessuna voce DPC in tutto il livello: puo' essere verde o bollettino non letto, e lo dice
     assert "non_provato" in pc and "not proof" in pc["non_provato"]
 
@@ -92,7 +94,7 @@ def test_voce_dpc_altrove_nel_livello_toglie_il_non_provato(monkeypatch):
     _con(monkeypatch, _dpc("Sicilia-B", sud=36.8, ovest=13.0, nord=38.0, est=15.0))
     r = B.allerte(luogo=MILANO, raggio_km=50)  # la zona siciliana e' fuori dal raggio
     pc = r["protezione_civile"]
-    assert r["trovate"] == 0 and pc["risposta"].endswith("10/12/2026 (oggi e domani)") and "non_provato" not in pc
+    assert r["trovate"] == 0 and pc["risposta"].endswith("10/12/2026 " + B._COPRE.strip()) and "non_provato" not in pc
 
 
 def test_zona_lontana_resta_nell_elenco_ma_non_e_un_allerta_per_il_posto(monkeypatch):
@@ -102,7 +104,8 @@ def test_zona_lontana_resta_nell_elenco_ma_non_e_un_allerta_per_il_posto(monkeyp
     assert r["trovate"] == 1 and r["allerte"][0]["km"] > 0
     pc = r["protezione_civile"]
     assert pc["zone_sul_posto"] == 0 and pc["zone_altrove"] == 1
-    assert pc["risposta"] == "nessuna allerta gialla o peggiore nel bollettino del 10/12/2026 (oggi e domani)"
+    assert pc["risposta"] == ("nessuna allerta gialla o peggiore nel bollettino del 10/12/2026 "
+                              "(copre il giorno di uscita e il successivo)")
     assert "km 0 = the place is inside the zone" in pc["km"]
 
 
@@ -116,7 +119,7 @@ def test_a_parita_di_gravita_passa_avanti_la_voce_ufficiale(monkeypatch):
 def test_la_data_e_quella_d_italia(monkeypatch):
     monkeypatch.setattr(B, "_freschezza_sorgenti", lambda: {"weather_alerts": "2026-12-10T23:30:00"})  # UTC
     _con(monkeypatch)
-    assert B.allerte(luogo=MILANO)["protezione_civile"]["risposta"].endswith("11/12/2026 (oggi e domani)")
+    assert B.allerte(luogo=MILANO)["protezione_civile"]["risposta"].endswith("11/12/2026 " + B._COPRE.strip())
 
 
 @pytest.mark.parametrize("fr", [None, {}, {"weather_alerts": "boh"}, {"weather_alerts": ""}, "x"])
@@ -124,7 +127,7 @@ def test_senza_timbro_dice_letto_adesso(monkeypatch, fr):
     monkeypatch.setattr(B, "_freschezza_sorgenti", lambda: fr)
     _con(monkeypatch)
     assert B.allerte(luogo=MILANO)["protezione_civile"]["risposta"] == \
-        "nessuna allerta gialla o peggiore nel bollettino letto adesso (oggi e domani)"
+        "nessuna allerta gialla o peggiore nel bollettino letto adesso" + B._COPRE
 
 
 def test_fuori_dall_italia_nessuna_nota_se_non_ci_sono_voci_dpc(monkeypatch):

@@ -955,6 +955,8 @@ _FONTE_DPC = "Protezione Civile"
 # dire al modello cosa significa "nessuna voce" qui. Nizza, Lugano e Lubiana ci
 # cadono dentro: la nota lo dice (dove "non e' in Italia" basta un'altra risposta).
 _RIQUADRO_ITALIA = (35.3, 47.2, 6.5, 18.9)
+# Vero sempre, anche fra la mezzanotte e il bollettino nuovo (REVISORE #1745): "oggi e domani" no.
+_COPRE = " (copre il giorno di uscita e il successivo)"
 
 
 def _giorno_dpc(onset: Any) -> Optional[str]:
@@ -1028,7 +1030,7 @@ def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any
     sul_posto = [v for v in dpc if posto and v.get("km") == 0]
     nota: Dict[str, Any] = {
         "fonte": "Dipartimento della Protezione Civile, bollettino di criticita' idrogeologica e idraulica "
-                 "(CC BY 4.0), zone in allerta GIALLA O PEGGIO, oggi e domani",
+                 "(CC BY 4.0), zone in allerta GIALLA O PEGGIO, nel giorno di uscita e nel successivo",
         "ufficiale": "Protezione Civile entries are the OFFICIAL Italian alerts. MeteoAlarm Italia entries for the "
                      "same area are a regional, non-official copy: give the Protezione Civile one first and name "
                      "the source; do not count the two as separate alerts."}
@@ -1044,11 +1046,12 @@ def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any
         return nota
     data = _data_aggiornamento_meteo()
     nota["risposta"] = (("nessuna allerta gialla o peggiore nel bollettino del " + data) if data
-                        else "nessuna allerta gialla o peggiore nel bollettino letto adesso") + " (oggi e domani)"
+                        else "nessuna allerta gialla o peggiore nel bollettino letto adesso") + _COPRE
     nota["come"] = ("The bulletin lists only zones at yellow or worse and none covers this place: answer with the "
                     "sentence in `risposta` (name the source), never with 'non lo so' and never as if a green "
-                    "alert existed: the bulletin covers today AND tomorrow, so never say only 'today'. If the place is not in "
-                    "Italy this note does not apply.")
+                    "alert existed: the bulletin covers the day it was issued AND the next one (after midnight, "
+                    "before the new bulletin, 'today' is already its second day), so never say only 'today'. If the "
+                    "place is not in Italy this note does not apply.")
     if not any(x.get("source") == _FONTE_DPC for x in meteo):
         nota["non_provato"] = ("No Protezione Civile entry exists anywhere in the weather layer: either today is all "
                                "green, or the bulletin was not read (older ShadowBroker, failed read). The date is "
