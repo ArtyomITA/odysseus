@@ -884,8 +884,10 @@ OSINT_SCHEMI_V2: Dict[str, tuple] = {
         "sente la stazione dell'ora esatta da Roma?'); azione='sintonizza' asks the dashboard to tune ONE receiver of that list "
         "(ricevitore) to freq_khz: it only REQUESTS the tuning, the user presses TUNE IN to listen ('fammi ascoltare il meteo per gli "
         "aerei da un ricevitore vicino'); azione='reti' lists the radio networks known in a zone from open sources (OpenStreetMap, "
-        "RadioID), nearest first, each row a GROUP of sites of one kind and one operator ('che reti radio ci sono a Torino?', 'ci sono "
-        "ripetitori radioamatori vicino a me?'). Receive-only: it never transmits.")),
+        "RadioID and, when their register files are on the computer, the licence registers of the US FCC, the UK Ofcom and the "
+        "Canadian ISED: there a row is a LICENCE, always private, persons counted and not listed), nearest first, each row a GROUP of "
+        "sites of one kind and one operator ('che reti radio ci sono a Torino?', 'ci sono ripetitori radioamatori vicino a me?', "
+        "'quali reti radio private ci sono a 5 km da Houston, Texas?'). Receive-only: it never transmits.")),
     # D7a (9 dic, Adrian: tre azioni senza scheda): la telecamera aperta sul cruscotto con il suo fotogramma in mano al modello.
     "fotocamera": ("osint_telecamere", (), {
         "azione": {"type": "string", "enum": ["elenco", "apri"],
@@ -913,7 +915,8 @@ def _ritocco_radio3(f: Dict[str, Any]) -> None:
     if isinstance(az, dict):
         az["enum"] = ["ricevitori", "frequenze", "reti", "misura", "sintonizza", "scanner", "acars", "totali"]
         az["description"] = ("ricevitori=KiwiSDR receivers near a place; frequenze=the band plan (public and private networks); "
-                             "reti=the radio networks known in a zone from open sources (groups of sites, not single networks); "
+                             "reti=the radio networks known in a zone from open sources (groups of sites, not single networks; "
+                             "from the US, UK and Canadian licence registers one row is one licence); "
                              "misura=one 2-second signal level reading of a plan frequency on one receiver of that list; "
                              "sintonizza=ask the dashboard to tune one receiver of that list to a frequency (the user presses TUNE IN to listen); "
                              "scanner=feeds of public-service scanners (police, fire, rescue) near a place; "
