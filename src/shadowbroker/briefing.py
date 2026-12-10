@@ -957,6 +957,21 @@ _FONTE_DPC = "Protezione Civile"
 _RIQUADRO_ITALIA = (35.3, 47.2, 6.5, 18.9)
 
 
+def _giorno_dpc(onset: Any) -> Optional[str]:
+    """'domani' se la zona entra in allerta dopo oggi (ora d'Italia), 'oggi' se e' gia' in corso o parte oggi.
+    Il bollettino copre solo oggi e domani. None se l'inizio non si legge."""
+    d = _istante(onset)
+    if d is None:
+        return None
+    oggi = _ora()
+    try:
+        from zoneinfo import ZoneInfo
+        d, oggi = d.astimezone(ZoneInfo("Europe/Rome")), oggi.astimezone(ZoneInfo("Europe/Rome"))
+    except Exception:  # senza tzdata: date UTC, meglio di niente
+        d = d.astimezone(timezone.utc)
+    return "domani" if d.date() > oggi.date() else "oggi"
+
+
 def _voce_meteo(e: Dict[str, Any]) -> Dict[str, Any]:
     v = {"fonte": "meteo", "origine": e.get("source"), "id": e.get("_id"), "cosa": e.get("event"),
          "testo": e.get("headline"), "gravita": e.get("severity"),
@@ -966,6 +981,9 @@ def _voce_meteo(e: Dict[str, Any]) -> Dict[str, Any]:
         # La descrizione (300 caratteri) comincia con la fonte e porta l'elenco dei
         # comuni della zona: e' cio' che risponde a "c'e' un'allerta a <comune>".
         v.update({"zona": e.get("area"), "dal": e.get("onset"), "descrizione": e.get("description")})
+        g = _giorno_dpc(e.get("onset"))
+        if g:
+            v["giorno"] = g
     return v
 
 
@@ -1018,16 +1036,19 @@ def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any
         nota["zone_sul_posto"] = len(sul_posto)
         nota["zone_altrove"] = len(dpc) - len(sul_posto)
         if dpc:
+            nota["giorno"] = ("each Protezione Civile entry has `giorno`: 'oggi' = in force today, 'domani' = starts "
+                              "tomorrow: say which when you name it")
             nota["km"] = ("km 0 = the place is inside the zone (an alert FOR the place); km above 0 = another "
                           "zone that far away: name it as elsewhere, never as an alert for the place")
     if sul_posto or not in_italia:
         return nota
     data = _data_aggiornamento_meteo()
-    nota["risposta"] = ("nessuna allerta gialla o peggiore nel bollettino del " + data) if data \
-        else "nessuna allerta gialla o peggiore nel bollettino letto adesso"
+    nota["risposta"] = (("nessuna allerta gialla o peggiore nel bollettino del " + data) if data
+                        else "nessuna allerta gialla o peggiore nel bollettino letto adesso") + " (oggi e domani)"
     nota["come"] = ("The bulletin lists only zones at yellow or worse and none covers this place: answer with the "
                     "sentence in `risposta` (name the source), never with 'non lo so' and never as if a green "
-                    "alert existed. If the place is not in Italy this note does not apply.")
+                    "alert existed: the bulletin covers today AND tomorrow, so never say only 'today'. If the place is not in "
+                    "Italy this note does not apply.")
     if not any(x.get("source") == _FONTE_DPC for x in meteo):
         nota["non_provato"] = ("No Protezione Civile entry exists anywhere in the weather layer: either today is all "
                                "green, or the bulletin was not read (older ShadowBroker, failed read). The date is "
