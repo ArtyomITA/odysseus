@@ -44,8 +44,9 @@ ATTESI = {
           "radio_band_plan", "radio_networks_near", "radio_receivers_near", "radio_smeter", "set_layers", "show_article", "timemachine_config", "timemachine_list",
           "timemachine_playback", "tune_sdr", "what_changed"],
 }
-# D7a/T42: comandi con la classe qui che stanno nei rami d7a-sb e sb-t42 di SB e non ancora nel backend vivo; vuotare dopo il riavvio
-IN_ARRIVO_DA_SB = frozenset({"tune_sdr", "radio_networks_near"})
+# D7a/T42: comandi con la classe qui che stanno in rami di SB e non ancora nel backend vivo; vuotare dopo il riavvio
+# (10 dic 02:28: SB 039c57d vivo dichiara tune_sdr e radio_networks_near: vuota)
+IN_ARRIVO_DA_SB: frozenset = frozenset()
 TUTTI = [(c, cl) for cl, nomi in ATTESI.items() for c in nomi]
 SB_CANALE = Path("D:/assistenteeee/shadowbroker/backend/services/openclaw_channel.py")
 
