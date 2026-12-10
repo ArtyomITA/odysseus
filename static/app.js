@@ -2483,7 +2483,9 @@ function initializeEventListeners() {
     const TOOLBAR_HIDE_WIDTH = 160;
 	    const textarea = el('message');
 	    const inputBottom = document.querySelector('.chat-input-bottom');
-	    const _isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+	    // n.26: un PC con schermo tattile ha ontouchstart ma il puntatore e' il mouse: il suggerimento "Scorri per il piano"
+	    // e il selettore che si nasconde mentre si scrive vanno solo dove il puntatore principale e' il dito.
+	    const _isMobile = ('ontouchstart' in window || navigator.maxTouchPoints > 0) && window.matchMedia('(pointer: coarse)').matches;
 	    let _placeholderHintOn = false;
 
 	    function setComposerPlaceholder(width) {
