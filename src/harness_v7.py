@@ -39,6 +39,8 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
   rete_rischio / rete_intorno  (10 dic, M9, spenti di default, vedi rete_esiti) il testo di fine turno dopo osint_rischio (quante
              restano fuori) e osint_intorno (niente entro / non controllabile): tolgono frasi del modello, quindi D3 vuole VERIFICA
              che misuri risposte uguali o migliori; ognuna ha la sua flag (fuori da `rischio` e `intorno`, che non le accendono)
+  mesh       (11 dic, R4 corr. 9, oltre a offrire osint_mesh) accende anche `rete_mesh` in rete_esiti: i caveat di `da_dire` di
+             osint_mesh nodi ("possono essere spenti adesso", il conto a zero) in coda al testo italiano quando il modello li tace
   watch_alerts  (10 dic, D8, contratto 19 di SB, spento di default; vive dopo il quarto riavvio) osint_sorveglianza(azione='avvisi')
              legge l'anello degli avvisi del watchdog e mostra solo i NUOVI dall'ultima lettura della conversazione (cursore in
              memoria per conversazione), dice quanti ne restano e quanti sono persi; osint_situazione mostra l'ultima ora senza
@@ -1424,7 +1426,10 @@ _MESH_CONTI = re.compile(r"(?i)quant[ei]\s+(?:\w+\s+)?nodi|how\s+many\s+(?:\w+\s
 _MESH_SOLO_CODA = re.compile(r"(?!)")  # nessuna frase: la voce di _ESTENSIONI_4B porta solo la coda, il lessico e' _MESH
 RICETTA_MESH2 = (" 'How many Meshtastic nodes are there near a place' = osint_mesh(azione='nodi', luogo[, raggio_km]): read "
                  "'da_dire' in the result (the counts in the radius: live, public map, bridge) and say it in the language of the "
-                 "question, never the names of the fields. For a place, osint_radio totali "
+                 "question, never the names of the fields. The sentences of 'da_dire' are part of the answer, not decoration: say "
+                 "them verbatim (translated), with the age of the positions ('posizione vista ...'), 'possono essere spenti adesso' "
+                 "when public-map nodes are listed, 'non vuol dire che non ci sia nessuna radio' when the count is 0. An answer "
+                 "with the count and without those caveats is wrong. For a place, osint_radio totali "
                  "gives one number for the live and the map nodes together: no split, no bridge state, no ages. The world total, or "
                  "a count per radio type, is osint_radio totali (it does give the map and the live parts).")
 # (flag, strumento, si, no, ricetta): l'ordine e' la priorita' quando la domanda ne chiama piu' di due
@@ -2430,11 +2435,38 @@ def rete_intorno(messaggi, domanda: str, testo: str) -> str:
     return _con_blocco(nuovo, dire) if nuovo else dire
 
 
+# R4 (correzione 9, mk*): i caveat di da_dire di osint_mesh nodi li dice il codice, il 2B li scrive raramente
+# ("possono essere spenti adesso" 4/30 corse, Odessa "non vuol dire che non ci sia nessuna radio" 0/6).
+_MESH_CAVEAT_SPENTI = re.compile(r"(?i)possono essere spenti|pu[o'] essere spento")
+_MESH_CAVEAT_ZERO = re.compile(r"(?i)non vuol dire che non ci sia nessuna radio")
+
+
+def rete_mesh(messaggi, domanda: str, testo: str) -> str:
+    """D3 sui nodi Meshtastic (R4 corr. 9): se il testo di fine turno di una domanda italiana lascia fuori un caveat
+    che `da_dire` di osint_mesh nodi contiene ("possono essere spenti adesso" coi nodi della mappa elencati, "non vuol
+    dire che non ci sia nessuna radio" col conto a zero), la frase del codice va in coda alla lettera. Un testo che il
+    caveat ce l'ha (radice "spent"/"radio") com'e' resta com'e'. Inglese: niente appending, ci pensa RICETTA_MESH2."""
+    if lingua(domanda) != "it" or not str(testo or "").strip():
+        return testo
+    d = next((x for x in (_esito_json(t, "raggio_km", "ponte", "da_dire")
+                          for t in reversed(_esiti_del_turno(messaggi))) if x), None)
+    if not d:
+        return testo
+    dire = str(d.get("da_dire") or "")
+    nuove = []
+    for cerca, radice in ((_MESH_CAVEAT_SPENTI, r"(?i)spent"), (_MESH_CAVEAT_ZERO, r"(?i)radio")):
+        if cerca.search(dire) and not re.search(radice, testo):
+            frase = next((f.strip() for f in re.split(r"(?<=[.!?])\s+", dire) if cerca.search(f)), None)
+            if frase:
+                nuove.append(frase)
+    return _con_blocco(testo, " ".join(nuove)) if nuove else testo
+
+
 def rete_esiti(messaggi, domanda: str, testo: str, fl=None) -> str:
-    """Le due reti sul testo di fine turno (osint_rischio: quante restano fuori; osint_intorno: niente entro / non controllabile). Un
-    aiuto: se fallisce resta il testo del modello."""
+    """Le reti sul testo di fine turno (osint_rischio: quante restano fuori; osint_intorno: niente entro / non controllabile;
+    mesh: i caveat di da_dire di osint_mesh, col flag della famiglia mesh). Un aiuto: se fallisce resta il testo del modello."""
     fl = flag() if fl is None else fl
-    for flag_, rete in (("rete_rischio", rete_rischio), ("rete_intorno", rete_intorno)):
+    for flag_, rete in (("rete_rischio", rete_rischio), ("rete_intorno", rete_intorno), ("mesh", rete_mesh)):
         if flag_ in fl:
             try:
                 testo = rete(messaggi, domanda, testo)
