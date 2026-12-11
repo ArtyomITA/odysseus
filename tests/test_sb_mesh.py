@@ -129,11 +129,12 @@ def test_da_dire_kiev_i_numeri_veri_e_l_eta_delle_posizioni(mesh):
                                   bridge={"enabled": False, "running": False, "connected": False}))
     d = _dati(_esegui(luogo="Kiev", raggio_km=50))
     riga = d["da_dire"]
-    assert "Nel raggio di 50 km: 28 nodi con posizione; ne elenco 20 (1-20); gli altri 8 sono dentro il raggio e stanno nella pagina dopo: per averli, chiedi altri 8." in riga
-    assert "20 nodi della mappa pubblica, posizione vista da 24 h fa a 29 h fa: possono essere spenti adesso." in riga
+    assert "Nel raggio di 50 km: 28 nodi con posizione (0 sentiti dal vivo, 28 della mappa pubblica); ne elenco 20 (1-20); gli altri 8 sono dentro il raggio e stanno nella pagina dopo: per averli, chiedi altri 8." in riga
+    assert "Tra quelli elencati, 20 nodi della mappa pubblica, posizione vista da 24 h fa a 29 h fa: possono essere spenti adesso." in riga
     assert "Nessun nodo e' sentito dal vivo in questo momento." in riga
     assert "'da_dire'" in d["leggi_cosi"] and "never another number" in d["leggi_cosi"]
     assert list(d).index("da_dire") < list(d).index("leggi_cosi") < list(d).index("nodi") and list(d)[-1] == "nodi"
+    assert list(d)[0] == "da_dire"  # radio9 (LEAD #2097): la frase coi numeri e il perche' e' il primo campo
     assert c.comandi() == ["mesh_near"]  # una lettura sola, il numero giusto non costa un secondo giro
 
 
@@ -141,12 +142,12 @@ def test_da_dire_pagina_successiva_vivi_e_singolare(mesh):
     mesh(mesh_near=_mesh_near([_nodo(1), _nodo(2, live=False, age_min=600)], count=3, shown=2, omitted=0, offset=1,
                               count_live=1, count_map=2))
     riga = _dati(_esegui(luogo="Catania", da=1))["da_dire"]
-    assert "3 nodi con posizione; ne elenco 2 (2-3); non ce ne sono altri." in riga
-    assert "1 nodo della mappa pubblica, posizione vista 10 h fa: puo' essere spento adesso." in riga
-    assert "1 nodo sentito dal ponte radio 4 min fa." in riga
+    assert "3 nodi con posizione (1 sentiti dal vivo, 2 della mappa pubblica); ne elenco 2 (2-3); non ce ne sono altri." in riga
+    assert "Tra quelli elencati, 1 nodo della mappa pubblica, posizione vista 10 h fa: puo' essere spento adesso." in riga
+    assert "Tra quelli elencati, 1 nodo sentito dal ponte radio 4 min fa." in riga
     assert "Nessun nodo e' sentito dal vivo" not in riga
     mesh(mesh_near=_mesh_near([_nodo(1, live=False, age_min=600)], count=1, shown=1, count_live=0, count_map=1))
-    assert "Nel raggio di 50 km: 1 nodo con posizione; ne elenco 1 (1-1); non ce ne sono altri." in _dati(_esegui(luogo="Catania"))["da_dire"]
+    assert "Nel raggio di 50 km: 1 nodo con posizione (0 sentiti dal vivo, 1 della mappa pubblica); ne elenco 1 (1-1); non ce ne sono altri." in _dati(_esegui(luogo="Catania"))["da_dire"]
 
 
 def test_da_dire_senza_totale_o_senza_nodi_non_inventa(mesh):

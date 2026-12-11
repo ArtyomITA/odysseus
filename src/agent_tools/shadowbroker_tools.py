@@ -5353,7 +5353,10 @@ def _mesh_da_dire(totale, raggio, da, lista, altri, prossimo, dal_vivo_tot, dall
         km = f"{raggio:g}" if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) else str(raggio)
         resto = (f"; gli altri {altri} sono dentro il raggio e stanno nella pagina dopo: per averli, chiedi altri {altri}."
                  if altri > 0 else "; non ce ne sono altri.")
-        parti.append(f"Nel raggio di {km} km: {nodi(totale)} con posizione; ne elenco {len(lista)} ({da + 1}-{da + len(lista)}){resto}")
+        div = [f"{n} {t}" for n, t in ((dal_vivo_tot, "sentiti dal vivo"), (dalla_mappa_tot, "della mappa pubblica"))
+               if isinstance(n, int) and not isinstance(n, bool)]  # i conti di TUTTO il raggio, non della pagina
+        parti.append(f"Nel raggio di {km} km: {nodi(totale)} con posizione" + (f" ({', '.join(div)})" if len(div) == 2 else "")
+                     + f"; ne elenco {len(lista)} ({da + 1}-{da + len(lista)}){resto}")
     eta = {"live": [], "mappa": []}
     for n in lista:
         try:
@@ -5362,10 +5365,10 @@ def _mesh_da_dire(totale, raggio, da, lista, altri, prossimo, dal_vivo_tot, dall
             pass
     if eta["mappa"]:
         uno = len(eta["mappa"]) == 1
-        parti.append(f"{nodi(len(eta['mappa']))} della mappa pubblica, posizione vista {periodo(eta['mappa'])}: "
+        parti.append(f"Tra quelli elencati, {nodi(len(eta['mappa']))} della mappa pubblica, posizione vista {periodo(eta['mappa'])}: "
                      f"{'puo' + chr(39) + ' essere spento' if uno else 'possono essere spenti'} adesso.")
     if eta["live"]:
-        parti.append(f"{nodi(len(eta['live']))} {'sentito' if len(eta['live']) == 1 else 'sentiti'} dal ponte radio "
+        parti.append(f"Tra quelli elencati, {nodi(len(eta['live']))} {'sentito' if len(eta['live']) == 1 else 'sentiti'} dal ponte radio "
                      f"{periodo(eta['live'])}.")
     if dal_vivo_tot == 0:
         parti.append("Nessun nodo e' sentito dal vivo in questo momento.")
@@ -5513,7 +5516,7 @@ class MeshTool(_Base):
         riga = _mesh_da_dire(totale, raggio_usato, da, lista, altri, prossimo, r.get("count_live"), r.get("count_map"),
                              fuori["ponte"])
         if riga:  # D3 (LEAD #1793): i numeri e le eta' veri li scrive il codice, il modello li copia
-            fuori["da_dire"] = riga
+            fuori = {"da_dire": riga, **fuori}  # radio9 (LEAD #2097): la frase coi numeri e il perche' e' il PRIMO campo
             leggi += (" 'da_dire' has the exact counts and the age of the positions: say them as written, in the language of "
                       "the user (translate it if the user does not write Italian), never another number such as the length of "
                       "the list, and never the names of the fields of this result.")
