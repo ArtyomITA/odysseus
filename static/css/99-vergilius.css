@@ -591,3 +591,17 @@ h2 .memory-count, h4 .memory-count { font-size: max(10.5px, 0.6em) !important; }
   .ver-tess, .chat-top-bar::after, #modo-bar .mchip[data-modo][aria-pressed] { transition: none; }
   .ver-tess:hover { transform: none; }
 }
+
+/* Tabelle nei messaggi della chat (VETRINA #2142 p.3, LEAD #2148): una tabella piu' larga della colonna scorre in orizzontale. */
+@property --tab-sfuma-sx { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --tab-sfuma-dx { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes tab-sfuma { from { --tab-sfuma-sx: 0px; --tab-sfuma-dx: 40px; } to { --tab-sfuma-sx: 40px; --tab-sfuma-dx: 0px; } }
+.msg table {
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent, #bd93f9) transparent;
+  /* il bordo con altro da vedere sfuma, e sfuma solo mentre c'e' altro da vedere (Chrome 115+; altrove resta lo scorrimento) */
+  animation: tab-sfuma linear both;
+  animation-timeline: scroll(self inline);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-sfuma-sx), #000 calc(100% - var(--tab-sfuma-dx)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-sfuma-sx), #000 calc(100% - var(--tab-sfuma-dx)), transparent 100%);
+}
