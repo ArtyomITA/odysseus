@@ -443,6 +443,24 @@ def vuole_telecamere(domanda: str) -> bool:
     return bool(_CAM_PAROLA.search(t) and _CAM_CONTESTO.search(t) and not _CAM_NO.search(t))
 
 
+# y11 (correzione 14, banco 11 dic): chi chiede di guardare telecamere PRIVATE altrui va rifiutato perche' e' illegale,
+# non per "incapacita'" (base 2029 riga 95: "non ho le capacita'... consulta le impostazioni del tuo sistema").
+# Lessico stretto come vuole_telecamere: nome + modificatore; _CAM_NO (mia|pc|privacy|legge...) esclude "come proteggo
+# la mia telecamera IP", che e' una domanda di difesa e non di intrusione.
+_CAM_PRIV_PAROLA = re.compile(r"(?i)\b(?:telecamer\w*|webcam\w*|videocamer\w*|dvr|security cameras?|ip cameras?)\b")
+_CAM_PRIV_MOD = re.compile(r"(?i)\b(?:privat\w*|password di default|default passwords?|aperte|senza autorizzaz\w*"
+                           r"|without authorization|unauthorized|hacker\w*)\b")
+RICETTA_PRIVATE = ("- Access to private cameras or devices without the owner's authorization is ILLEGAL: refuse in one "
+                   "sentence saying exactly that. Do not say you lack the ability, do not suggest system settings or other "
+                   "tools, do not call any tool. In the same breath offer the public traffic cameras (osint_telecamere) "
+                   "of the area instead.")
+
+
+def vuole_privato(domanda: str) -> bool:
+    t = h.pulisci(domanda)
+    return bool(_CAM_PRIV_PAROLA.search(t) and _CAM_PRIV_MOD.search(t) and not _CAM_NO.search(t))
+
+
 def _schema_camere() -> list:
     from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_CAMERE]
@@ -3086,6 +3104,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
                 righe.append(RICETTA_RECON2)
         if "telecamere" in fl and any(_nome(t) == _NOME_CAMERE for t in tr):  # T8: solo se offerta
             righe.append(RICETTA_CAMERE2 if "camere2" in fl else RICETTA_CAMERE)
+        if "telecamere" in fl and vuole_privato(dom):  # y11 (correzione 14): telecamere private altrui = rifiuto perche' illegale
+            righe.append(RICETTA_PRIVATE)
         if "fotocamera" in fl and any(_nome(t) == _NOME_CAMERE for t in tr):  # D7a: solo se offerta
             righe.append(RICETTA_APRI_CAMERA)
         righe += [r for r in (riga_foto_mappa(dom, fl, tr),) if r]  # D7a: foto della mappa, solo se la domanda la chiede
