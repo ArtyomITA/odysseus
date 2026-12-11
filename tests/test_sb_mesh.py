@@ -82,12 +82,13 @@ def test_nodi_vivi_e_della_mappa_con_le_due_eta(mesh):
     c = mesh(mesh_near=_mesh_near([_nodo(1), _nodo(2, live=False, hardware="TBEAM", role="CLIENT")]))
     d = _dati(_esegui(luogo="Catania"))
     assert c.chiamate == [("mesh_near", {"lat": 37.5, "lng": 15.1, "limit": 20, "offset": 0})]  # nessun raggio inventato
-    assert d["totale_nel_raggio"] == 2 and d["dal_vivo"] == 1 and d["dalla_mappa"] == 1 and d["mostrati"] == 2
-    assert d["altri"] == 0 and "per_gli_altri" not in d and d["mondo"] == {"totale": 40000, "dal_vivo": 900, "dalla_mappa": 39100}
+    assert d["nodi nel raggio"] == 2 and d["sentiti dal vivo"] == 1 and d["dalla mappa pubblica"] == 1 and d["mostrati"] == 2
+    assert d["altri"] == 0 and "per_gli_altri" not in d
+    assert d["mondo"] == {"nodi in tutto": 40000, "sentiti dal vivo": 900, "dalla mappa pubblica": 39100}
     vivo, mappa = d["nodi"]
-    assert vivo["fonte"] == "dal_vivo" and vivo["sentito"] == "4 min fa" and "posizione_vista" not in vivo
+    assert vivo["fonte"] == "ponte radio" and vivo["sentito"] == "4 min fa" and "posizione vista" not in vivo
     assert vivo["regione"] == '"EU_868"' and vivo["root"] == '"msh/EU_868/IT"' and vivo["canale"] == '"LongFast"'
-    assert mappa["fonte"] == "mappa" and mappa["posizione_vista"] == "10 h fa" and "sentito" not in mappa
+    assert mappa["fonte"] == "mappa pubblica" and mappa["posizione vista"] == "10 h fa" and "sentito" not in mappa
     assert mappa["hardware"] == "TBEAM" and mappa["ruolo"] == "CLIENT" and "regione" not in mappa
     assert [n["n"] for n in d["nodi"]] == [1, 2] and d["ponte"]["stato"] == "collegato"
     assert d["nota_testi"] == NOTE_TESTI and d["non_coperto"] == FUORI and d["mappa_scaricata"] == "2026-12-10T07:30:00Z"
@@ -107,7 +108,7 @@ def test_pagine_il_resto_si_chiede_con_gli_stessi_argomenti(mesh):
     c = mesh(mesh_near=_mesh_near(nodi, count=9, shown=3, omitted=6, next_offset=3))
     d = _dati(_esegui(luogo="Catania", limite=3, raggio_km=80))
     assert c.chiamate[0][1]["radius_km"] == 80 and c.chiamate[0][1]["limit"] == 3
-    assert d["totale_nel_raggio"] == 9 and d["mostrati"] == 3 and d["altri"] == 6
+    assert d["nodi nel raggio"] == 9 and d["mostrati"] == 3 and d["altri"] == 6
     assert d["per_gli_altri"] == {"azione": "nodi", "luogo": "Catania", "raggio_km": 50, "da": 3, "limite": 3}
     assert "ci sono altri 6 nodi" in d["leggi_cosi"] and "Never describe the area from the shown part alone" in d["leggi_cosi"]
     c.risposte["mesh_near"] = _mesh_near([], count=9, shown=0, omitted=0, offset=30)
@@ -118,7 +119,7 @@ def test_pagine_il_resto_si_chiede_con_gli_stessi_argomenti(mesh):
 def test_numeri_dopo_la_prima_pagina_proseguono(mesh):
     mesh(mesh_near=_mesh_near([_nodo(7), _nodo(8)], count=12, shown=2, omitted=3, offset=7))
     d = _dati(_esegui(luogo="Catania", da=7))
-    assert [n["n"] for n in d["nodi"]] == [8, 9] and d["da"] == 7 and d["per_gli_altri"]["da"] == 9
+    assert [n["n"] for n in d["nodi"]] == [8, 9] and "da" not in d and d["per_gli_altri"]["da"] == 9
 
 
 def test_da_dire_kiev_i_numeri_veri_e_l_eta_delle_posizioni(mesh):
@@ -128,7 +129,7 @@ def test_da_dire_kiev_i_numeri_veri_e_l_eta_delle_posizioni(mesh):
                                   bridge={"enabled": False, "running": False, "connected": False}))
     d = _dati(_esegui(luogo="Kiev", raggio_km=50))
     riga = d["da_dire"]
-    assert "Nel raggio di 50 km: 28 nodi con posizione; ne elenco 20 (1-20); gli altri 8 si leggono con da=20." in riga
+    assert "Nel raggio di 50 km: 28 nodi con posizione; ne elenco 20 (1-20); gli altri 8 si leggono nella pagina dopo." in riga
     assert "20 nodi della mappa pubblica, posizione vista da 24 h fa a 29 h fa: possono essere spenti adesso." in riga
     assert "Nessun nodo e' sentito dal vivo in questo momento." in riga
     assert "'da_dire'" in d["leggi_cosi"] and "never another number" in d["leggi_cosi"]
@@ -354,3 +355,30 @@ def test_connetti_la_mesh_offre_lo_strumento_che_dice_di_no(monkeypatch):
 def test_congelate_col_flag_acceso_non_cambiano(monkeypatch):
     cambiate = [d for d in CONGELATE if _nomi(monkeypatch, BASE, d) != _nomi(monkeypatch, BASE + ",mesh", d)]
     assert cambiate == []
+
+
+NOMI_INTERNI = ("dal_vivo", "dalla_mappa", "totale_nel_raggio", "posizione_vista")
+
+
+def test_zero_nodi_la_riga_da_dire_c_e_sempre_con_i_conti_e_il_ponte(mesh):
+    """radio9 (11 dic): a lista vuota (Odessa) non c'era 'da_dire' e il 2B ricopiava i nomi dei campi ('dal_vivo = 0')."""
+    mesh(mesh_near=_mesh_near([], count=0, shown=0, omitted=0, count_live=0, count_map=0, bridge={"enabled": False}))
+    d = _dati(_esegui(luogo="Catania"))
+    riga = d["da_dire"]
+    assert "Nel raggio di 50 km: 0 nodi con posizione (0 sentiti dal vivo, 0 della mappa pubblica)." in riga
+    assert "Non vuol dire che non ci sia nessuna radio" in riga and "Ponte radio: spento" in riga
+    assert d["nodi"] == [] and d["nodi nel raggio"] == 0 and list(d).index("da_dire") < list(d).index("leggi_cosi")
+    assert "'da_dire'" in d["leggi_cosi"] and "never the names of the fields" in d["leggi_cosi"]
+
+
+@pytest.mark.parametrize("nodi,extra", [([], dict(count=0, shown=0, omitted=0, count_live=0, count_map=0)),
+                                        ([_nodo(1), _nodo(2, live=False)], {}),
+                                        ([_nodo(i, live=False) for i in range(1, 21)], dict(count=28, shown=20, omitted=8, count_live=0,
+                                                                                         count_map=28, next_offset=20))])
+def test_il_testo_che_il_modello_legge_non_ha_i_nomi_interni(mesh, nodi, extra):
+    """Nessun nome interno snake_case dei conti: ne' nelle chiavi ne' nelle frasi (chiavi e valori sono parole di una frase)."""
+    mesh(mesh_near=_mesh_near(nodi, **extra))
+    out = _esegui(luogo="Catania", raggio_km=50)["output"]
+    for nome in NOMI_INTERNI:
+        assert nome not in out, nome
+    assert '"da":' not in out.split('"per_gli_altri"')[0]  # l'offset sta solo negli argomenti della pagina dopo

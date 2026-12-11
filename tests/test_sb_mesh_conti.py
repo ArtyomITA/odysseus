@@ -47,7 +47,7 @@ def test_la_coda_dei_conti_e_nella_ricetta_solo_con_radio4_e_corta():
     assert base == [v7.RICETTA_MESH] and v7.ricette_4b(["osint_mesh"], fl=BASE) == [v7.RICETTA_MESH]
     con = v7.ricette_4b(["osint_mesh"], fl=R4)
     assert con == [v7.RICETTA_MESH + v7.RICETTA_MESH2] and len(v7.RICETTA_MESH2) < 600
-    for frase in ("osint_mesh(azione='nodi'", "totale_nel_raggio", "dal_vivo", "dalla_mappa", "one number", "no split",
+    for frase in ("osint_mesh(azione='nodi'", "'da_dire'", "never the names of the fields", "one number", "no split",
                   "world total", "osint_radio totali", "For a place", "it does give the map and the live parts"):
         assert frase in v7.RICETTA_MESH2, frase  # REVISORE #1856 (4): il totale del mondo la divisione la da'
     assert "only the nodes heard live" not in v7.RICETTA_MESH2 and "never 'no nodes here'" not in v7.RICETTA_MESH2  # REVISORE #1851
@@ -114,8 +114,8 @@ def test_totali_meshtastic_con_un_luogo_risponde_la_mappa_dei_nodi_con_la_nota(m
     c = _con(monkeypatch, mesh_near=_mesh_near([_nodo(1), _nodo(2), _nodo(3, live=True)]), near_summary=ODESSA)
     d = _dati(_run(**a))
     assert c.nomi() == ["mesh_near"], c.nomi()  # il registro radio (near_summary) non viene letto
-    assert d["totale_nel_raggio"] == 3 and d["dal_vivo"] == 1 and d["dalla_mappa"] == 2
-    assert list(d)[0] == "passato_da" and "insieme" in d["passato_da"] and "totale_nel_raggio" in d["passato_da"]
+    assert d["nodi nel raggio"] == 3 and d["sentiti dal vivo"] == 1 and d["dalla mappa pubblica"] == 2
+    assert list(d)[0] == "passato_da" and "insieme" in d["passato_da"] and "'da_dire'" in d["passato_da"]
     assert "conta solo i nodi sentiti in diretta" not in d["passato_da"]  # REVISORE #1851: era falso, near_summary legge il layer unito
     assert "READ ONLY" in d["leggi_cosi"]
 
@@ -167,7 +167,7 @@ def test_totali_di_tutti_i_tipi_senza_radio4_non_cambia(monkeypatch):
 
 
 def test_la_nota_va_in_testa_anche_se_l_esito_e_tagliato_e_un_errore_resta_tale():
-    tagliato = {"output": '{"totale_nel_raggio": 9\n… TAGLIATO', "exit_code": 0}
+    tagliato = {"output": '{"nodi nel raggio": 9\n… TAGLIATO', "exit_code": 0}
     r = T._con_nota_da_mesh(tagliato)
     assert r["output"].startswith("passato_da: ") and r["output"].endswith(tagliato["output"]) and r["exit_code"] == 0
     errore = {"error": "osint_mesh: ShadowBroker non raggiungibile", "exit_code": 1}
