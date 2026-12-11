@@ -5427,13 +5427,30 @@ def _mesh_ponte(b: Any) -> Dict[str, Any]:
     return fuori
 
 
+def _mesh_pagina_dopo(prossimo: int, limite: int) -> Dict[str, Any]:
+    """Gli argomenti per la pagina dopo: 'pagina' (un numero che si puo' anche dire) quando la pagina dopo parte esattamente dove
+    finisce una pagina intera; altrimenti l'offset esatto 'da' (D3: mai saltare delle voci per far tornare un numero di pagina)."""
+    return {"pagina": prossimo // limite + 1} if limite > 0 and prossimo > 0 and prossimo % limite == 0 else {"da": prossimo}
+
+
+# radio9 (LEAD #2133, REVISORE #2132): ShadowBroker scrive "4 more nodes match and are not in this answer: ask again with offset=20
+# (limit up to 50)": un offset in inglese che il 2B puo' ripetere. Lo stesso fatto in una frase come quella di da_dire.
+_MESH_ALTRI_SB = re.compile(r"(\d+) more (nodes|messages) match and are not in this answer: ask again with offset=\d+"
+                            r"(?: \(limit up to \d+\))?", re.I)
+
+
+def _mesh_frase_altri(testo: str) -> str:
+    return _MESH_ALTRI_SB.sub(lambda m: f"altri {m[1]} {'nodi' if m[2].lower() == 'nodes' else 'messaggi'} non sono in questa "
+                                        f"risposta: per averli, chiedi altri {m[1]}", testo)
+
+
 def _mesh_note(r: Dict[str, Any], fuori: Dict[str, Any]) -> None:
     for k, nome in _MESH_TESTI_SB:
         v = r.get(k)
         if isinstance(v, str) and v.strip():
-            fuori[nome] = _pulito(v, 800)
+            fuori[nome] = _mesh_frase_altri(_pulito(v, 800))
         elif isinstance(v, (list, tuple)) and v:
-            fuori[nome] = [_pulito(x, 500) for x in v if x]
+            fuori[nome] = [_mesh_frase_altri(_pulito(x, 500)) for x in v if x]
 
 
 def _mesh_mondo(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -5457,6 +5474,8 @@ class MeshTool(_Base):
         c = get_client()
         limite = int(_numero(a.get("limite", a.get("limit")), 20, 1, 50))
         da = int(_numero(a.get("da"), 0, 0, 100000))
+        if a.get("da") in (None, "") and a.get("pagina") not in (None, ""):  # radio9: la pagina dopo si chiede per numero di pagina
+            da = (int(_numero(a.get("pagina"), 1, 1, 100000)) - 1) * limite
         try:
             if az == "nodi":
                 return self._nodi(c, a, limite, da)
@@ -5528,7 +5547,7 @@ class MeshTool(_Base):
         prossimo = r.get("next_offset") if isinstance(r.get("next_offset"), int) else da + mostrati
         if altri > 0:
             fuori["per_gli_altri"] = {"azione": "nodi", "luogo": nome or f"{lat:.4f},{lng:.4f}", "raggio_km": raggio_usato,
-                                      "da": prossimo, "limite": limite}
+                                      **_mesh_pagina_dopo(prossimo, limite), "limite": limite}
             leggi += (f" {altri} more nodes in the radius are not shown ('altri'): say \"ci sono altri {altri} nodi\" and offer "
                       "to show them; if asked, call osint_mesh with the arguments in 'per_gli_altri'. Never describe the area "
                       "from the shown part alone.")
@@ -5618,7 +5637,7 @@ class MeshTool(_Base):
             "'ponte' and 'note'). Private or encrypted channels are not decoded. 'troncato' = the text was cut: say so.")
         if altri > 0:
             prossimo = r.get("next_offset") if isinstance(r.get("next_offset"), int) else da + mostrati
-            fuori["per_gli_altri"] = {"azione": "messaggi", "da": prossimo, "limite": limite, **filtri_chiesti}
+            fuori["per_gli_altri"] = {"azione": "messaggi", **_mesh_pagina_dopo(prossimo, limite), "limite": limite, **filtri_chiesti}
             leggi += (f" {altri} more messages match and are not shown ('altri'): say \"ci sono altri {altri} messaggi\" and offer "
                       "them; if asked, call osint_mesh with the arguments in 'per_gli_altri'.")
         if filtri_chiesti and not lista:

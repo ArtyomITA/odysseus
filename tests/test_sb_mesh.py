@@ -109,11 +109,47 @@ def test_pagine_il_resto_si_chiede_con_gli_stessi_argomenti(mesh):
     d = _dati(_esegui(luogo="Catania", limite=3, raggio_km=80))
     assert c.chiamate[0][1]["radius_km"] == 80 and c.chiamate[0][1]["limit"] == 3
     assert d["nodi nel raggio"] == 9 and d["mostrati"] == 3 and d["altri"] == 6
-    assert d["per_gli_altri"] == {"azione": "nodi", "luogo": "Catania", "raggio_km": 50, "da": 3, "limite": 3}
+    assert d["per_gli_altri"] == {"azione": "nodi", "luogo": "Catania", "raggio_km": 50, "pagina": 2, "limite": 3}  # radio9: pagina, non offset
     assert "ci sono altri 6 nodi" in d["leggi_cosi"] and "Never describe the area from the shown part alone" in d["leggi_cosi"]
     c.risposte["mesh_near"] = _mesh_near([], count=9, shown=0, omitted=0, offset=30)
     oltre = _dati(_esegui(luogo="Catania", da=30))
     assert oltre["fine_elenco"] is True and "NOT that there is nothing" in oltre["leggi_cosi"] and oltre["nodi"] == []
+
+
+def test_la_pagina_dopo_si_chiede_per_numero_di_pagina(mesh):
+    """radio9 (LEAD #2133): la pagina N parte da (N-1) x limite; 'da' esplicito vince; senza nessuno dei due e' la prima."""
+    c = mesh(mesh_near=_mesh_near([], count=9, shown=0, omitted=0))
+    for args, offset, limit in (({"pagina": 2}, 20, 20), ({"pagina": 3, "limite": 3}, 6, 3), ({"pagina": 9, "da": 5}, 5, 20),
+                                ({"pagina": 1}, 0, 20), ({}, 0, 20), ({"pagina": 0}, 0, 20)):
+        _esegui(luogo="Catania", **args)
+        assert c.chiamate[-1][1]["offset"] == offset and c.chiamate[-1][1]["limit"] == limit, args
+
+
+def test_la_pagina_dopo_non_salta_voci_per_far_tornare_un_numero_di_pagina(mesh):
+    """D3: se la pagina dopo non parte dove finisce una pagina intera (qui 9 di 20), si resta sull'offset esatto 'da'."""
+    from src.agent_tools import shadowbroker_tools as T
+    assert T._mesh_pagina_dopo(20, 20) == {"pagina": 2} and T._mesh_pagina_dopo(40, 20) == {"pagina": 3}
+    assert T._mesh_pagina_dopo(9, 20) == {"da": 9} and T._mesh_pagina_dopo(0, 20) == {"da": 0}
+
+
+def test_la_nota_di_shadowbroker_con_offset_diventa_una_frase_leggibile(mesh):
+    """radio9 (REVISORE #2132): 'ask again with offset=20' in inglese restava in 'note': ora e' la frase di da_dire, senza offset."""
+    nota = "4 more nodes match and are not in this answer: ask again with offset=20 (limit up to 50)"
+    mesh(mesh_near=_mesh_near([_nodo(i, live=False) for i in range(1, 21)], count=24, shown=20, omitted=4, next_offset=20,
+                              notes=["the live MQTT bridge is not running: only the map cache is shown", nota]))
+    out = _esegui(luogo="Catania")["output"]
+    d = json.loads(out)
+    assert "offset" not in out and "ask again" not in out
+    assert d["note"][0].startswith("the live MQTT bridge") and d["note"][1] == "altri 4 nodi non sono in questa risposta: per averli, chiedi altri 4"
+    assert d["per_gli_altri"]["pagina"] == 2 and "da" not in d["per_gli_altri"]
+
+
+def test_la_frase_degli_altri_per_nodi_e_messaggi_e_il_resto_non_si_tocca():
+    from src.agent_tools import shadowbroker_tools as T
+    assert T._mesh_frase_altri("3 more messages match and are not in this answer: ask again with offset=2") == \
+        "altri 3 messaggi non sono in questa risposta: per averli, chiedi altri 3"
+    altro = "the map was fetched 3 h ago: ask again with offset=2 in a minute"
+    assert T._mesh_frase_altri(altro) == altro  # una frase che non conosco resta com'e' (D3: niente dato perso)
 
 
 def test_numeri_dopo_la_prima_pagina_proseguono(mesh):
@@ -391,3 +427,4 @@ def test_lo_schema_di_osint_mesh_non_invita_a_dire_il_numero_della_pagina():
     f = next(s["function"] for s in OSINT_TOOL_SCHEMAS if s["function"]["name"] == "osint_mesh")
     d = f["parameters"]["properties"]["da"]["description"]
     assert "never say it to the user" in d and "to show the next page" not in d
+    assert "copy the value from 'per_gli_altri'" in f["parameters"]["properties"]["pagina"]["description"]
