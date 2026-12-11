@@ -222,3 +222,45 @@ def test_la_descrizione_dello_strumento_manda_a_leggere_la_nota():
     f = next(s["function"] for s in OSINT_TOOL_SCHEMAS if s["function"]["name"] == "osint_allerte")
     assert "Protezione Civile" in f["description"] and "protezione_civile" in f["description"]
     assert "non lo so" in f["description"]
+
+
+def test_per_domani_lo_dice_il_codice_quando_tutte_le_voci_valgono_solo_oggi(monkeypatch):
+    """VERIFICA #1993 (dal vivo, 3 K su 4): "domani Campania?" -> "si', domani ci sono allerte"; ora il codice scrive la frase."""
+    _con(monkeypatch, _dpc("Liguria-A"), _dpc("Liguria-B"))  # default della fixture: parte oggi, scade alla mezzanotte che chiude oggi
+    pd = B.allerte(luogo=GENOVA, raggio_km=30)["protezione_civile"]["per_domani"]
+    assert pd.startswith("nessuna allerta Protezione Civile per domani nelle zone cercate: tutte le voci elencate valgono solo oggi")
+    assert "never say that today's entries cover tomorrow" in pd
+    assert "per_domani" in B.allerte(luogo=GENOVA)["protezione_civile"]  # senza raggio e senza luogo: stessa frase
+    assert "per_domani" in B.allerte()["protezione_civile"]
+
+
+@pytest.mark.parametrize("altra", [
+    {"onset": "2026-12-11T00:00:00+01:00"},       # una zona parte domani: la frase sarebbe falsa
+    {"expires": "2026-12-12T00:00:00+01:00"},     # vale anche domani
+    {"expires": "2026-12-11T18:00:00+01:00"},     # scade di sera: non e' la mezzanotte, non si afferma
+    {"onset": "non una data"},                    # senza giorno leggibile non si afferma
+])
+def test_per_domani_non_c_e_se_anche_una_sola_voce_non_e_solo_oggi(monkeypatch, altra):
+    _con(monkeypatch, _dpc("Liguria-A"), _dpc("Liguria-B", **altra))
+    assert "per_domani" not in B.allerte(luogo=GENOVA, raggio_km=30)["protezione_civile"]
+
+
+def test_per_domani_non_c_e_senza_voci_dpc(monkeypatch):
+    _con(monkeypatch)  # giorno verde: ha gia' la sua frase `risposta`, che copre il giorno dopo
+    pc = B.allerte(luogo=MILANO, raggio_km=50)["protezione_civile"]
+    assert "per_domani" not in pc and "risposta" in pc
+
+
+def test_con_un_luogo_la_zona_del_posto_va_in_cima_anche_dopo_voci_piu_gravi(monkeypatch):
+    """VERIFICA #1993 (Salerno): la zona DPC del posto era la 5a di 15 dopo le righe MeteoAlarm."""
+    _con(monkeypatch, _meteoalarm(severity="Extreme"), _dpc("Calabria-C", sud=37.9, ovest=15.6, nord=39.5, est=16.9, severity="Extreme"),
+         _dpc("Liguria-A"))
+    r = B.allerte(luogo=GENOVA)
+    assert [v.get("zona") or v["origine"] for v in r["allerte"]] == ["Liguria-A", "Calabria-C", "meteoalarm"]
+    assert r["trovate"] == 3  # niente tolto: cambia solo l'ordine
+    assert r["allerte"][0]["km"] == 0 and r["allerte"][1]["km"] > 0
+
+
+def test_senza_luogo_l_ordine_resta_per_gravita(monkeypatch):
+    _con(monkeypatch, _dpc("Liguria-A"), _meteoalarm(severity="Extreme"))
+    assert [v["origine"] for v in B.allerte()["allerte"]] == ["meteoalarm", "Protezione Civile"]

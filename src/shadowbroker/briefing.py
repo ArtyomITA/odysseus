@@ -1065,6 +1065,12 @@ def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any
                               "tonight: it is NOT in force tomorrow, never say it covers tomorrow")
             nota["km"] = ("km 0 = the place is inside the zone (an alert FOR the place); km above 0 = another "
                           "zone that far away: name it as elsewhere, never as an alert for the place")
+    if dpc and all(v.get("giorno") == "oggi" and _valida_solo_oggi(v.get("scade")) for v in dpc):
+        # 11 dic (VERIFICA #1993, dal vivo): "domani Campania?" 3 volte su 4 "si', domani ci sono allerte" anche con la frase
+        # "valida solo oggi" sulle righe: il 2B legge "scade 12/12 00:00" come domani. Lo dice il codice, con la frase da usare.
+        nota["per_domani"] = ("nessuna allerta Protezione Civile per domani nelle zone cercate: tutte le voci elencate "
+                              "valgono solo oggi, fino alle 24:00. To a question about tomorrow answer with this sentence "
+                              "(name the source) and never say that today's entries cover tomorrow.")
     if sul_posto or not in_italia:
         return nota
     data = _data_aggiornamento_meteo()
@@ -1189,7 +1195,10 @@ def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
                         "km": e.get("_km")},
              lambda e: _PESO_GRAVITA.get(str(e.get("severity", "")).lower(), 1) + 0.5)
 
-    voci.sort(key=lambda v: -(v.get("_peso") or 0))
+    # 11 dic (VERIFICA #1993: Salerno, la zona del posto era la 5a di 15 dopo le righe MeteoAlarm): con un luogo, le voci DPC
+    # che lo contengono (km 0) vanno in cima; il resto resta ordinato per gravita' e niente e' tolto (D3).
+    voci.sort(key=lambda v: (0 if posto and v.get("origine") == _FONTE_DPC and v.get("km") == 0 else 1,
+                             -(v.get("_peso") or 0)))
     for v in voci:
         v.pop("_peso", None)
     fuori["allerte"] = [{k: x for k, x in v.items() if x not in (None, "", [])}
