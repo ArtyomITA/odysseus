@@ -126,6 +126,16 @@ except Exception as _e:  # pragma: no cover
     _logging.getLogger(__name__).warning("pc_sequenza non caricato: %s", _e)
     PC_SEQUENZA_TOOL_NAMES = frozenset()
 
+# D6: pc_comando (un comando chiuso sul desktop). Vuoto a leva
+# ODYSSEUS_RIFLESSI_PC_COMANDI spenta: stesso schema di pc_sequenza.
+try:
+    from .pc_comando import PC_COMANDO_TOOL_HANDLERS, PC_COMANDO_TOOL_NAMES
+    TOOL_HANDLERS.update(PC_COMANDO_TOOL_HANDLERS)
+except Exception as _e:  # pragma: no cover
+    import logging as _logging
+    _logging.getLogger(__name__).warning("pc_comando non caricato: %s", _e)
+    PC_COMANDO_TOOL_NAMES = frozenset()
+
 # Vergilius: calcolatrice generale, disponibile in ogni profilo.
 try:
     from .calc_tools import CALC_TOOL_HANDLERS, CALC_TOOL_NAMES

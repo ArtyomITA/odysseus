@@ -166,6 +166,45 @@ def regole_con_pc_sequenza(regole: str) -> str:
 if pc_sequenza_attiva():
     VISTA_TOOL_SCHEMAS.append(PC_SEQUENZA_SCHEMA)
 
+
+# ── D6: pc_comando, "controllo del PC a ricette" (leva spenta) ───────────
+# Cinque comandi chiusi sul desktop (src/agent_tools/pc_comando.py): i passi li
+# scrive il codice, il modello sceglie solo il comando. Senza la leva lo schema
+# non esiste: paniere e prompt identici a prima. Letta all'avvio, come l'altra.
+LEVA_PC_COMANDI = "ODYSSEUS_RIFLESSI_PC_COMANDI"
+
+
+def pc_comandi_attiva() -> bool:
+    import os
+    return os.getenv(LEVA_PC_COMANDI, "0").strip() == "1"
+
+
+PC_COMANDO_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "pc_comando",
+        "description": (
+            "Run ONE fixed command on the user's PC; the code does the steps and checks the result. "
+            "comando: desktop (show the desktop), chrome (open Chrome), url (open the web address in `valore` in "
+            "Chrome; only an address the user wrote in the last message), indietro (go back in the window in front), "
+            "nuova_finestra (new window of the app in front). To only LOOK at the screen use vista_schermo."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "comando": {"type": "string",
+                            "enum": ["desktop", "chrome", "url", "indietro", "nuova_finestra"]},
+                "valore": {"type": "string",
+                           "description": "Only for url: the full http(s) address exactly as the user wrote it."},
+            },
+            "required": ["comando"],
+        },
+    },
+}
+
+if pc_comandi_attiva():
+    VISTA_TOOL_SCHEMAS.append(PC_COMANDO_SCHEMA)
+
 REGOLE_VISTA = (
     "CRITICAL: Always answer in Italian. Rules below in English; replies are not.\n"
     "You see the images attached to the chat. To see the SCREEN use the `vista_*` tools: they look for you and return text.\n"

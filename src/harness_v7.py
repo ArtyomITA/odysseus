@@ -80,6 +80,11 @@ Accensione: VERGILIUS_HARNESS=v7 (P5 si spegne). Interruttori: VERGILIUS_HARNESS
   retry_vuoto (10 dic, spento di default) un giro del modello senza testo ne' chiamate (502 "returned no substantive output") si rifa UNA volta
              per turno (agent_loop, lo stesso rilancio caldo della ripetizione, stesso contatore); se anche il secondo e' vuoto la risposta
              lo dice in italiano o in inglese (frase_giro_vuoto) invece della riga inglese di sempre. Senza la flag: tutto com'era
+  pc_comandi (11 dic, D6, spento e FUORI da PREDEFINITI; serve anche la leva ODYSSEUS_RIFLESSI_PC_COMANDI=1, letta all'avvio) pc_comando:
+             cinque comandi chiusi sul desktop (desktop, chrome, url, indietro, nuova_finestra), i passi li scrive il codice
+             (src/agent_tools/pc_comando.py), il modello sceglie solo il comando. Entra solo se la domanda dice uno di quei comandi
+             (lessico stretto _PCC, veto se parla di mappa, storico o notizie) e solo con la leva accesa: con una delle due spente la
+             lista e le ricette sono identiche a prima. Nessuno strumento esce: mcp__windows__* e browser_* restano, la ricetta dice quale usare
 """
 import collections
 import datetime
@@ -529,6 +534,60 @@ def schemi_articolo(domanda: str) -> list:
         return []
     from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
     return [copy.deepcopy(s) for s in OSINT_TOOL_SCHEMAS if _nome(s) == _NOME_ARTICOLO]
+
+
+# "pc_comandi" (11 dic, D6): pc_comando (src/agent_tools/pc_comando.py) esegue UN comando chiuso sul desktop, con i passi scritti dal
+# codice. Lessico stretto, una regex per comando. "apri <indirizzo>" da solo resta browser_open; `url` entra solo se la domanda nomina
+# Chrome E scrive un indirizzo http(s) intero. "apri/lancia X" con X diverso da Chrome resta mcp__windows__App. Veto: la mappa, lo
+# storico, le notizie ("torna indietro" nel tempo, "mostra la notizia" non sono il desktop).
+_NOME_PCC = "pc_comando"
+_PCC = {
+    "desktop": re.compile(
+        r"(?i)\b(?:mostra(?:mi)?|fammi\s+vedere|apri(?:mi)?|vai\s+(?:sul|al)|torna\s+(?:sul|al)|portami\s+(?:sul|al)|show(?:\s+me)?|open|go\s+to|back\s+to)"
+        r"\s+(?:il\s+|the\s+|my\s+)?desktop\b(?!\s+(?:remot\w*|virtual\w*|environment))|\b(?:minimizza|nascondi|riduci\s+a\s+icona)\s+(?:tutte\s+)?le\s+finestre\b"
+        r"|\bminimi[sz]e\s+(?:all\s+)?(?:the\s+)?windows\b"),
+    "chrome": re.compile(
+        r"(?i)\b(?:apri|aprimi|apra|avvia|lancia|fai\s+partire|open|launch|start)\s+(?:(?:il|lo|la|the)\s+)?(?:google\s+)?chrome\b"),
+    "url": re.compile(
+        r"(?is)^(?=.*\b(?:apri|aprimi|vai|visita|naviga|carica|open|go|visit|load)\b)(?=.*\bchrome\b)(?=.*https?://\S{4})"),
+    "indietro": re.compile(
+        r"(?i)\b(?:torna|tornare|vai|andare|fai|go)\s+(?:indietro|back)\b|\bpagina\s+precedente\b|\bprevious\s+page\b"
+        r"|\bindietro\s+(?:di\s+una\s+pagina|nel\s+browser|nella\s+finestra)\b|\bback\s+(?:one\s+page|in\s+the\s+browser)\b"),
+    "nuova_finestra": re.compile(r"(?i)\b(?:nuova\s+finestra|new\s+window)\b"),
+}
+_PCC_NO = re.compile(
+    r"(?i)\b(?:mappa|map|cruscotto|dashboard|aere\w*|nave|navi|voli?|flights?|radar|satellit\w*|antenn\w*|telecamer\w*|webcam"
+    r"|notizi\w*|news|articol\w*|storic\w*|nel\s+tempo|ore\s+fa|giorni\s+fa)\b")
+RICETTA_PC_COMANDI = ("- To do ONE of these on the user's PC, call pc_comando(comando=...) ONCE, never single mcp__windows__* steps: desktop "
+                      "(show the desktop), chrome (open Chrome), url (valore = the full http(s) address the user wrote; opens it in Chrome), "
+                      "indietro (back in the window in front), nuova_finestra (new window of the app in front). The code sends the keys and "
+                      "checks the window in front, then says what is proven. Report ONLY what the result says: 'completed' = the check "
+                      "passed; 'stopped' = say it did NOT work and why, do not try another way. For url the page itself is not checked: "
+                      "say 'requested', never 'loaded'.")
+
+
+def comandi_pc(domanda: str) -> list:
+    """I comandi chiusi di pc_comando che la domanda dice; [] se parla di mappa, storico o notizie."""
+    t = h.pulisci(domanda)
+    if _PCC_NO.search(t):
+        return []
+    return [c for c, rx in _PCC.items() if rx.search(t)]
+
+
+def _schema_pc_comando() -> list:
+    """Lo schema di pc_comando (copia) solo con la leva ODYSSEUS_RIFLESSI_PC_COMANDI accesa; [] se no (o se il modulo manca)."""
+    try:
+        from src.vista.schemi import PC_COMANDO_SCHEMA, pc_comandi_attiva
+    except Exception:  # un aiuto: mai rompere il giro
+        return []
+    return [copy.deepcopy(PC_COMANDO_SCHEMA)] if pc_comandi_attiva() else []
+
+
+def schemi_pc_comandi(domanda: str) -> list:
+    """pc_comando (copia) se la flag e' accesa, la leva pure e la domanda dice uno dei cinque comandi; [] se no."""
+    if "pc_comandi" not in flag() or not comandi_pc(domanda):
+        return []
+    return _schema_pc_comando()
 
 
 # "percorso" (7 dic notte, T10): osint_percorso (strada fra due luoghi, incidenti, telecamere lungo il tragitto) entra se la
@@ -2508,6 +2567,8 @@ def _aggiunte_domanda(lista: list, via: set, domanda: str, messaggi) -> None:
         lista += [s for s in schemi_articolo(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     if "percorso" in flag():  # solo sulle domande di strada fra due luoghi (T10)
         lista += [s for s in schemi_percorso(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
+    if "pc_comandi" in flag():  # D6: un comando chiuso sul desktop, solo con la leva accesa; dopo il percorso, prima delle 4b
+        lista += [s for s in schemi_pc_comandi(domanda) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]
     lista += [s for s in schemi_4b(domanda, None, messaggi) if _nome(s) not in via and not any(_nome(t) == _nome(s) for t in lista)]  # 4b, per flag
     if "instrada2" in flag():  # T30: dopo le regex (che restano), al massimo 2 famiglie dal classificatore
         lista += [s for s in schemi_instrada2(domanda, flag(), {_nome(t) for t in lista}) if _nome(s) not in via]
@@ -2538,6 +2599,8 @@ def _lista_piena(via) -> list:
     for n in dict.fromkeys(nomi):
         if n in per_nome and n not in via and not any(_nome(t) == n for t in lista):
             lista.append(copy.deepcopy(per_nome[n]))
+    if "pc_comandi" in fl and _NOME_PCC not in via and not any(_nome(t) == _NOME_PCC for t in lista):
+        lista += _schema_pc_comando()  # D6: con la leva spenta non aggiunge niente
     lista = con_v2(con_bus_mappa(lista))
     if "intenti" in fl:
         lista.append(copy.deepcopy(INTENTO_MAPPA))
@@ -3021,6 +3084,8 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_ARTICOLO)
         if "percorso" in fl and any(_nome(t) == _NOME_PERCORSO for t in tr):  # T10: solo se offerto
             righe.append(RICETTA_PERCORSO)
+        if "pc_comandi" in fl and any(_nome(t) == _NOME_PCC for t in tr):  # D6: solo se offerto (leva accesa + comando nella domanda)
+            righe.append(RICETTA_PC_COMANDI)
         righe += ricette_4b({_nome(t) for t in tr}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
         righe += [r for r in (riga_aggiungi_livello(dom, fl, {_nome(t) for t in tr}),) if r]  # M9 chunk 3: U67
         if "sar3" in fl and any(_nome(t) == "osint_sar" for t in tr) and _sar3(dom):

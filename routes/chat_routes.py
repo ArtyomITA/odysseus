@@ -1790,6 +1790,12 @@ def _forzati_per_selettore(*, vista: bool, browser: bool, computer: bool, osint:
                 nomi |= _pcseq(vista=vista, computer=computer)
             except Exception:
                 pass
+            # D6: pc_comando, stesso criterio. Vuoto a leva spenta.
+            try:
+                from src.agent_tools.pc_comando import nomi_nel_paniere as _pccmd
+                nomi |= _pccmd(vista=vista, computer=computer)
+            except Exception:
+                pass
     return nomi
 
 
@@ -4102,6 +4108,12 @@ def setup_chat_routes(
             disabled_tools.update(_pcseq_spenti(vista=bool(vista_mode), computer=bool(computer_mode)))
         except Exception:
             pass
+        # D6: pc_comando, stesso criterio (vuoto a leva spenta).
+        try:
+            from src.agent_tools.pc_comando import nomi_da_spegnere as _pccmd_spenti
+            disabled_tools.update(_pccmd_spenti(vista=bool(vista_mode), computer=bool(computer_mode)))
+        except Exception:
+            pass
 
         # Vergilius: nel profilo di avvio "vergilius-chat" ShadowBroker non
         # esiste. Gli strumenti osint_*/fin_* sono registrati sempre e dal
@@ -5452,6 +5464,11 @@ def setup_chat_routes(
                                 _pc |= _pcseq(vista=True, computer=bool(computer_mode))
                             except Exception as _e3:
                                 logger.debug("[vista-mode] pc_sequenza non valutato: %s", _e3)
+                            try:  # D6: pc_comando, vuoto a leva spenta
+                                from src.agent_tools.pc_comando import nomi_nel_paniere as _pccmd
+                                _pc |= _pccmd(vista=True, computer=bool(computer_mode))
+                            except Exception as _e3b:
+                                logger.debug("[vista-mode] pc_comando non valutato: %s", _e3b)
                             _forzati = _vista | _pc | set(ALWAYS_AVAILABLE)
                             _forced_tools = set(_forced_tools or ()) | _forzati
                             if _disabled_finale:

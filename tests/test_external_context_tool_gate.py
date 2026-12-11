@@ -97,8 +97,8 @@ def _patch_agent_loop(monkeypatch, round_responses, executed):
 
 # Vergilius (stanza 2, W4): strumenti lasciati APPOSTA fuori da TOOL_CAPABILITIES. Essere sconosciuti e' la loro
 # protezione (fail-high): ogni chiamata chiede la scheda e "Consenti per questa chat" non li copre mai
-# (concedibile_per_chat richiede known). Esistono solo a leva accesa (ODYSSEUS_RIFLESSI_PC_SEQUENZA).
-VOLUTAMENTE_SCONOSCIUTI = {"pc_sequenza"}
+# (concedibile_per_chat richiede known). Esistono solo a leva accesa (ODYSSEUS_RIFLESSI_PC_SEQUENZA, ODYSSEUS_RIFLESSI_PC_COMANDI).
+VOLUTAMENTE_SCONOSCIUTI = {"pc_sequenza", "pc_comando"}
 
 
 def test_all_fence_tools_have_explicit_capabilities():
