@@ -2946,6 +2946,28 @@ def strumento_del_giro1(domanda: str, fl: set, offerti) -> str:
     return ""
 
 
+# CORREZIONE 13 (ANALISI-R4 C9, caso g5; anche m10/m11): dopo i risultati web IN INGLESE il 2B risponde in inglese
+# a domanda italiana (g5: "Mountain View, California..." su ok_lingua false x2 lati). "Reply language: Italian" sta
+# prima della domanda, lontano dalla risposta: la riga di lingua va ripetuta IN CODA al risultato che la innesca.
+_WEB_PER_LINGUA = {"osint_web", "osint_cerca"}
+_RIGA_LINGUA_WEB = {"it": "(Rispondi in italiano.)", "en": "(Reply in English.)"}
+
+
+def _lingua_ai_risultati_web(m, dom):
+    """Aggiunge la riga di lingua in coda ai risultati di osint_web/osint_cerca. Idempotente: il payload rigioca la
+    storia a ogni giro (e "storia_aggiunte" la rimette addizionata), il marcatore non va scritto due volte."""
+    riga = _RIGA_LINGUA_WEB[lingua(dom)]
+    nomi = {}
+    for x in m:
+        for tc in x.get("tool_calls") or []:
+            nomi[tc.get("id")] = (tc.get("function") or {}).get("name")
+    for x in m:
+        if x.get("role") == "tool" and nomi.get(x.get("tool_call_id")) in _WEB_PER_LINGUA \
+                and isinstance(x.get("content"), str) and x["content"] \
+                and "(Rispondi in italiano" not in x["content"] and "(Reply in English" not in x["content"]:
+            x["content"] = x["content"] + "\n\n" + riga
+
+
 def trasforma(p: dict, dom: str, fl: set) -> dict:
     """Payload (con messages, tools, tool_choice, max_tokens) -> payload v7. Stesso codice di varianti_vero.trasforma
     del banco (verificato in scripts/banco-vero/verifica_v7.py)."""
@@ -3100,6 +3122,7 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             riga = f"Reply language: {'English' if lingua(dom) == 'en' else 'Italian'}."
             oggi = data_italiana(m[k].get("content")) if "giorno" in fl and lingua(dom) == "it" else ""
             _prima_della_domanda(m, dom, riga + (f" Oggi è {oggi}." if oggi else "") + "\n\n")
+        _lingua_ai_risultati_web(m, dom)  # CORREZIONE 13 (g5): la lingua ripetuta in coda ai risultati web
     if "giorno2" in fl and m and lingua(dom) == "it":
         # la data italiana nel blocco di contesto, non accanto alla domanda: li' il modello la leggeva come detta
         # dall'utente ("ricordati che il martedi'..." diventava un promemoria a parole, n6 del banco H10)
