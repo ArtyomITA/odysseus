@@ -168,8 +168,15 @@ def vuole_dato(domanda: str) -> bool:
 _DESC_PREPEND = {
     "mcp__windows__App": "Open, start or switch to an app NOW when the user asks ('open X', 'apri X', 'aprimi X'): "
                          "mode='launch', name='X'. Do it; do not explain the steps. ",
+    # CORREZIONE 3 (ANALISI-R4 C2, caso m11): nei NO il 2B legge "appunti" come Blocco note (apre App) o va a
+    # cercarsi il testo con Scrape/osint_web (5/16 cf). La descrizione copre solo l'ordine diretto: qui c'e' il
+    # "copiami negli appunti <cosa detta prima>" e il divieto esplicito di app/web.
     "mcp__windows__Clipboard": "Windows clipboard ('appunti' in Italian). 'put X in the clipboard' / 'metti negli "
-                               "appunti X' / 'copia X' -> mode='set', text='X'. ",
+                               "appunti X' / 'copia X' -> mode='set', text='X'. 'appunti' / 'negli appunti' = THIS "
+                               "clipboard, never Blocco note / Notepad: do not call mcp__windows__App. 'copiami negli "
+                               "appunti X' (X = something said earlier in this chat) -> mode='set', text = the exact "
+                               "text from your earlier answer, which is already in this conversation: one call, "
+                               "no app, no scraping, no web search. ",
     "manage_memory": "Long-term facts about the user ('remember that...', 'ricordati che...'). NOT the clipboard: "
                      "'appunti' = clipboard. ",
     "osint_notizie": "Call with NO arguments for the top world events right now (wars, attacks, strikes, bombings). ",
@@ -563,6 +570,12 @@ _PCC_NO = re.compile(
 # la memoria vuole un ricordo, non gli appunti.
 _APPUNTI_G1 = re.compile(r"(?i)\b(?:appunti|clipboard|incoll\w*|paste)\b")
 _APPUNTI_NO = re.compile(r"(?i)\b(?:ricord\w*|remember|memoria|memory|blocco\s+note|notepad)\b")
+# CORREZIONE 3 (ANALISI-R4 C2, caso m11): la stessa riga della descrizione Clipboard anche nei suggerimenti del giro,
+# perche' nei NO il 2B apre il Blocco note (App) o cerca il testo gia' in storia (Scrape/osint_web).
+RICETTA_APPUNTI = ("- 'appunti' = the Windows clipboard (mcp__windows__Clipboard), NEVER the Blocco note / Notepad app: "
+                   "do not open App. 'copiami negli appunti X' (X = something from earlier in this chat): call "
+                   "Clipboard(mode='set', text=the exact text of your earlier answer) ONCE - the text is already in "
+                   "your history: do not Scrape, search or browse for it. ")
 RICETTA_PC_COMANDI = ("- To do ONE of these on the user's PC, call pc_comando(comando=...) ONCE, never single mcp__windows__* steps: desktop "
                       "(show the desktop, also 'minimize all windows'), chrome (open Chrome), url (valore = the full http(s) address the user wrote; opens it in Chrome), "
                       "indietro (back in the window in front), nuova_finestra (new window of the app in front). The code sends the keys and "
@@ -3128,6 +3141,9 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
             righe.append(RICETTA_PERCORSO)
         if "pc_comandi" in fl and any(_nome(t) == _NOME_PCC for t in tr):  # D6: solo se offerto (leva accesa + comando nella domanda)
             righe.append(RICETTA_PC_COMANDI)
+        if "appunti" in fl and _APPUNTI_G1.search(dom) and not _APPUNTI_NO.search(dom) and any(
+                _nome(t) == _NOME_APPUNTI for t in tr):  # CORREZIONE 3 (m11): solo se il clipboard e' offerto
+            righe.append(RICETTA_APPUNTI)
         righe += ricette_4b({_nome(t) for t in tr}, fl)  # 4b: solo gli strumenti offerti, ognuno col suo flag
         righe += [r for r in (riga_aggiungi_livello(dom, fl, {_nome(t) for t in tr}),) if r]  # M9 chunk 3: U67
         if "sar3" in fl and any(_nome(t) == "osint_sar" for t in tr) and _sar3(dom):
