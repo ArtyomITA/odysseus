@@ -366,6 +366,19 @@ def situazione(quanti: int = 8, con_testo: bool = False) -> Dict[str, Any]:
             "scala": "0-100; livelli GREEN < BLUE < YELLOW < ORANGE < RED",
         }
 
+    # R4 (correzione 11, u1/c11): "quanti voli e quante navi" e "quante telecamere" chiedevano numeri che questa
+    # risposta non aveva: il 2B inventava ("circa 290 voli", u1) o rispondeva "non ho il totale" (c11). I conti per
+    # layer del riepilogo (get_summary) escono qui, con la riga che dice cosa e' il livello di allerta.
+    conti = {k: conteggi[k] for k in ("commercial_flights", "military_flights", "ships", "satellites",
+                                      "cctv", "kiwisdr", "earthquakes") if isinstance(conteggi.get(k), int)}
+    if conti:
+        fuori["conteggi_layer"] = conti
+        fuori["leggi_cosi"] = ("'minaccia_globale.livello' is the global alert level, the answer to 'livello di allerta' "
+                               "(GREEN < BLUE < YELLOW < ORANGE < RED): the severity of one weather alert is not it. "
+                               "'conteggi_layer' is how many items each layer holds right now, from the live summary: "
+                               "say THESE numbers for 'quanti voli/navi/telecamere', never a count of your own. To list "
+                               "the items of one layer use osint_zona (in an area) or osint_telecamere (cameras).")
+
     # Cosa domina la copertura mondiale. `num_articles` e' la misura piu' onesta
     # di "importante": quanti giornali al mondo ne stanno parlando.
     gdelt = dati.get("gdelt") or []

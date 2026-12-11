@@ -52,11 +52,15 @@ def test_evidenzia_dice_di_che_tipo_sono_gli_id_accesi(monkeypatch):
     d = _evidenzia(monkeypatch, "strumenti,segni2")
     assert [v["tipo"] for v in d["evidenziati"]] == ["gdelt", "ships"]
     assert "never call events 'ships'" in d["leggi_cosi"] and "nothing to highlight" in d["leggi_cosi"]
+    assert "does NOT hide, switch off" in d["leggi_cosi"]  # R4 (corr. 2): evidenzia non nasconde, sempre
 
 
 def test_evidenzia_senza_segni2_resta_quello_di_prima(monkeypatch):
     d = _evidenzia(monkeypatch, "strumenti")
-    assert "leggi_cosi" not in d and all("tipo" not in v for v in d["evidenziati"])
+    assert all("tipo" not in v for v in d["evidenziati"])
+    # R4 (corr. 2, h1/h3): la frase "evidenzia non nasconde, non chiamare livelli" c'e' SEMPRE, anche senza segni2
+    assert "does NOT hide" in d["leggi_cosi"] and "never 'hidden' / 'nascosti'" in d["leggi_cosi"]
+    assert "tipo = the layer" not in d["leggi_cosi"]
 
 
 MIL = {"tipo": "movimenti_militari", "ora_utc": "2026-12-09T13:40:00+00:00",

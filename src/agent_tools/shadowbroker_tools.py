@@ -1052,11 +1052,17 @@ class MappaTool(_Base):
             fuori = {"azione": "evidenzia", "quanti": len(punti),
                      "evidenziati": [{"id": p["id"], "etichetta": p["etichetta"]}
                                      for p in punti]}
+            # R4 (correzione 2, h1/h3): dopo evidenzia il 2B scriveva "le altre layer sono nascoste" (falso: evidenzia
+            # non spegne niente) e a volte chiamava livelli(ids) per nascondere davvero. Glielo dice qui, sempre.
+            fuori["leggi_cosi"] = ("This only highlights the listed ids: it does NOT hide, switch off or change anything else "
+                                   "on the map. Say 'highlighted' / 'evidenziati', never 'hidden' / 'nascosti'. This IS the "
+                                   "answer to 'hide everything except X': do not call livelli afterwards (contracts, news and "
+                                   "events are not layers: livelli with their ids changes nothing).")
             from src import harness_v7
             if "segni2" in harness_v7.flag():  # U76: ids di eventi gdelt accesi per "le navi" e detti navi
                 for v in fuori["evidenziati"]:
                     v["tipo"] = v["id"].split(":", 1)[0] if ":" in v["id"] else "?"
-                fuori["leggi_cosi"] = ("tipo = the layer each id comes from (gdelt = news events, ships = ships, "
+                fuori["leggi_cosi"] += (" tipo = the layer each id comes from (gdelt = news events, ships = ships, "
                                        "tracked_flights and military_flights = aircraft). Tell the user exactly WHAT you lit "
                                        "(its tipo and etichetta). If it is not what they asked for (for example events when "
                                        "they asked for ships), say so: never call events 'ships'. Ids for ships come only from "
@@ -2225,7 +2231,10 @@ def _ricevitori_da_dire(raggio, trovati, nel_raggio, voci, occupati) -> Optional
     if nel_raggio > trovati and not occupati:
         riga += f" utilizzabili (con uno slot libero, e sulla frequenza se indicata) su {nel_raggio} in tutto"
     riga += (f"; ne elenco {len(voci)}, dal piu' vicino ({min(kms):g} km) al piu' lontano ({max(kms):g} km)"
-             + (f"; altri {trovati - len(voci)} restano fuori." if trovati > len(voci) else "; non ce ne sono altri."))
+             # R4 (correzione 12, ra3): "altri N restano fuori" il 2B lo leggeva "FUORI raggio" e lo diceva (base r138,
+             # nuova r135 "OLTRE il raggio di 300 km", falso: sono dentro, solo non elencati). Frase alla mesh.
+             + (f"; gli altri {trovati - len(voci)} sono dentro il raggio ma non elencati: per averli, chiedi altri {trovati - len(voci)}."
+                if trovati > len(voci) else "; non ce ne sono altri."))
     if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) and max(kms) > raggio:
         riga += f" Il piu' lontano e' oltre il raggio di {r} km: non dire che sono tutti entro {r} km."
     return riga

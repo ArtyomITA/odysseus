@@ -50,7 +50,9 @@ LAYER = {
 
 CONTEGGI = {"gdelt": 2, "news": 2, "correlations": 1, "threat_level": 1,
             "prediction_markets": 0, "gps_jamming": 0, "liveuamap": 0,
-            "cctv": 0, "financial": 0}
+            "cctv": 0, "financial": 0,
+            "commercial_flights": 6412, "military_flights": 287, "ships": 2143,
+            "satellites": 331, "kiwisdr": 1290, "earthquakes": 7}
 
 GT = {"alerts": [{"lat": 50.45, "lng": 30.52, "risk": 0.8123, "conflict": 0.51,
                   "unrest": 0.22, "contagion": 0.13, "ignition": True,
@@ -291,3 +293,23 @@ def test_esito_batch_traduce_l_errore_come_comando():
         None, "ShadowBroker 'gt_top_alerts': boom")
     assert S._esito_batch("gt_top_alerts", None)[1].endswith("nessun risultato nel batch")
     assert S._esito_batch("x", {"alerts": []}) == ({"alerts": []}, None)
+
+
+# ── conteggi_layer (R4, correzione 11: u1, c11) ────────────────────────────
+
+def test_conteggi_layer_e_la_riga_del_livello(monta):
+    """R4 (correzione 11, u1/c11): "quanti voli e quante navi" e "quante telecamere" si rispondono con i numeri
+    di questa risposta (dal riepilogo), non inventati: u1 scriveva "circa 290 voli", c11 "non ho il totale"."""
+    monta()
+    fuori = B.situazione()
+    assert fuori["conteggi_layer"] == {"commercial_flights": 6412, "military_flights": 287, "ships": 2143,
+                                       "satellites": 331, "cctv": 0, "kiwisdr": 1290, "earthquakes": 7}
+    assert "minaccia_globale.livello" in fuori["leggi_cosi"] and "conteggi_layer" in fuori["leggi_cosi"]
+    assert "GREEN" in fuori["leggi_cosi"]  # la scala del livello di allerta globale
+
+
+def test_riepilogo_guasto_niente_conteggi_layer(monta):
+    """get_summary caduto (conteggi vuoti): la risposta esce come prima, senza chiavi inventate."""
+    monta(errori={"get_summary": {"ok": False, "detail": "no"}})
+    fuori = B.situazione()
+    assert "conteggi_layer" not in fuori and "leggi_cosi" not in fuori
