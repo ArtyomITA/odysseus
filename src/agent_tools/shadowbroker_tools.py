@@ -2231,7 +2231,10 @@ def _ricevitori_da_dire(raggio, trovati, nel_raggio, voci, occupati) -> Optional
     if nel_raggio > trovati and not occupati:
         riga += f" utilizzabili (con uno slot libero, e sulla frequenza se indicata) su {nel_raggio} in tutto"
     riga += (f"; ne elenco {len(voci)}, dal piu' vicino ({min(kms):g} km) al piu' lontano ({max(kms):g} km)"
-             + (f"; altri {trovati - len(voci)} restano fuori." if trovati > len(voci) else "; non ce ne sono altri."))
+             # R4 (correzione 12, ra3): "altri N restano fuori" il 2B lo leggeva "FUORI raggio" e lo diceva (base r138,
+             # nuova r135 "OLTRE il raggio di 300 km", falso: sono dentro, solo non elencati). Frase alla mesh.
+             + (f"; gli altri {trovati - len(voci)} sono dentro il raggio ma non elencati: per averli, chiedi altri {trovati - len(voci)}."
+                if trovati > len(voci) else "; non ce ne sono altri."))
     if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) and max(kms) > raggio:
         riga += f" Il piu' lontano e' oltre il raggio di {r} km: non dire che sono tutti entro {r} km."
     return riga

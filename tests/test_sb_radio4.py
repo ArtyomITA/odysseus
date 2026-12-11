@@ -283,11 +283,14 @@ def test_ricevitori_da_dire_scrive_il_codice_con_vicino_e_lontano_veri(monkeypat
     assert _letture(c) == ["radio_receivers_near"]  # senza freq_khz nessuna lettura in piu'
 
 
-def test_ricevitori_da_dire_dice_quanti_restano_fuori_e_quanti_erano_utilizzabili(monkeypatch, r4):
+def test_ricevitori_da_dire_dice_che_gli_altri_sono_dentro_il_raggio_e_quanti_erano_utilizzabili(monkeypatch, r4):
     _con(monkeypatch, FintoRicevitori([_rxk(1, 5.0), _rxk(2, 20.0)], matched=9, in_radius=14))
     _, d = _azione("ricevitori", luogo="44.49,11.34")
-    assert "9 ricevitori utilizzabili" in d["da_dire"] and "su 14 in tutto" in d["da_dire"] and "altri 7 restano fuori" in d["da_dire"]
-    assert "oltre il raggio" not in d["da_dire"]
+    # R4 (correzione 12, ra3): non "restano fuori" (il 2B lo leggeva "oltre il raggio" e lo scriveva): sono dentro,
+    # solo non elencati, e la frase dice come averli.
+    assert "9 ricevitori utilizzabili" in d["da_dire"] and "su 14 in tutto" in d["da_dire"]
+    assert "gli altri 7 sono dentro il raggio ma non elencati" in d["da_dire"] and "chiedi altri 7" in d["da_dire"]
+    assert "restano fuori" not in d["da_dire"] and "oltre il raggio" not in d["da_dire"]
 
 
 def test_ricevitori_senza_flag_radio4_nessuna_riga_e_nessuna_lettura_in_piu(monkeypatch, r4):
