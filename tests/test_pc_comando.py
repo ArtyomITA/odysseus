@@ -486,3 +486,5 @@ def test_ricetta_dice_il_vero():
         assert c in r
     assert "never single mcp__windows__" in r and "'stopped'" in r and "never 'loaded'" in r
     assert "\u2014" not in r
+    # VERIFICA #2154: l'indirizzo con Chrome va a pc_comando url (non al browser interno) e "minimizza tutte" e' il desktop
+    assert "NOT browser_open" in r and "never say 'in Chrome'" in r and "minimize all windows" in r
