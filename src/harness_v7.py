@@ -559,11 +559,12 @@ _PCC_NO = re.compile(
     r"(?i)\b(?:mappa|map|cruscotto|dashboard|aere\w*|nave|navi|voli?|flights?|radar|satellit\w*|antenn\w*|telecamer\w*|webcam"
     r"|notizi\w*|news|articol\w*|storic\w*|nel\s+tempo|ore\s+fa|giorni\s+fa)\b")
 RICETTA_PC_COMANDI = ("- To do ONE of these on the user's PC, call pc_comando(comando=...) ONCE, never single mcp__windows__* steps: desktop "
-                      "(show the desktop), chrome (open Chrome), url (valore = the full http(s) address the user wrote; opens it in Chrome), "
+                      "(show the desktop, also 'minimize all windows'), chrome (open Chrome), url (valore = the full http(s) address the user wrote; opens it in Chrome), "
                       "indietro (back in the window in front), nuova_finestra (new window of the app in front). The code sends the keys and "
                       "checks the window in front, then says what is proven. Report ONLY what the result says: 'completed' = the check "
                       "passed; 'stopped' = say it did NOT work and why, do not try another way. For url the page itself is not checked: "
-                      "say 'requested', never 'loaded'.")
+                      "say 'requested', never 'loaded'. When the user writes an http(s) address AND names Chrome or their PC, use pc_comando url, "
+                      "NOT browser_open (that is Odysseus's own browser, not the user's Chrome); if browser_open opened it, never say 'in Chrome'.")
 
 
 def comandi_pc(domanda: str) -> list:
@@ -2976,6 +2977,9 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         togli(lambda n: n.startswith("browser_"), False)
     if "browser" in fl:
         pc_fuori(lambda n: n.startswith("browser_"), lambda ds: all(nav_no(d) for d in ds))
+    if "pc_comandi" in fl and "url" in comandi_pc(dom) and any(_nome(t) == _NOME_PCC for t in p.get("tools") or []):
+        # D6b (VERIFICA #2165): indirizzo + Chrome con pc_comando url offerto: browser_open (il browser interno) esce, il 2B lo prendeva e diceva "in Chrome"
+        togli(lambda n: n == "browser_open", False)
     if all(vista_toglie_pc(d, fl) for d in doms):  # prima di pulisci (righe fantasma)
         togli(lambda n: n.startswith(("vista_", "mcp__windows__")), False)
     pc_fuori(lambda n: n.startswith(("vista_", "mcp__windows__")), lambda ds: all(vista_toglie_pc(d, fl) for d in ds))

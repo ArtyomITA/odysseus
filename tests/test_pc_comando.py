@@ -486,3 +486,27 @@ def test_ricetta_dice_il_vero():
         assert c in r
     assert "never single mcp__windows__" in r and "'stopped'" in r and "never 'loaded'" in r
     assert "\u2014" not in r
+    # VERIFICA #2154: l'indirizzo con Chrome va a pc_comando url (non al browser interno) e "minimizza tutte" e' il desktop
+    assert "NOT browser_open" in r and "never say 'in Chrome'" in r and "minimize all windows" in r
+
+
+def test_url_con_chrome_toglie_browser_open_solo_se_pc_comando_e_offerto(monkeypatch):
+    """VERIFICA #2165: 'apri <url> in Chrome' prendeva browser_open (il browser interno) e diceva 'in Chrome'. Con pc_comando url offerto
+    browser_open esce; senza leva, senza Chrome nella domanda o con un altro comando resta com'e'."""
+    monkeypatch.setenv("VERGILIUS_HARNESS", "v7")
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,pc_comandi,browser")
+
+    def nomi(dom):
+        p = {"messages": [{"role": "system", "content": "sys"},
+                          {"role": "user", "content": f"[Context \u2014 current date/time: x]\n\n\n\n{dom}"}],
+             "tools": v7.strumenti_fissi(domanda=dom)}
+        return {v7._nome(t) for t in v7.trasforma(p, dom, v7.flag())["tools"]}
+
+    monkeypatch.setenv(schemi.LEVA_PC_COMANDI, "1")
+    u = nomi("apri https://www.ansa.it in Chrome")
+    assert "pc_comando" in u and "browser_open" not in u
+    assert "browser_open" in nomi("apri https://www.ansa.it")        # senza Chrome: pagina nel browser interno, come prima
+    assert "pc_comando" not in nomi("apri https://www.ansa.it")
+    monkeypatch.delenv(schemi.LEVA_PC_COMANDI)
+    s = nomi("apri https://www.ansa.it in Chrome")                    # leva spenta: niente cambia
+    assert "pc_comando" not in s and "browser_open" in s
