@@ -225,3 +225,48 @@ def test_fotogramma_che_non_e_un_immagine_viene_rifiutato(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout=None: Risposta(b"\x89PNG" + b"0" * (3 * 1024 * 1024)))
     with pytest.raises(ValueError, match="over 2 MB"):
         T._scarica_fotogramma("http://127.0.0.1:8000", "GDOT-1")
+
+
+# 11 dic (LEAD #1996, c6 con cache_stabile): un ponte o una piazza hanno rango > 20 e `_punto_da` li scartava: lo strumento rispondeva
+# "serve un luogo" a chi il luogo lo aveva dato e il 2B rifaceva la stessa chiamata fino al freno. Ora secondo tentativo senza tetto.
+def _geocoder(monkeypatch, risultati):
+    from src.shadowbroker import geo
+    monkeypatch.setattr(geo, "_cache_geocoder", {})
+    monkeypatch.setattr(geo, "_cerca_geocoder", lambda q: risultati)
+
+
+PONTE = [{"lat": 37.8199, "lng": -122.4783, "label": "Golden Gate Bridge, San Francisco, California, United States", "place_rank": 30}]
+
+
+def test_un_ponte_si_trova_senza_tetto_e_l_esito_dice_quale_posto_ha_usato(mondo, monkeypatch):
+    import asyncio
+    _geocoder(monkeypatch, PONTE)
+    c, _, _ = mondo([_cam(1)])
+    r = asyncio.run(T.CamereTool().execute(json.dumps({"luogo": "Golden Gate Bridge"}), {}))
+    d = json.loads(r["output"])
+    assert r["exit_code"] == 0 and d["telecamere"] and d["lat"] == 37.8199
+    assert "Golden Gate Bridge, San Francisco" in d["ambiguo"] and "specific spot" in d["ambiguo"]  # non in silenzio: l'etichetta va in testa
+    assert c.chiamate[0][1]["lat"] == 37.8199
+
+
+def test_un_luogo_che_nessuno_conosce_da_la_strada_non_il_vecchio_errore(mondo, monkeypatch):
+    _geocoder(monkeypatch, [])
+    c, _, _ = mondo([_cam(1)])
+    r, _ = _esegui({"luogo": "Posto Che Non Esiste Xyz"})
+    assert r["exit_code"] == 1 and "not found" in r["error"] and "osint_geocode" in r["error"] and "Do not repeat" in r["error"]
+    assert "serve un luogo" not in r["error"] and not c.chiamate  # niente ricerca di telecamere su coordinate inventate
+
+
+def test_senza_luogo_resta_il_vecchio_errore(mondo, monkeypatch):
+    _geocoder(monkeypatch, PONTE)
+    c, _, _ = mondo([_cam(1)])
+    r, _ = _esegui({})
+    assert r["exit_code"] == 1 and r["error"] == "osint_telecamere: serve un luogo (nome o 'lat,lng')" and not c.chiamate
+
+
+def test_una_citta_passa_dal_tetto_di_sempre_senza_la_nota_del_posto_preciso(mondo, monkeypatch):
+    _geocoder(monkeypatch, [{"lat": 33.749, "lng": -84.388, "label": "Atlanta, Georgia, United States", "place_rank": 16}])
+    mondo([_cam(1)])
+    a = {"luogo": "Atlanta"}
+    r, d = _esegui(a)
+    assert r["exit_code"] == 0 and d["lat"] == 33.749 and "_ambiguo" not in a

@@ -1808,6 +1808,22 @@ def _punto_da(a: Dict[str, Any]):
     return None
 
 
+def _punto_da_senza_tetto(a: Dict[str, Any]):
+    """Secondo tentativo di chi cerca cose che stanno in un POSTO preciso (le telecamere: un ponte, una piazza, un locale).
+    `_punto_da` scarta quei posti (rango > 20, serve contro "Leonardo" = un paesino) e lo strumento rispondeva "serve un luogo"
+    anche a chi il luogo lo aveva dato: il 2B lo rifaceva uguale (c6 con cache_stabile, 11 dic). Qui si prende il primo risultato
+    del geocoder e lo si dice nell'esito con la sua etichetta (un posto sbagliato in silenzio e' l'errore grave dell'OSINT)."""
+    from src.shadowbroker import geo
+    s = str(a.get("luogo") or a.get("_testo") or "").strip()
+    p = geo.geocodifica(s, rango_massimo=None) if s else None
+    if not p:
+        return None
+    a["_ambiguo"] = (f"'{s}' is a specific spot (a landmark, street or venue), not a city or area: I used the first match found, "
+                     f"{p.etichetta or p.nome} ({p.lat:.4f},{p.lng:.4f}). It may not be the place meant: name it in the answer, and if it "
+                     "looks wrong ask the user or call osint_geocode and pass lat,lng." + (f" {p.ambiguo}" if p.ambiguo else ""))
+    return p.lat, p.lng
+
+
 class GeocodeTool(_Base):
     """Risolve nomi di luogo in coordinate e viceversa (endpoint /api/geocode)."""
 
@@ -3711,8 +3727,13 @@ class CamereTool(_Base):
                 return _esito_apri(_apri_camera(c, str(a["id"]).strip()))
             except ValueError as e:
                 return _errore(f"osint_telecamere apri: {e}")
-        pt = _punto_da(a)
+        pt = _punto_da(a) or _punto_da_senza_tetto(a)
         if not pt:
+            luogo = str(a.get("luogo") or a.get("_testo") or "").strip()
+            if luogo:  # il luogo c'era ma nessuno lo conosce: la via d'uscita, non "serve un luogo" (il 2B rifaceva la stessa chiamata)
+                return _errore(f"osint_telecamere: place '{luogo[:80]}' not found, not even by the geocoder. Ask the user which place, "
+                               "or call osint_geocode with the English name and pass lat,lng; never guess coordinates. "
+                               "Do not repeat the same call.")
             return _errore("osint_telecamere: serve un luogo (nome o 'lat,lng')")
         lat, lng = pt
         raggio = _numero(a.get("raggio_km"), 10, 1, _RAGGIO_MAX_CAMERE)
