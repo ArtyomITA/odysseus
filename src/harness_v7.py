@@ -433,7 +433,8 @@ RICETTA_CAMERE2 = ("- Public traffic cameras near a place: ONE call to osint_tel
                    "raggio_km with their distance. domanda = ONE question about the scene (traffic, snow, rain, visibility); "
                    "the frame is looked at inside the call. Say what the frame shows and which camera; never identify people "
                    "or read plates; if it returns none, say there is no public camera within that radius (a larger "
-                   "raggio_km, max 50, may help).")
+                   "raggio_km, max 50, may help). ALWAYS pass `domanda`: use 'traffic' when the user did not name one. "
+                   "To see a frame never call vista_immagine with a camera id: the id is not an attached image.")
 _NOME_CAMERE = "osint_telecamere"
 
 

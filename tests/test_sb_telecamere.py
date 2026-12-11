@@ -64,13 +64,16 @@ def _esegui(a):
     return r, (json.loads(r["output"]) if "output" in r else None)
 
 
-def test_elenco_senza_domanda_non_guarda(mondo):
+def test_senza_domanda_guarda_il_default_sulla_piu_vicina(mondo):
+    """Correzione 10 (c8): l'elenco senza `domanda` era una lista nuda con fotogramma "image": il 2B chamava
+    vista_immagine(id) e girava a vuoto. Ora la chiamata guarda da sola la piu' vicina con 'traffic conditions'."""
     c, o, scaricati = mondo([_cam(1), _cam(2)], matched=141)
     r, d = _esegui({"luogo": "33.749,-84.388"})
     assert r["exit_code"] == 0 and d["trovate"] == 141 and len(d["telecamere"]) == 2
     assert d["telecamere"][0] == {"id": "GDOT-1", "nome": "ATL-1: Capitol Ave", "fonte": "Georgia DOT",
                                   "distanza_km": 0.1, "fotogramma": "image"}
-    assert "guardata" not in d and not scaricati and not o.visti
+    assert scaricati == ["GDOT-1"] and o.visti == [((450, 253), "traffic conditions")]
+    assert d["guardata"]["risposta"] == "Light traffic, dry road." and "nota" not in d
 
 
 def test_raggio_e_numero_hanno_un_tetto(mondo):
@@ -170,11 +173,11 @@ def test_occhi_spenti_restano_i_dati(mondo):
 
 
 def test_immagine_non_vista_lo_dice_il_risultato(mondo, monkeypatch):
-    """U28: l'elenco, le sole dirette, gli occhi spenti, la clip rotta non sono un fotogramma guardato: nota esplicita."""
+    """U28: le sole dirette, gli occhi spenti, la clip rotta non sono un fotogramma guardato: nota esplicita.
+    Correzione 10: l'elenco puro non esiste piu' (senza `domanda` la chiamata guarda il default)."""
     mondo([_cam(1), _cam(2)])
     _, d = _esegui({"luogo": "33.7,-84.3"})
-    assert "Image not seen" in d["nota"] and "Do not describe traffic" in d["nota"] and "guardata" not in d
-    assert "offer to look" in d["nota"] and "names, sources, distances" in d["nota"]  # D3: dice cosa l'elenco contiene
+    assert "nota" not in d and d["guardata"]["risposta"]  # la lista nuda che inventava "traffico" non arriva piu' al modello
     mondo([{**_cam(1, snap="clip", fonte="TfL"), "media_type": "hls"}])
     _, d = _esegui({"luogo": "51.5,-0.1", "domanda": "Is it raining?"})
     # REVISORE #1036 a): guardare e' stato tentato e non si poteva: richiamare non serve, il modello lo dice
