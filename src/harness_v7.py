@@ -176,7 +176,9 @@ _DESC_PREPEND = {
                      "'appunti' = clipboard. ",
     "osint_notizie": "Call with NO arguments for the top world events right now (wars, attacks, strikes, bombings). ",
     "osint_situazione": "What is happening in the world right now: wars, attacks, strikes, bombings, crises "
-                        "('what's going on', 'cosa succede'). ",
+                        "('what's going on', 'cosa succede'). Also the one-call overview: the global alert level "
+                        "('livello di allerta') and counts per layer: flights, ships, cameras ('quadro rapido', "
+                        "'quanti voli/navi/telecamere'). ",
     "osint_allerte": "Alerts right now ('alerts', 'allerte', 'allarmi'), also for one country or region. ",
     "fin_mercati": "Stock prices and markets ('defense stocks', 'titoli della difesa' = shares, not news headlines). ",
 }
@@ -2176,7 +2178,8 @@ def _riga_scelta(sc: dict, esito: dict) -> str:
     if esito.get("motivo") == "mappa_non_risponde":
         return (f"{testa} The map did not answer: do NOT say it was centered or marked. Entry: {voce}.{coda}")
     return (f"{testa} This entry has no position on the map (a count or a note): nothing was centered, say so. "
-            f"Entry: {voce}.{coda} For counts of cameras or bases use osint_telecamere or osint_zona.")
+            f"Entry: {voce}.{coda} For TOTAL counts of cameras or bases use osint_situazione ('conteggi_layer'); "
+            f"osint_telecamere or osint_zona to list them.")
 
 
 def applica_scelta_intorno(p: dict, dom: str, fl) -> dict:
