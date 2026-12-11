@@ -83,30 +83,32 @@ def _snippet(content: str, query: str, radius: int = 60) -> str:
     if not query:
         return content[: radius * 2]
 
-    low = content.lower()
-    idx = low.find(query.lower())
-    hit_len = len(query)
-    if idx == -1:
-        # La ricerca a indice (FTS5) fa AND sulle singole parole: la frase
-        # intera puo' non esserci. Prima si restituiva l'INIZIO del messaggio,
-        # e il risultato sembrava non contenere nulla di quel che si cercava.
-        # Ora si centra la finestra sulla prima parola che c'e' davvero.
-        for token in sorted(
-            {t for t in re.findall(r"[\w][\w._-]*", query, flags=re.UNICODE) if len(t) > 1},
-            key=len,
-            reverse=True,
-        ):
-            pos = low.find(token.lower())
-            if pos != -1:
-                idx = pos
-                hit_len = len(token)
-                break
-    if idx == -1:
+    match_start = -1
+    match_length = 0
+    lowered_content = content.lower()
+    for candidate in _query_terms(query):
+        idx = lowered_content.find(candidate.lower())
+        if idx != -1 and (match_start == -1 or idx < match_start):
+            match_start = idx
+            match_length = len(candidate)
+
+    if match_start == -1:
         return content[: radius * 2]
 
-    start = max(0, idx - radius)
-    end = min(len(content), idx + hit_len + radius)
+    start = max(0, match_start - radius)
+    end = min(len(content), match_start + match_length + radius)
     return ("..." if start > 0 else "") + content[start:end] + ("..." if end < len(content) else "")
+
+
+def _query_terms(query: str) -> list[str]:
+    """Return meaningful quoted phrases and tokens in user-entered order."""
+    terms: list[str] = []
+    for match in re.finditer(r'"([^"]+)"|[\w][\w._-]*', query, flags=re.UNICODE):
+        term = match.group(1) if match.group(1) is not None else match.group(0).strip("._-")
+        term = term.strip()
+        if term:
+            terms.append(term)
+    return terms
 
 
 def _sanitize_fts_query(query: str) -> str | None:

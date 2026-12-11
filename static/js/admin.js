@@ -13,6 +13,8 @@ import {
   renderUsageCardHtml as renderChatgptUsageCardHtml,
 } from './chatgptSubscriptionUsage.js';
 import { getSettings, getTools, invalidateSettings, invalidateTools } from './appConfig.js';
+import { initModelCustomization } from './settings/modelCustomization.js';
+import { withClipboardTextarea } from './shared/platform/clipboard.js';
 
 let initialized = false;
 let modalEl = null;
@@ -29,6 +31,19 @@ function esc(s) { return uiModule.esc(s); }
 
 // Clipboard API is unavailable on the HTTP LAN URL; keep copy actions usable
 // there with the browser's synchronous fallback.
+function _copyWithFocusedTextarea(text, readOnly) {
+  return withClipboardTextarea(text,
+    'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;',
+    field => {
+      field.focus();
+      field.select();
+      try { field.setSelectionRange(0, text.length); } catch (_) {}
+      try { return document.execCommand('copy'); } catch (_) { return false; }
+    },
+    { readOnly },
+  );
+}
+
 async function copyNotificationText(value) {
   const text = String(value ?? '');
   try {
@@ -38,18 +53,7 @@ async function copyNotificationText(value) {
     }
   } catch (_) {}
 
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;';
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  try { textarea.setSelectionRange(0, text.length); } catch (_) {}
-  let copied = false;
-  try { copied = document.execCommand('copy'); } catch (_) {}
-  textarea.remove();
-  return copied;
+  return _copyWithFocusedTextarea(text, true);
 }
 
 /* ═══════════════════════════════════════════
@@ -63,6 +67,7 @@ const PRIV_LABELS = {
   can_use_research: 'Deep research',
   can_generate_images: 'Image generation',
   can_manage_memory: 'Memory & skills',
+  can_share_notes: 'Share notes',
 };
 
 async function loadUsers() {
@@ -252,10 +257,16 @@ async function loadUsers() {
         delBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
           const username = delBtn.dataset.admDelUser;
-          if (!await uiModule.styledConfirm(`Remove user "${username}"?`, { confirmText: 'Remove', danger: true })) return;
+          const confirmMsg = `Remove user "${username}"? Their notes are deleted too, including notes they shared: collaborators lose them.`;
+          if (!await uiModule.styledConfirm(confirmMsg, { confirmText: 'Remove', danger: true })) return;
           const res = await fetch('/api/auth/users', { method: 'DELETE', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username }) });
           if (res.ok) loadUsers();
-          else uiModule.showError('Failed to delete user');
+          else {
+            // The server keeps the account when its notes cannot be removed
+            // first, and says so in `detail`.
+            const data = await res.json().catch(() => ({}));
+            uiModule.showError(typeof data.detail === 'string' && data.detail ? data.detail : 'Failed to delete user');
+          }
         });
       }
 
@@ -763,7 +774,7 @@ function renderFeatherlessPanel(panel, ep, row) {
     const sortedIds = Array.from(enabledSet).sort((a, b) => a.localeCompare(b));
     enabledListEl.innerHTML = sortedIds.map(id => {
       const displayName = id.split('/').pop() || id;
-      const mode = ['none', 'compact', 'full'].includes(String(toolModes[id] || '').toLowerCase())
+      const mode = ['none', 'compact', 'full', 'spec'].includes(String(toolModes[id] || '').toLowerCase())
         ? String(toolModes[id]).toLowerCase()
         : '';
       return `<div title="${esc(id)}" data-ep-model-row data-model-id="${esc(id)}" class="adm-model-row">
@@ -777,7 +788,8 @@ function renderFeatherlessPanel(panel, ep, row) {
           <select class="adm-model-tool-mode admin-tools-select" data-ep-model-id="${esc(id)}" data-original-tool-mode="${esc(toolModes[id] || '')}">
             <option value="" ${mode === '' ? 'selected' : ''}>Auto</option>
             <option value="full" ${mode === 'full' ? 'selected' : ''}>Regular tools</option>
-            <option value="compact" ${mode === 'compact' ? 'selected' : ''}>Odysseus compact</option>
+            <option value="compact" ${mode === 'compact' ? 'selected' : ''}>Ajax Compact</option>
+            <option value="spec" ${mode === 'spec' ? 'selected' : ''}>Ajax Spec (router)</option>
             <option value="none" ${mode === 'none' ? 'selected' : ''}>Tools off</option>
           </select>
         </div>
@@ -1496,7 +1508,7 @@ async function loadEndpoints() {
                 <a href="#" data-ep-select-none="${epId}">None</a>
               </span>
             </div>${warningHtml}${showSearch ? `<input type="search" class="mcp-tools-search" placeholder="Search ${sortedModels.length} models..." data-ep-search="${epId}">` : ''}<div class="mcp-tools-list">` + sortedModels.map(m => {
-              const mode = ['none', 'compact', 'full'].includes(String(m.tool_mode || '').toLowerCase())
+              const mode = ['none', 'compact', 'full', 'spec'].includes(String(m.tool_mode || '').toLowerCase())
                 ? String(m.tool_mode).toLowerCase()
                 : '';
               return `<div title="${esc(m.id)}" data-ep-model-row data-search="${esc((m.display + ' ' + m.id).toLowerCase())}" class="adm-model-row">
@@ -1510,7 +1522,8 @@ async function loadEndpoints() {
                   <select class="adm-model-tool-mode admin-tools-select" data-ep-model-id="${esc(m.id)}" data-original-tool-mode="${esc(m.tool_mode || '')}" data-tool-mode-touched="0" title="Auto uses Odysseus compact for Odysseus/Ajax names and Regular tools for every other model">
                     <option value="" ${mode === '' ? 'selected' : ''}>Auto</option>
                     <option value="full" ${mode === 'full' ? 'selected' : ''}>Regular tools</option>
-                    <option value="compact" ${mode === 'compact' ? 'selected' : ''}>Odysseus compact</option>
+                    <option value="compact" ${mode === 'compact' ? 'selected' : ''}>Ajax Compact</option>
+                    <option value="spec" ${mode === 'spec' ? 'selected' : ''}>Ajax Spec (router)</option>
                     <option value="none" ${mode === 'none' ? 'selected' : ''}>Tools off</option>
                   </select>
                 </div>
@@ -1587,7 +1600,7 @@ async function _saveEpModelState(epId, panel) {
     const value = String(sel.value || '').toLowerCase();
     const original = String(sel.dataset.originalToolMode || '').toLowerCase();
     if (modelId && (sel.dataset.toolModeTouched === '1' || original)) {
-      modelToolModes[modelId] = ['none', 'compact', 'full'].includes(value) ? value : '';
+      modelToolModes[modelId] = ['none', 'compact', 'full', 'spec'].includes(value) ? value : '';
     }
   });
   const total = panel.querySelectorAll('input.adm-cb-hidden[type=checkbox]').length;
@@ -1649,15 +1662,7 @@ function _renderDeviceAuthWaitPanel(status, providerKey, start, authUrl) {
     if (!ok) {
       // navigator.clipboard is unavailable in non-secure contexts (HTTP
       // self-host over a LAN IP), so fall back to execCommand('copy').
-      const ta = document.createElement('textarea');
-      ta.value = code;
-      ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;font-size:16px;';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      try { ta.setSelectionRange(0, code.length); } catch (e) {}
-      try { ok = document.execCommand('copy'); } catch (e) {}
-      ta.remove();
+      ok = _copyWithFocusedTextarea(code, false);
     }
     copyBtn.textContent = ok ? 'Copied' : 'Failed';
     setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
@@ -4305,9 +4310,11 @@ function initLogsView() {
     });
   }
 
-  // Initial fetch on view loading
+  // Initial fetch on view loading. The log routes are admin-only, and this
+  // runs for anyone who reaches an admin-managed panel (Integrations), so a
+  // caller who may not manage settings loads nothing here.
   setSystemLogTab('terminal');
-  loadLogs(false);
+  if (_canLoadAdminData()) loadLogs(false);
 }
 
 /* ═══════════════════════════════════════════
@@ -4327,7 +4334,20 @@ function initAll() {
   refreshAll();
 }
 
+let _adminDataLoaded = false;
+
+// Whether the caller may read the admin-only routes. Unknown counts as no, so
+// nothing restricted is requested before /api/auth/status has answered.
+function _canLoadAdminData() {
+  return !!(window._canManageSettings ?? window._isAdmin);
+}
+
 function refreshAll() {
+  // Everything below reads admin-only routes. Signed-in users still reach
+  // admin-managed panels such as Integrations, whose own setup runs in
+  // initAll(); loading admin data for them only produces refused requests.
+  if (!_canLoadAdminData()) return;
+  _adminDataLoaded = true;
   loadUsers();
   loadEndpoints();
   loadBuiltinTools();
@@ -4357,5 +4377,5 @@ export function close() {
 
 export { shouldDisplayEndpointBaseUrl, isFeatherlessEndpoint, endpointDetailHtml, renderFeatherlessPanel };
 
-const adminModule = { open, close, _initData, get _initialized() { return initialized; } };
+const adminModule = { open, close, _initData, get _initialized() { return initialized && (!_canLoadAdminData() || _adminDataLoaded); } };
 export default adminModule;

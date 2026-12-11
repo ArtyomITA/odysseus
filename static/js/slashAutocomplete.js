@@ -270,11 +270,11 @@ export function initSlashAutocomplete(textarea) {
     if (!visible || !items.length) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      selectedIdx = (selectedIdx + 1) % items.length;
+      selectedIdx = stepWrappedOption(selectedIdx, items.length, 1);
       _render(popup, items, selectedIdx, textarea.value);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      selectedIdx = (selectedIdx - 1 + items.length) % items.length;
+      selectedIdx = stepWrappedOption(selectedIdx, items.length, -1);
       _render(popup, items, selectedIdx, textarea.value);
     } else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
       // Tab always inserts. Enter inserts only when the user hasn't already
