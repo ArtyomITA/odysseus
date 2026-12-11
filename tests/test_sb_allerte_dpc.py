@@ -279,3 +279,20 @@ def test_con_un_luogo_la_zona_del_posto_va_in_cima_anche_dopo_voci_piu_gravi(mon
 def test_senza_luogo_l_ordine_resta_per_gravita(monkeypatch):
     _con(monkeypatch, _dpc("Liguria-A"), _meteoalarm(severity="Extreme"))
     assert [v["origine"] for v in B.allerte()["allerte"]] == ["meteoalarm", "Protezione Civile"]
+
+
+def test_la_nota_dpc_sta_prima_delle_voci_e_per_domani_e_il_suo_primo_campo(monkeypatch):
+    """VERIFICA #2023 (dal vivo, "domani Campania?" 0 P su 3 con la nota giusta): il 2B legge le 15 voci e salta la nota che
+    veniva dopo, e il tetto di caratteri taglia la coda: la nota va prima delle voci, la frase su domani e' il suo primo campo."""
+    _con(monkeypatch, _dpc("Liguria-A"), _dpc("Liguria-B"))
+    monkeypatch.setattr(B, "_ora", lambda: datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc))
+    out = B.allerte(luogo=GENOVA, raggio_km=30)
+    chiavi = list(out)
+    assert chiavi.index("protezione_civile") < chiavi.index("allerte")
+    assert next(iter(out["protezione_civile"])) == "per_domani"
+    assert {"tipo", "ora_utc", "allerte", "trovate", "protezione_civile"} <= set(out) and out["trovate"] >= 2  # nulla e' tolto
+    assert len(out["protezione_civile"]) >= 5  # fonte, ufficiale, zone_sul_posto, zone_altrove, giorno, km restano
+    _con(monkeypatch)  # giorno verde: la nota c'e' ancora, prima delle voci, senza per_domani
+    verde = B.allerte(luogo=MILANO, raggio_km=50)
+    ch = list(verde)
+    assert ch.index("protezione_civile") < ch.index("allerte") and "per_domani" not in verde["protezione_civile"]

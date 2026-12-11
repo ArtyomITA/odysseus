@@ -1094,6 +1094,7 @@ def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any
                                   "Italian time; the one read now ends tonight at midnight): there is NO data about tomorrow. To a "
                                   "question about tomorrow say exactly that (name the source) and that the entries listed are valid "
                                   "today only; never say there are no alerts for tomorrow and never say today's entries cover tomorrow.")
+        nota = {"per_domani": nota.pop("per_domani"), **nota}  # primo campo: e' la risposta a "e domani?"
     if sul_posto or not in_italia:
         return nota
     data = _data_aggiornamento_meteo()
@@ -1224,14 +1225,16 @@ def allerte(luogo: Optional[str] = None, raggio_km: Optional[float] = None,
                              -(v.get("_peso") or 0)))
     for v in voci:
         v.pop("_peso", None)
+    # 11 dic (VERIFICA #2023, dal vivo: "domani Campania?" 0 P su 3 con la nota giusta): il 2B legge le voci e salta la nota che
+    # veniva dopo le 15 righe (e un taglio per caratteri la toglie per prima): la nota sta PRIMA delle voci, nulla e' tolto (D3).
+    pc = _nota_protezione_civile(posto, voci, dati.get("weather_alerts") or [])
+    if pc:
+        fuori["protezione_civile"] = pc
     fuori["allerte"] = [{k: x for k, x in v.items() if x not in (None, "", [])}
                         for v in voci[:quante]]
     fuori["trovate"] = len(voci)
     if len(voci) > quante:
         fuori["nota_taglio"] = f"mostrate {quante} di {len(voci)}, ordinate per gravita'"
-    pc = _nota_protezione_civile(posto, voci, dati.get("weather_alerts") or [])
-    if pc:
-        fuori["protezione_civile"] = pc
 
     # Gli aerei classificati sono allerte in senso proprio, ma vanno contati a
     # parte: sono decine e sommergerebbero le altre.
