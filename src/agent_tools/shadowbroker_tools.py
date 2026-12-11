@@ -5351,7 +5351,8 @@ def _mesh_da_dire(totale, raggio, da, lista, altri, prossimo, dal_vivo_tot, dall
         return " ".join(parti)
     if totale is not None:
         km = f"{raggio:g}" if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) else str(raggio)
-        resto = f"; gli altri {altri} si leggono nella pagina dopo." if altri > 0 else "; non ce ne sono altri."
+        resto = (f"; gli altri {altri} sono dentro il raggio e stanno nella pagina dopo: per averli, chiedi altri {altri}."
+                 if altri > 0 else "; non ce ne sono altri.")
         parti.append(f"Nel raggio di {km} km: {nodi(totale)} con posizione; ne elenco {len(lista)} ({da + 1}-{da + len(lista)}){resto}")
     eta = {"live": [], "mappa": []}
     for n in lista:

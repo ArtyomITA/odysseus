@@ -129,7 +129,7 @@ def test_da_dire_kiev_i_numeri_veri_e_l_eta_delle_posizioni(mesh):
                                   bridge={"enabled": False, "running": False, "connected": False}))
     d = _dati(_esegui(luogo="Kiev", raggio_km=50))
     riga = d["da_dire"]
-    assert "Nel raggio di 50 km: 28 nodi con posizione; ne elenco 20 (1-20); gli altri 8 si leggono nella pagina dopo." in riga
+    assert "Nel raggio di 50 km: 28 nodi con posizione; ne elenco 20 (1-20); gli altri 8 sono dentro il raggio e stanno nella pagina dopo: per averli, chiedi altri 8." in riga
     assert "20 nodi della mappa pubblica, posizione vista da 24 h fa a 29 h fa: possono essere spenti adesso." in riga
     assert "Nessun nodo e' sentito dal vivo in questo momento." in riga
     assert "'da_dire'" in d["leggi_cosi"] and "never another number" in d["leggi_cosi"]
@@ -382,3 +382,11 @@ def test_il_testo_che_il_modello_legge_non_ha_i_nomi_interni(mesh, nodi, extra):
     for nome in NOMI_INTERNI:
         assert nome not in out, nome
     assert '"da":' not in out.split('"per_gli_altri"')[0]  # l'offset sta solo negli argomenti della pagina dopo
+
+
+def test_lo_schema_di_osint_mesh_non_invita_a_dire_il_numero_della_pagina():
+    """radio9 (LEAD #2087): mk1 scriveva "(da = 20)" perche' lo schema nominava il 'da' di per_gli_altri come cosa da mostrare."""
+    from src.shadowbroker.schemi import OSINT_TOOL_SCHEMAS
+    f = next(s["function"] for s in OSINT_TOOL_SCHEMAS if s["function"]["name"] == "osint_mesh")
+    d = f["parameters"]["properties"]["da"]["description"]
+    assert "never say it to the user" in d and "to show the next page" not in d
