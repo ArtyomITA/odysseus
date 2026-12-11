@@ -974,6 +974,19 @@ def _giorno_dpc(onset: Any) -> Optional[str]:
     return "domani" if d.date() > oggi.date() else "oggi"
 
 
+def _valida_solo_oggi(scade: Any) -> bool:
+    """Vero se la scadenza e' la mezzanotte (ora d'Italia) che chiude OGGI: la zona vale solo per oggi."""
+    d = _istante(scade)
+    if d is None:
+        return False
+    try:
+        from zoneinfo import ZoneInfo
+        d, oggi = d.astimezone(ZoneInfo("Europe/Rome")), _ora().astimezone(ZoneInfo("Europe/Rome"))
+    except Exception:  # senza tzdata non si afferma niente
+        return False
+    return d.hour == 0 and d.minute == 0 and (d.date() - oggi.date()).days == 1
+
+
 def _voce_meteo(e: Dict[str, Any]) -> Dict[str, Any]:
     v = {"fonte": "meteo", "origine": e.get("source"), "id": e.get("_id"), "cosa": e.get("event"),
          "testo": e.get("headline"), "gravita": e.get("severity"),
@@ -990,6 +1003,11 @@ def _voce_meteo(e: Dict[str, Any]) -> Dict[str, Any]:
                 # vivo5/vivo5b (REVISORE #1873): col solo `dal` in ISO il 2B diceva "c'e' un'allerta" per una che parte
                 # domani; `testo` e' la riga che il modello cita, quindi la parola va li' (nelle due lingue)
                 v["testo"] = ("(da domani / starts tomorrow) " + str(v.get("testo") or "")).strip()
+            elif _valida_solo_oggi(e.get("expires")):
+                # 11 dic (VERIFICA #1959, dal vivo): "scade il 12 dicembre 00:00" veniva letto come "valida anche domani";
+                # e' la mezzanotte che chiude oggi, e `testo` e' la riga che il modello cita
+                v["testo"] = ("(valida solo oggi, fino alle 24:00 / valid today only, until midnight tonight) "
+                              + str(v.get("testo") or "")).strip()
     return v
 
 
@@ -1043,7 +1061,8 @@ def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any
         nota["zone_altrove"] = len(dpc) - len(sul_posto)
         if dpc:
             nota["giorno"] = ("each Protezione Civile entry has `giorno`: 'oggi' = in force today, 'domani' = starts "
-                              "tomorrow: say which when you name it")
+                              "tomorrow: say which when you name it; an entry marked 'valida solo oggi' ends at midnight "
+                              "tonight: it is NOT in force tomorrow, never say it covers tomorrow")
             nota["km"] = ("km 0 = the place is inside the zone (an alert FOR the place); km above 0 = another "
                           "zone that far away: name it as elsewhere, never as an alert for the place")
     if sul_posto or not in_italia:

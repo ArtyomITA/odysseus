@@ -12,6 +12,7 @@ GENOVA = "44.41, 8.93"
 MILANO = "45.46, 9.19"
 LIONE = "45.76, 4.84"
 HOUSTON = "29.76, -95.37"
+SOLO_OGGI = "(valida solo oggi, fino alle 24:00 / valid today only, until midnight tonight) "
 EVENTO = "Allerta arancione: idrogeologico, idraulico"  # 43 caratteri: la forma compatta di SB lo taglia a 40
 
 
@@ -168,8 +169,42 @@ def test_la_voce_di_domani_porta_la_parola_nel_testo_e_le_altre_no(monkeypatch):
     r = B.allerte(luogo=GENOVA, raggio_km=30)
     t = {v["zona"]: v["testo"] for v in r["allerte"]}
     assert t["Liguria-B"] == "(da domani / starts tomorrow) " + f"{EVENTO} (zona Liguria-B)"
-    assert t["Liguria-A"] == f"{EVENTO} (zona Liguria-A)" and t["Liguria-C"] == f"{EVENTO} (zona Liguria-C)"
-    assert "domani" not in t["Liguria-A"]
+    # la zona di oggi scade alla mezzanotte che chiude oggi (default della fixture): ora lo dice (dpc3);
+    # senza un inizio leggibile `giorno` non c'e' e la riga resta quella di prima
+    assert t["Liguria-A"] == SOLO_OGGI + f"{EVENTO} (zona Liguria-A)"
+    assert t["Liguria-C"] == f"{EVENTO} (zona Liguria-C)"
+    assert "da domani" not in t["Liguria-A"] and "starts tomorrow" not in t["Liguria-A"]
+
+
+def test_zona_che_scade_a_mezzanotte_dice_valida_solo_oggi(monkeypatch):
+    """VERIFICA #1959 (dal vivo, 11/12): "domani Campania?" -> "si'" perche' `scade` era "12 dicembre 00:00", cioe' la
+    mezzanotte che chiude oggi. La riga che il modello cita deve dirlo; una scadenza piu' lontana o non leggibile no."""
+    _con(monkeypatch, _dpc("Liguria-A"),
+         _dpc("Liguria-B", expires="2026-12-12T00:00:00+01:00"),  # due giorni: non e' "solo oggi"
+         _dpc("Liguria-C", expires="2026-12-11T18:00:00+01:00"),  # scade di sera, non a mezzanotte: non lo si dice
+         _dpc("Liguria-D", expires="non una data"), _dpc("Liguria-E", expires=None))
+    r = B.allerte(luogo=GENOVA, raggio_km=30)
+    t = {v["zona"]: v["testo"] for v in r["allerte"]}
+    assert t["Liguria-A"].startswith("(valida solo oggi, fino alle 24:00 / valid today only, until midnight tonight) ")
+    for z in "BCDE":
+        assert "solo oggi" not in t["Liguria-" + z]
+    assert "valida solo oggi" in r["protezione_civile"]["giorno"] and "NOT in force tomorrow" in r["protezione_civile"]["giorno"]
+
+
+def test_la_mezzanotte_e_quella_d_italia(monkeypatch):
+    """23:30 UTC del 10/12 e' gia' l'11/12 in Italia: la mezzanotte che chiude "oggi" e' quella del 12/12."""
+    monkeypatch.setattr(B, "_ora", lambda: datetime(2026, 12, 10, 23, 30, tzinfo=timezone.utc))
+    assert B._valida_solo_oggi("2026-12-12T00:00:00+01:00") is True
+    assert B._valida_solo_oggi("2026-12-11T00:00:00+01:00") is False  # gia' scaduta: oggi e' l'11
+    assert B._valida_solo_oggi("2026-12-11T23:00:00Z") is True  # mezzanotte italiana del 12/12 in UTC
+    assert B._valida_solo_oggi(None) is False and B._valida_solo_oggi("") is False
+
+
+def test_voce_di_domani_non_prende_anche_solo_oggi(monkeypatch):
+    """Una zona che parte domani resta "(da domani ...)": la nuova frase vale solo per le zone di oggi."""
+    _con(monkeypatch, _dpc("Liguria-B", onset="2026-12-11T00:00:00+01:00"))
+    t = B.allerte(luogo=GENOVA, raggio_km=30)["allerte"][0]["testo"]
+    assert t.startswith("(da domani / starts tomorrow) ") and "solo oggi" not in t
 
 
 def test_il_giorno_e_quello_d_italia(monkeypatch):
