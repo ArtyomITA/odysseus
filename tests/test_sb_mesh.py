@@ -366,8 +366,8 @@ def test_zero_nodi_la_riga_da_dire_c_e_sempre_con_i_conti_e_il_ponte(mesh):
     mesh(mesh_near=_mesh_near([], count=0, shown=0, omitted=0, count_live=0, count_map=0, bridge={"enabled": False}))
     d = _dati(_esegui(luogo="Catania"))
     riga = d["da_dire"]
-    assert "Nel raggio di 50 km: 0 nodi con posizione (0 sentiti dal vivo, 0 della mappa pubblica)." in riga
-    assert "Non vuol dire che non ci sia nessuna radio" in riga and "Ponte radio: spento" in riga
+    assert riga.startswith("Nel raggio di 50 km: 0 nodi con posizione (0 sentiti dal vivo, 0 della mappa pubblica), ponte radio spento (questo strumento non lo accende): non vuol dire che non ci sia nessuna radio")
+    assert riga.count(".") == 1  # una frase sola: il 2B ricopia il conto e salta le frasi dopo
     assert d["nodi"] == [] and d["nodi nel raggio"] == 0 and list(d).index("da_dire") < list(d).index("leggi_cosi")
     assert "'da_dire'" in d["leggi_cosi"] and "never the names of the fields" in d["leggi_cosi"]
 

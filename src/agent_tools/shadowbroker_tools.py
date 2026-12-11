@@ -5342,12 +5342,12 @@ def _mesh_da_dire(totale, raggio, da, lista, altri, prossimo, dal_vivo_tot, dall
         km = f"{raggio:g}" if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) else str(raggio)
         div = [f"{n} {t}" for n, t in ((dal_vivo_tot, "sentiti dal vivo"), (dalla_mappa_tot, "della mappa pubblica"))
                if isinstance(n, int) and not isinstance(n, bool)]
-        parti.append(f"Nel raggio di {km} km: {nodi(totale)} con posizione" + (f" ({', '.join(div)})." if div else "."))
-        if totale == 0:
-            parti.append("Non vuol dire che non ci sia nessuna radio: i nodi senza posizione non sono contati e la mappa "
-                         "pubblica o il ponte radio possono mancare.")
-        if isinstance(ponte, dict) and ponte.get("stato"):
-            parti.append(f"Ponte radio: {ponte['stato']}.")
+        stato = ponte.get("stato") if isinstance(ponte, dict) else None
+        # una frase sola che parte dal conto (radio9c: in due frasi il 2B copiava il conto e saltava ponte e 'non e' zona vuota')
+        parti.append(f"Nel raggio di {km} km: {nodi(totale)} con posizione" + (f" ({', '.join(div)})" if div else "")
+                     + (f", ponte radio {stato}" if stato else "")
+                     + (": non vuol dire che non ci sia nessuna radio, i nodi senza posizione non sono contati e la mappa "
+                        "pubblica o il ponte radio possono mancare." if totale == 0 else "."))
         return " ".join(parti)
     if totale is not None:
         km = f"{raggio:g}" if isinstance(raggio, (int, float)) and not isinstance(raggio, bool) else str(raggio)
