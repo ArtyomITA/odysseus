@@ -794,10 +794,11 @@ class MappaTool(_Base):
         azione = str(a.get("azione") or "").strip().lower()
         client = get_client()
 
-        if (azione in ("evidenzia", "highlight") and a.get("lat") is not None and a.get("lng") is not None
-                and not (a.get("ids") or a.get("id") or a.get("_testo"))):
+        if (azione in ("evidenzia", "highlight") and not (a.get("ids") or a.get("id") or a.get("_testo"))
+                and ((a.get("lat") is not None and a.get("lng") is not None) or str(a.get("luogo") or "").strip())):
             # 10 dic, caso Milano: evidenzia con soli lat/lng usciva exit_code=1 (non ha id da accendere) e costava un giro.
             # Chi da' una posizione vuole quel posto sulla mappa: lo fa centra, con lo stesso esito che il modello sa leggere.
+            # 11 dic, vivo7 ("mostrami la 3" = la 3a voce del suo testo, Sigonella): evidenzia con il solo nome del posto: idem.
             azione = "centra"
 
         if azione in ("centra", "focus", "vola"):

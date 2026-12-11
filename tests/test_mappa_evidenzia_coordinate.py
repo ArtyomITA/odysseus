@@ -1,6 +1,7 @@
 """10 dic, caso Milano (VETRINA): `osint_mappa evidenzia` con soli lat/lng usciva exit_code=1 e costava un giro intero.
 Ora la posizione passa dal ramo centra; con un id resta evidenzia; con una sola coordinata l'errore dice cosa fare."""
 import json
+import types
 
 import pytest
 
@@ -50,3 +51,20 @@ def test_con_una_sola_coordinata_l_errore_dice_centra(mappa):
     r = T.MappaTool().run({"azione": "evidenzia", "lat": 45.4}, {})
     assert r.get("exit_code") == 1 and "azione='centra' with lat and lng" in r["error"]
     assert mappa.log == []
+
+
+def test_evidenzia_con_solo_il_nome_del_posto_centra(mappa, monkeypatch):
+    # 11 dic, vivo7: "mostrami la 3" = la 3a voce del testo (Sigonella); evidenzia con il solo luogo usciva exit_code=1 e costava un giro.
+    p = types.SimpleNamespace(coordinate=(37.4, 14.9), fonte="geocoder", etichetta="Sigonella, Sicilia, Italia", raggio_km=None, ambiguo=None)
+    monkeypatch.setattr("src.shadowbroker.geo.trova_posto", lambda t: p)
+    r = T.MappaTool().run({"azione": "evidenzia", "luogo": "Sigonella NAS"}, {})
+    assert r.get("exit_code") == 0, r
+    d = json.loads(r["output"])
+    assert d["azione"] == "centra" and (d["lat"], d["lng"]) == (37.4, 14.9)
+    assert mappa.log[0][0] == "map_focus"
+
+
+def test_con_un_id_e_un_luogo_resta_evidenzia(mappa):
+    r = T.MappaTool().run({"azione": "evidenzia", "ids": ["gdelt:1"], "luogo": "Odesa"}, {})
+    assert r.get("exit_code") == 0 and json.loads(r["output"])["azione"] == "evidenzia"
+    assert mappa.log[0][0] == "highlight"
