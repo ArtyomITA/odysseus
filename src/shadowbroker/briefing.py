@@ -987,6 +987,21 @@ def _valida_solo_oggi(scade: Any) -> bool:
     return d.hour == 0 and d.minute == 0 and (d.date() - oggi.date()).days == 1
 
 
+# Il bollettino DPC esce verso le 14 (ultimi 5 giorni: 13:48-14:20, REVISORE #2001) e copre il giorno di uscita e il successivo.
+# Prima di quell'ora quello letto e' di ieri: finisce stanotte e di domani NON dice niente (ne' allerte ne' verde).
+_ORA_BOLLETTINO_DOMANI = 15
+
+
+def _bollettino_di_domani_uscito() -> bool:
+    """Vero se in Italia sono le 15 o piu': il bollettino di oggi, che copre anche domani, dovrebbe esserci.
+    shortcut: l'ora e' una stima, un bollettino in ritardo oltre le 15 darebbe ancora la frase; senza tzdata non si afferma."""
+    try:
+        from zoneinfo import ZoneInfo
+        return _ora().astimezone(ZoneInfo("Europe/Rome")).hour >= _ORA_BOLLETTINO_DOMANI
+    except Exception:
+        return False
+
+
 def _voce_meteo(e: Dict[str, Any]) -> Dict[str, Any]:
     v = {"fonte": "meteo", "origine": e.get("source"), "id": e.get("_id"), "cosa": e.get("event"),
          "testo": e.get("headline"), "gravita": e.get("severity"),
@@ -1068,9 +1083,17 @@ def _nota_protezione_civile(posto: Optional[geo.Posto], voci: List[Dict[str, Any
     if dpc and all(v.get("giorno") == "oggi" and _valida_solo_oggi(v.get("scade")) for v in dpc):
         # 11 dic (VERIFICA #1993, dal vivo): "domani Campania?" 3 volte su 4 "si', domani ci sono allerte" anche con la frase
         # "valida solo oggi" sulle righe: il 2B legge "scade 12/12 00:00" come domani. Lo dice il codice, con la frase da usare.
-        nota["per_domani"] = ("nessuna allerta Protezione Civile per domani nelle zone cercate: tutte le voci elencate "
-                              "valgono solo oggi, fino alle 24:00. To a question about tomorrow answer with this sentence "
-                              "(name the source) and never say that today's entries cover tomorrow.")
+        if _bollettino_di_domani_uscito():
+            nota["per_domani"] = ("nessuna allerta Protezione Civile per domani nelle zone cercate: tutte le voci elencate "
+                                  "valgono solo oggi, fino alle 24:00. To a question about tomorrow answer with this sentence "
+                                  "(name the source) and never say that today's entries cover tomorrow.")
+        else:
+            # 11 dic (REVISORE #2001, dal vivo 03:24): dopo mezzanotte e prima delle ~14 il bollettino letto e' quello di ieri e
+            # "domani" e' un giorno che non copre: la frase sul "nessuna allerta" sarebbe una garanzia falsa
+            nota["per_domani"] = ("the Protezione Civile bulletin that covers tomorrow is not out yet (it comes out around 14:00 "
+                                  "Italian time; the one read now ends tonight at midnight): there is NO data about tomorrow. To a "
+                                  "question about tomorrow say exactly that (name the source) and that the entries listed are valid "
+                                  "today only; never say there are no alerts for tomorrow and never say today's entries cover tomorrow.")
     if sul_posto or not in_italia:
         return nota
     data = _data_aggiornamento_meteo()

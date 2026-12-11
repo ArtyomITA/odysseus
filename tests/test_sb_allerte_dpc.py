@@ -227,11 +227,26 @@ def test_la_descrizione_dello_strumento_manda_a_leggere_la_nota():
 def test_per_domani_lo_dice_il_codice_quando_tutte_le_voci_valgono_solo_oggi(monkeypatch):
     """VERIFICA #1993 (dal vivo, 3 K su 4): "domani Campania?" -> "si', domani ci sono allerte"; ora il codice scrive la frase."""
     _con(monkeypatch, _dpc("Liguria-A"), _dpc("Liguria-B"))  # default della fixture: parte oggi, scade alla mezzanotte che chiude oggi
+    monkeypatch.setattr(B, "_ora", lambda: datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc))  # 15:30 in Italia: il bollettino di oggi e' uscito
     pd = B.allerte(luogo=GENOVA, raggio_km=30)["protezione_civile"]["per_domani"]
     assert pd.startswith("nessuna allerta Protezione Civile per domani nelle zone cercate: tutte le voci elencate valgono solo oggi")
     assert "never say that today's entries cover tomorrow" in pd
     assert "per_domani" in B.allerte(luogo=GENOVA)["protezione_civile"]  # senza raggio e senza luogo: stessa frase
     assert "per_domani" in B.allerte()["protezione_civile"]
+
+
+@pytest.mark.parametrize("ora_utc,uscito", [(0, False), (8, False), (13, False), (14, True), (22, True)])
+def test_per_domani_prima_delle_15_non_garantisce_niente_su_domani(monkeypatch, ora_utc, uscito):
+    """REVISORE #2001 (dal vivo, 03:24): dopo mezzanotte il bollettino letto e' di ieri e di domani non dice niente: la frase
+    "nessuna allerta per domani" era una garanzia falsa. Il confine e' alle 15 d'Italia (14 UTC d'inverno)."""
+    _con(monkeypatch, _dpc("Liguria-A"), _dpc("Liguria-B"))
+    monkeypatch.setattr(B, "_ora", lambda: datetime(2026, 12, 10, ora_utc, 30, tzinfo=timezone.utc))
+    pd = B.allerte(luogo=GENOVA, raggio_km=30)["protezione_civile"]["per_domani"]
+    if uscito:
+        assert pd.startswith("nessuna allerta Protezione Civile per domani")
+    else:
+        assert "not out yet" in pd and "NO data about tomorrow" in pd and "never say there are no alerts for tomorrow" in pd
+        assert not pd.startswith("nessuna allerta")  # la frase della garanzia non c'e'
 
 
 @pytest.mark.parametrize("altra", [
