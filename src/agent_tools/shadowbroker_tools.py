@@ -3422,7 +3422,8 @@ _AVVISO_CAMERE = (
 _NOTA_NON_VISTA = (
     "Image not seen: no frame was looked at, only the camera list. Do not describe traffic, queues, weather or "
     "visibility. Say you have not looked, give what the list does say (how many cameras, names, sources, distances) "
-    "and offer to look (call again with `domanda`)."
+    "and offer to look (call osint_telecamere again with `domanda`: the frame is looked at inside that call; never "
+    "vista_immagine with a camera id, the id is not an attached image)."
 )
 # U28 + REVISORE #1036 a): quando guardare e' stato tentato e non si poteva (dirette, occhi spenti, clip rotta) richiamare non serve
 _NOTA_NON_VISTA_ERRORE = (
@@ -3722,7 +3723,8 @@ def _foto_mappa(c) -> Dict[str, Any]:
 
 
 class CamereTool(_Base):
-    """osint_telecamere: le telecamere pubbliche piu' vicine a un luogo e, con `domanda`, UN fotogramma guardato dagli occhi.
+    """osint_telecamere: le telecamere pubbliche piu' vicine a un luogo e, con `domanda`, UN fotogramma guardato dagli occhi
+    (senza `domanda` guardiamo di default 'traffic conditions' sulla piu' vicina: mai una lista nuda, c8 del banco).
     Una sola chiamata per il modello (geocoder, ricerca, fotogramma, vista): un LFM piccolo sbaglia le catene a due passi.
     Col flag fotocamera, azione='apri': la scheda di UNA telecamera sul cruscotto e il suo fotogramma in mano al modello."""
 
@@ -3783,6 +3785,8 @@ class CamereTool(_Base):
             return r
         domanda = str(a.get("domanda") or "").strip()
         voluto = str(a.get("id") or "").strip()
+        if not domanda and not voluto:  # c8 (11 dic): lista nuda + fotogramma "image" -> il 2B chamava vista_immagine(id) e andava in loop
+            domanda = "traffic conditions"  # default: la domanda c'era ("show me a camera"), e la risposta arriva in UN giro
         if domanda or voluto:
             scelta = next((x for x in trovate if x["id"] == voluto), None) if voluto else None
             # prima una foto, poi una clip in un file; HLS e MJPEG sono dirette senza fotogramma
