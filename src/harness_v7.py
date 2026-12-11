@@ -1687,8 +1687,11 @@ _ORDINALE = re.compile(
     + r"(?:\s+(?:one|item|result|entry|option|link|story|article)\b)?"
     + r"|\b(?:numero|numer|n\.|n°|nº|number|no\.|voce|riga|item|punto|opzione|option|risultato|result)\s*(?P<n1>\d{1,2})\b"
     + r"|#\s*(?P<n2>\d{1,2})\b"
-    # il messaggio intero e' un numero ("la 2", "2", "the 2"): la risposta a un elenco (D1 q2, 9 dic)
-    + r"|^\s*(?:(?:la|il|the)\s+)?(?P<n3>\d{1,2})\s*[.)!?]*\s*$)")
+    # il messaggio intero e' un numero ("la 2", "2", "the 2"): la risposta a un elenco (D1 q2, 9 dic). Anche con un attacco
+    # ("e la 3?", "mostrami la 3", "apri la 2", "show me the 2": VERIFICA #2143), ma allora l'articolo c'e' sempre: "dammi 5" e'
+    # una quantita', non una voce.
+    + r"|^\s*(?:(?:(?:e|ok|allora|poi|and)[,\s]\s*)?(?:(?:mostrami|mostra|apri|aprimi|dammi|dimmi|vediamo|fammi\s+vedere|show\s+me|open|"
+    r"give\s+me|let['’]?s\s+see)\s+)?(?:la|il|the)\s+)?(?P<n3>\d{1,2})\s*[.)!?]*\s*$)")
 _NUM_ORD = {"prim": 1, "first": 1, "second": 2, "terz": 3, "third": 3, "quart": 4, "fourth": 4, "quint": 5, "fifth": 5,
             "sest": 6, "sixth": 6, "settim": 7, "seventh": 7, "ottav": 8, "eighth": 8}
 _VOCE = re.compile(r"(?m)^[ \t]*(\d{1,2})[.)][ \t]+(.+?)[ \t\r]*$")

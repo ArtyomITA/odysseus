@@ -141,8 +141,10 @@ def test_chi_guarda_solo_la_domanda_non_cambia():
 # ── ordinali ───────────────────────────────────────────────────────────────────────
 SI = [("dimmi di più sulla seconda", 2), ("e la terza?", 3), ("apri il primo", 1), ("l'ultima", 0), ("l'ultimo della lista", 0),
       ("the second one", 2), ("tell me about the third", 3), ("the last one", 0), ("numero 3", 3), ("n. 2 per favore", 2),
-      ("voce 4", 4), ("#2", 2), ("item 3", 3), ("la quarta", 4), ("dell'ottavo", 8), ("la prima e la terza", 1)]
-NO = ["la seconda guerra mondiale", "la prima volta che ho visto un aereo", "il primo ministro", "la prima pagina del giornale",
+      ("voce 4", 4), ("#2", 2), ("item 3", 3), ("la quarta", 4), ("dell'ottavo", 8), ("la prima e la terza", 1),
+      ("e la 3?", 3), ("e la 4", 4), ("mostrami la 3", 3), ("apri la 2", 2), ("dammi la 5", 5), ("vediamo la 3", 3),
+      ("show me the 2", 2), ("ok, la 2", 2), ("la 2", 2), ("2", 2)]
+NO = ["dammi 5", "mostrami 3", "e 3", "apri la 2 finestre", "dammi la 5 migliori", "e la 3 volta", "mostrami la 3 pagine", "open 2","la seconda guerra mondiale", "la prima volta che ho visto un aereo", "il primo ministro", "la prima pagina del giornale",
       "l'ultima settimana", "l'ultimo mese", "l'ultima notizia", "the last time", "the first minister", "the second world war",
       "the last few days", "prima di partire", "in primo luogo", "numero 0", "dammi le ultime notizie", "secondo me", "quella",
       "quello vicino a me", "il secondo tempo", "the last update"]
