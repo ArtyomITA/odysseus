@@ -183,3 +183,37 @@ def test_salva_lo_stato_toglie_pc_e_browser_e_la_ricetta_dice_cattura(monkeypatc
     assert len(r) == 1 and r[0].startswith(v7.RICETTA_STORICO) and "osint_storico(azione='cattura'), never osint_mappa" in r[0]
     assert v7.ricette_4b({"osint_storico"}, {"storico"}) == [v7.RICETTA_STORICO]  # senza "vista" la ricetta non cambia
     assert v7.ricette_4b({"osint_storico"}, fl | {"storico2"})[0].startswith(v7.RICETTA_STORICO2)
+
+
+# ── vi3 di R4 (11 dic 2026, QWEN-C, correzione 6): oggetto selezionato in mano => offri anche osint_cerca ──────────────
+# vista_leggibile (shadowbroker_tools) scrive "To identify the selected item call osint_cerca with query=...". Se osint_cerca
+# non e' nella lista del turno, il 2B puo' emettere solo nomi offerti e cade su osint_allerte x4, poi markup in chiaro (vi3).
+
+
+def test_oggetto_selezionato_offre_anche_cerca(con_vista):
+    for d in ("dimmi di piu' su questo aereo che ho selezionato", "analizza la nave selezionata", "che aereo e' questo?",
+              "what plane is this?", "what is the aircraft I clicked?"):
+        assert v7.nomi_4b(d) == ["osint_vista", "osint_cerca"], d
+    assert _nomi(v7.strumenti_fissi(domanda="dimmi di piu' su questo aereo che ho selezionato"))[-2:] == ["osint_vista", "osint_cerca"]
+
+
+def test_cerca_compagno_senza_oggetto_o_senza_flag(con_vista, monkeypatch):
+    # domanda di sola zona (nessun oggetto in mano): la lista resta quella di prima
+    assert v7.nomi_4b("Cosa sto guardando sulla mappa?") == ["osint_vista"]
+    assert v7.nomi_4b("inquadra Roma con un raggio di 50 km") == ["osint_vista"]
+    # flag "cerca" spento: il compagno non entra (nessuno schema offerto senza il suo flag)
+    monkeypatch.setenv("VERGILIUS_HARNESS_V7", "strumenti,vista,sar")
+    assert v7.nomi_4b("dimmi di piu' su questo aereo che ho selezionato") == ["osint_vista"]
+
+
+def test_cerca_compagno_non_occupa_un_terzo_posto(con_vista):
+    # cerca gia' voluto dalla domanda sua: niente duplicati, il tetto MAX_4B regge
+    assert v7.nomi_4b("dov'è questo aereo che ho selezionato") == ["osint_vista", "osint_cerca"]
+    d = "cosa sto guardando sulla mappa? dov'è adesso Air Force One? e il radar satellitare sul porto di Odessa?"
+    assert v7.nomi_4b(d) == ["osint_vista", "osint_cerca"]
+
+
+def test_profilo_che_disabilita_cerca_vince_sul_compagno(con_vista):
+    lista = _nomi(v7.strumenti_fissi(disabilitati={"osint_cerca"},
+                                     domanda="dimmi di piu' su questo aereo che ho selezionato"))
+    assert "osint_cerca" not in lista and "osint_vista" in lista

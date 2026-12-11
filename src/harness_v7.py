@@ -1069,6 +1069,17 @@ _VISTA = re.compile(
     r"|" + _INQ1 + r"|" + _INQ2 + r")(?=\W|$)")
 # inquadrare un'area con un raggio lo fa osint_mappa(centra, raggio_km), non l'intento mostra_sulla_mappa (vi5 dal vivo, 8 dic)
 _INQUADRA = re.compile(r"(?i)\b(?:" + _INQ1 + r"|" + _INQ2 + r")(?=\W|$)")
+# vi3 di R4 (11 dic, QWEN-C, correzione 6): sottoinsieme di _VISTA con l'oggetto selezionato "in mano" (le sue stesse
+# alternative: "questo aereo", "la nave selezionata", "che aereo e' questo", "what plane is this"). E' qui che vista_leggibile
+# dice al modello "call osint_cerca with query=...": nomi_4b deve offrire anche osint_cerca. Le domande di sola zona
+# ("cosa sto guardando sulla mappa?") non hanno oggetto e restano con la loro lista di prima.
+_VISTA_OGGETTO = re.compile(
+    r"(?i)\b(?:(?:quest['’]?\s*aere\w*|quest[oa]\s+(?:aere[oi]|nave|volo)|this\s+(?:aircraft|plane|ship|vessel|flight))"
+    r"|che\s+(?:" + _OGG_VISTA + r")\s+[eè]['’]?\s+(?:questo|questa|quello|quella)(?:\s+selezionat\w*)?"
+    r"|what\s+(?:aircraft|plane|ship|vessel|flight|helicopter|boat)\s+is\s+(?:this|that)"
+    r"|(?:" + _OGG_VISTA + r"|elemento|oggetto)\s+(?:che\s+)?(?:ho\s+|abbiamo\s+|i\s+)?"
+    r"(?:selezionat\w*|cliccat\w*|selected|clicked)"
+    r"|(?:selezionat\w*|cliccat\w*|selected|clicked)\s+(?:\w+\s+){0,2}(?:" + _OGG_VISTA + r"))(?=\W|$)")
 # parole di PC: con una di queste "la scheda", "sto guardando" possono voler dire lo schermo, non la mappa
 _PC_ESPLICITO = re.compile(r"(?i)\b(?:schermo|screen|desktop|pc|computer|finestr\w*|windows?|app|programma|clipboard|appunti"
                            r"|tastiera|mouse|browser)\b")
@@ -1551,6 +1562,13 @@ def nomi_4b(domanda: str, fl=None, messaggi=None) -> list:
     voluti = list(dict.fromkeys(  # satellite2 chiama lo stesso strumento di satellite: una volta sola
         nome for f, nome, si, no, _r in _FAMIGLIE_4B
         if f in fl and (si.search(t) or _si_esteso(f, fl, t)) and not no.search(_testo_no(f, fl, t))))[:MAX_4B]
+    # vi3 di R4 (11 dic, QWEN-C, correzione 6): con un oggetto selezionato in mano, il risultato di osint_vista (vista_leggibile)
+    # ordina "To identify the selected item call osint_cerca with query=...". Se cerca non e' in lista il grammar lascia emettere
+    # solo nomi offerti: vi3 e' caduto su osint_allerte x4 e sul markup in chiaro. Con _VISTA_OGGETTO offri anche osint_cerca
+    # (serve il suo flag "cerca"; dentro il tetto MAX_4B; "cerca" e' gia' in lista per conto suo? allora niente da aggiungere).
+    if ("osint_vista" in voluti and "cerca" in fl and "osint_cerca" not in voluti
+            and len(voluti) < MAX_4B and _VISTA_OGGETTO.search(t)):
+        voluti = list(dict.fromkeys(n for _f, n, *_ in _FAMIGLIE_4B if n in voluti or n == "osint_cerca"))
     if messaggi and "storia" in fl:
         try:
             vivi = set(vivi_4b(messaggi, fl))
