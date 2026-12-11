@@ -171,6 +171,33 @@ def test_argomenti():
     assert pc.leggi_argomenti({"comando": "url", "valore": URL}) == ("url", URL, None)
 
 
+@pytest.mark.parametrize("comando,valore", [("desktop", ""), ("chrome", ""), ("url", URL), ("indietro", ""),
+                                             ("nuova_finestra", "")])
+def test_argomenti_dei_passi_sono_quelli_dello_schema_vero_di_windows_mcp(comando, valore):
+    """Lo schema di App e Shortcut catturato dal server vero (src/harness_v7_strumenti.json): nomi, enum, richiesti."""
+    from pathlib import Path
+    cat = json.loads((Path(pc.__file__).parents[2] / "src" / "harness_v7_strumenti.json").read_text(encoding="utf-8"))
+    schemi_vero = {}
+
+    def cerca(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("name"), str) and x["name"].startswith("mcp__windows__"):
+                schemi_vero[x["name"].split("__")[-1]] = x.get("parameters") or {}
+            for v in x.values():
+                cerca(v)
+        elif isinstance(x, list):
+            for v in x:
+                cerca(v)
+    cerca(cat)
+    reale = "Shortcut" if comando in ("desktop", "indietro", "nuova_finestra") else "App"
+    argomenti = pc._Comando(None, {}, comando, valore, "s")._args_azione("C:/Programmi/Google/Chrome/Application/chrome.exe")
+    sch = schemi_vero[reale]
+    assert set(argomenti) <= set(sch["properties"]) and set(sch.get("required", [])) <= set(argomenti)
+    if "mode" in argomenti:
+        assert argomenti["mode"] in sch["properties"]["mode"]["enum"]
+    assert pc._STRUMENTO[comando] == reale
+
+
 @pytest.mark.parametrize("valore", [
     "javascript:alert(1)", "file:///C:/Windows/win.ini", "chrome://settings", "about:blank", "ftp://example.com/a",
     "https://utente:pw@example.com/", "https://example.com/a b", "https:///solo-percorso", "example.com",
