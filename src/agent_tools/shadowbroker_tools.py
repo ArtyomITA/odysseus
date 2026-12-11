@@ -4643,6 +4643,7 @@ class LuogoTool(_Base):
 # CODICE (LEAD #1273, dopo la misura #957: il 2B chiamava evidenzia 0 volte su 4), segni temporanei senza scheda.
 _INTORNO_RAGGIO, _INTORNO_TETTO, _INTORNO_VOCI, _INTORNO_CARATTERI = 50.0, 300.0, 10, 1500
 _INTORNO_PER_TIPO = 3  # un livello pieno (dieci scosse) non deve coprire gli altri
+_INTORNO_BASI = "military_bases"  # non e' una categoria dell'elenco (la dice near_summary come conteggio): serve per dare un punto alla piu' vicina
 _INTORNO_RISCHIO_KM = 300.0  # il modello GT ragiona per regioni: la piu' vicina entro 300 km, col km detto
 # "qui" anche dentro una frase (testo libero del modello: "che succede qui", "pericolo vicino a me"): parole intere
 _INTORNO_ME = re.compile(r"(?i)\b(?:qui|qua|here|me|dove sono|(?:mia|my) posizione|my location|vista|mappa|map|view)\b")
@@ -4806,7 +4807,8 @@ def _intorno_sulla_mappa(c, mostrate: list, restano: int, centro=None) -> Dict[s
         if _punto_valido(pt):
             zone = zone or bool(v.get("_zona"))
             punti.append({"id": str(v.get("id") or f"intorno:{n}"), "lat": float(pt[0]), "lng": float(pt[1]),
-                          "etichetta": (f"{n}. {v['cosa']}"[:72] + " (zona)") if v.get("_zona") else f"{n}. {v['cosa']}"[:80]})
+                          "etichetta": (f"{n}. {v['cosa']}"[:72] + " (zona)") if v.get("_zona")
+                          else f"{n}. {v['_nome']} (la piu' vicina)"[:80] if v.get("_nome") else f"{n}. {v['cosa']}"[:80]})
         else:
             senza.append(n)
     esito: Dict[str, Any] = {"segnati": 0}
@@ -4875,6 +4877,22 @@ def intorno_scelta_sulla_mappa(voce: Dict[str, Any]) -> Dict[str, Any]:
     return {"centrata": True, "motivo": ""}
 
 
+def _punto_piu_vicina(layer, primo, lat: float, lng: float, raggio: float) -> Dict[str, Any]:
+    """T48/VETRINA #2112 (Catania): la voce "basi militari: N entro 50 km, la piu' vicina X" era un conteggio senza punto, e "la 2" non
+    centrava ne' segnava niente. near_summary da' di X solo nome e distanza: nel livello delle basi si ritrova la base con quel nome
+    alla stessa distanza (_km e' arrotondato al km) e la voce prende il suo punto e il suo id. {} se non si ritrova con certezza:
+    la voce resta un conteggio e l'esito dice che e' senza posizione (mai un punto indovinato)."""
+    from src.shadowbroker import geo
+    nome, dist = str((primo or {}).get("name") or "").strip().lower(), (primo or {}).get("distance_km")
+    if not nome or not isinstance(dist, (int, float)) or isinstance(dist, bool):
+        return {}
+    uguali = [e for e in geo.entro([x for x in layer or [] if isinstance(x, dict)], lat, lng, raggio)
+              if str(e.get("name") or "").strip().lower() == nome and e.get("_km") is not None and abs(e["_km"] - dist) <= 1.0]
+    if len(uguali) != 1 or not uguali[0].get("_id"):
+        return {}
+    return {"id": uguali[0]["_id"], "_pt": geo.coordinate_di(uguali[0]), "_nome": str(primo["name"])[:40]}
+
+
 class IntornoTool(_Base):
     """osint_intorno: cosa c'e' attorno a un posto, da piu' fonti in un giro, in UNA lista numerata (<= 10 voci, <= 1500
     caratteri). Ogni voce ha fonte e ora. Non e' un giudizio di sicurezza: la coda lo dice al modello. Lettura (classe L)."""
@@ -4904,7 +4922,7 @@ class IntornoTool(_Base):
         if nome and "," not in nome:
             brief["query"] = nome[:80]
         store = get_store()
-        giro = store.istantanea(list(_INTORNO_LIVELLI), con_riepilogo=False, extra=[
+        giro = store.istantanea(list(_INTORNO_LIVELLI) + [_INTORNO_BASI], con_riepilogo=False, extra=[
             {"cmd": "brief_area", "args": brief},
             {"cmd": "near_summary", "args": {"lat": lat, "lng": lng, "radius_km": raggio,
                                              "kinds": ["cameras", "bases", "blackout"], "limit": 1}},
@@ -4968,7 +4986,11 @@ class IntornoTool(_Base):
                 cosa = f"{categoria}: {k['n']} entro {raggio:g} km"
                 if primo.get("name"):
                     cosa += f", la piu' vicina \"{str(primo['name'])[:30]}\" a {primo.get('distance_km', '?')} km"
-                voci.append((ordine, {"cosa": cosa, "fonte": "ShadowBroker", "quando": "adesso"}))
+                voce = {"cosa": cosa, "fonte": "ShadowBroker", "quando": "adesso"}
+                pt = _punto_piu_vicina(giro["layer"].get(_INTORNO_BASI), primo, lat, lng, raggio) if kind == "bases" else {}
+                if pt:  # il segno sulla mappa e' uno solo (la piu' vicina): D3, lo dice la voce stessa
+                    voce.update(pt, cosa=cosa + " (sulla mappa e' segnata solo la piu' vicina)")
+                voci.append((ordine, voce))
 
         if da_registrare:
             for r, i in zip(da_registrare, store.registra("intorno", da_registrare)):
@@ -4977,7 +4999,7 @@ class IntornoTool(_Base):
         tutte = sorted(voci, key=lambda x: x[0]) + sorted(resto, key=lambda x: x[0])  # sempre lo stesso ordine
         elenco = []
         for n, (_o, v) in enumerate(tutte[da:da + _INTORNO_VOCI], da + 1):
-            elenco.append({"n": n, **{k: x for k, x in v.items() if k not in ("_r", "_pt", "_zona") and x not in (None, "")}})
+            elenco.append({"n": n, **{k: x for k, x in v.items() if k not in ("_r", "_pt", "_zona", "_nome") and x not in (None, "")}})
         while len(json.dumps(elenco, ensure_ascii=False)) > _INTORNO_CARATTERI and len(elenco) > 1:
             elenco.pop()
         fuori: Dict[str, Any] = {"luogo": nome or f"{lat:.3f},{lng:.3f}", "centro": f"{lat:.3f},{lng:.3f}",

@@ -481,3 +481,56 @@ def test_tabella_con_numeri_che_non_sono_la_posizione_non_si_tocca(mondo):
     p["messages"][-2]["content"] = t
     v7.applica_payload(p)
     assert c.log == []
+
+
+# ── "la N" su una voce-conteggio con una piu' vicina nota (VETRINA #2112, Catania: la 2 = basi militari non si accendeva) ────
+def _basi_vicine(n=2, nome="Sigonella NAS (NATO AGS)", dist=None, record=True, doppie=False):
+    from src.shadowbroker import geo
+    base = {"_id": "military_bases:7", "name": nome, "lat": 46.70, "lng": 32.70}
+    km = geo.entro([base], *T_KHERSON, 50)[0]["_km"] if dist is None else dist
+    basi = ([base] if record else []) + ([{**base, "_id": "military_bases:8"}] if doppie else [])
+    vicini = {"kinds": {"cameras": VICINI["kinds"]["cameras"],
+                        "bases": {"n": n, "of": 646, "near": [{"id": nome, "name": nome, "distance_km": km}]}}, "no_data": []}
+    return {"military_bases": basi}, ((BRIEF, None), (vicini, None), (GT, None))  # senza gli altri livelli: la pagina e' corta
+
+
+T_KHERSON = (46.64, 32.61)
+
+
+def test_le_basi_vicine_hanno_un_punto_e_un_id_e_il_segno_e_sulla_piu_vicina(mondo):
+    livelli, extra = _basi_vicine()
+    s, c = mondo(livelli=livelli, extra=extra)
+    _e_, d = _lista()
+    v = next(x for x in d["elenco"] if x["cosa"].startswith("basi militari"))
+    assert v["id"] == "military_bases:7" and "solo la piu' vicina" in v["cosa"] and "Sigonella" in v["cosa"]
+    assert not any(k.startswith("_") for k in v) and v["n"] not in d["mappa"].get("senza_posizione", [])
+    assert "military_bases" in s.giri[0][0] and len(s.giri) == 1  # un giro solo: il livello viaggia con gli altri
+    seg = next(p for p in c.di("highlight")[0]["punti"] if p["id"] == "military_bases:7")
+    assert seg["etichetta"] == f"{v['n']}. Sigonella NAS (NATO AGS) (la piu' vicina)" and (seg["lat"], seg["lng"]) == (46.70, 32.70)
+
+
+def test_la_n_sulle_basi_centra_e_segna_la_piu_vicina(mondo):
+    livelli, extra = _basi_vicine()
+    _s, c = mondo(livelli=livelli, extra=extra)
+    esito, d = _lista()
+    n = next(x["n"] for x in d["elenco"] if x["cosa"].startswith("basi militari"))
+    c.log.clear()
+    p = v7.applica_payload(_payload(d, esito, f"la {n}"))
+    foc, hl = c.di("map_focus"), c.di("highlight")
+    assert len(foc) == 1 and (foc[0]["lat"], foc[0]["lng"]) == (46.70, 32.70) and hl[0]["punti"][0]["id"] == "military_bases:7"
+    assert "centered the map on it and marked it" in _hint(p) and "solo la piu' vicina" in _hint(p)  # D3: il resto e' detto
+
+
+@pytest.mark.parametrize("k", [dict(record=False), dict(dist=3), dict(doppie=True), dict(nome="Altra base")])
+def test_basi_non_ritrovate_con_certezza_restano_un_conteggio_senza_punto(mondo, k):
+    """Mai un punto indovinato: base assente dal livello, distanza che non torna, due basi uguali, nome diverso."""
+    livelli, extra = _basi_vicine(**k)
+    if "nome" in k:  # near_summary dice un altro nome: nel livello non c'e'
+        livelli["military_bases"][0]["name"] = "Sigonella NAS (NATO AGS)"
+    _s, c = mondo(livelli=livelli, extra=extra)
+    esito, d = _lista()
+    v = next(x for x in d["elenco"] if x["cosa"].startswith("basi militari"))
+    assert "id" not in v and "segnata solo la piu'" not in v["cosa"] and v["n"] in d["mappa"]["senza_posizione"]
+    c.log.clear()
+    p = v7.applica_payload(_payload(d, esito, f"la {v['n']}"))
+    assert c.log == [] and "no position on the map" in _hint(p)
