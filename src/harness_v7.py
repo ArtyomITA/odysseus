@@ -2670,6 +2670,13 @@ async def esegui_intento_mappa(content: str, ctx: dict) -> dict:
         args = json.loads(content or "{}")
     except json.JSONDecodeError:
         args = {}
+    if str(args.get("cosa") or "") not in INTENTO_MAPPA["function"]["parameters"]["properties"]["cosa"]["enum"]:
+        # 11 dic, vivo6: cosa="ricevitori" (fuori enum) cadeva sul ripiego notizie e SOSTITUIVA i segni che il codice aveva
+        # messo (antenne, elenco): la risposta diceva "mappa aggiornata" a vuoto. Con segni del codice ancora vivi non si tocca.
+        from src.agent_tools import shadowbroker_tools as _sb
+        vivi = _sb._segni_del_codice()
+        if vivi:
+            return _sb._gia_sulla_mappa("evidenzia", vivi)
     dato, dargs = piano_intento(args)
     r = await TOOL_HANDLERS[dato](json.dumps(dargs, ensure_ascii=False), ctx or {})
     out = str((r or {}).get("output") or (r or {}).get("error") or "")
