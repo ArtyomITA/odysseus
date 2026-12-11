@@ -558,6 +558,11 @@ _PCC = {
 _PCC_NO = re.compile(
     r"(?i)\b(?:mappa|map|cruscotto|dashboard|aere\w*|nave|navi|voli?|flights?|radar|satellit\w*|antenn\w*|telecamer\w*|webcam"
     r"|notizi\w*|news|articol\w*|storic\w*|nel\s+tempo|ore\s+fa|giorni\s+fa)\b")
+# CORREZIONE 1 (ANALISI-R1R2-AA C1/C5): gli appunti, per il giro 1. "appunti/clipboard/incolla" sono la domanda, "notepad/blocco note"
+# e' l'APPLICAZIONE (mcp__windows__App, e il banco ha "apri il blocco note e scrivi ciao": li e' lui che deve vincere), e chi nomina
+# la memoria vuole un ricordo, non gli appunti.
+_APPUNTI_G1 = re.compile(r"(?i)\b(?:appunti|clipboard|incoll\w*|paste)\b")
+_APPUNTI_NO = re.compile(r"(?i)\b(?:ricord\w*|remember|memoria|memory|blocco\s+note|notepad)\b")
 RICETTA_PC_COMANDI = ("- To do ONE of these on the user's PC, call pc_comando(comando=...) ONCE, never single mcp__windows__* steps: desktop "
                       "(show the desktop, also 'minimize all windows'), chrome (open Chrome), url (valore = the full http(s) address the user wrote; opens it in Chrome), "
                       "indietro (back in the window in front), nuova_finestra (new window of the app in front). The code sends the keys and "
@@ -2891,6 +2896,35 @@ def _prima_della_domanda(messaggi, domanda, aggiunta):
     messaggi[k]["content"] = (c[:i] + aggiunta + c[i:]) if i >= 0 else (c + "\n\n" + aggiunta)
 
 
+_NOME_STORICO = "osint_storico"
+_NOME_APPUNTI = "mcp__windows__Clipboard"
+
+
+def strumento_del_giro1(domanda: str, fl: set, offerti) -> str:
+    """CORREZIONE 1 (ANALISI-R1R2-AA C1/C5; casi pcc3,pcc11,pcc17,m11,st1): lo strumento del giro 1, quando il codice
+    lo conosce gia'. Il 4B libero lo gira male: apre Chrome con mcp__windows__App (pcc3/pcc11/pcc17), risponde a voce
+    senza chiamare niente (m11 12/12, st1 3/12) e con il "required" generico di Odysseus (m11 ci arriva) sceglie lo
+    strumento sbagliato. Il server llama.cpp tratta un nome nominato come "required" (misurato l'11 dic su 18080 col
+    template LFM: 4/4 partono con una chiamata), e il nome e' piu' stretto di "required": si nomina solo quando la
+    domanda e' stretta (indirizzo http(s) intero + Chrome, lo storico con un solo strumento, gli appunti). "" = niente
+    da nominare: al giro 1 resta la scelta di oggi. Il banco legge tool_choice dal payload, cosi' VIVA lo misura."""
+    off = {_nome(t) for t in offerti or []}
+    if not off:
+        return ""
+    if "pc_comandi" in fl and "url" in comandi_pc(domanda) and _NOME_PCC in off:
+        return _NOME_PCC
+    t = h.pulisci(domanda or "")
+    if "storico" in fl:
+        voluti = [nome for f, nome, si, no, _r in _FAMIGLIE_4B
+                  if f == "storico" and nome in off and (si.search(t) or _si_esteso(f, fl, t))
+                  and not no.search(_testo_no(f, fl, t))]
+        if voluti == [_NOME_STORICO]:  # la famiglia storico (regex si/no di _FAMIGLIE_4B) e lo strumento offerto: le domande di memoria non passano
+            return _NOME_STORICO
+    if "appunti" in fl and _APPUNTI_G1.search(t) and not _APPUNTI_NO.search(t) and _NOME_APPUNTI in off:
+        return _NOME_APPUNTI
+    return ""
+
+
 def trasforma(p: dict, dom: str, fl: set) -> dict:
     """Payload (con messages, tools, tool_choice, max_tokens) -> payload v7. Stesso codice di varianti_vero.trasforma
     del banco (verificato in scripts/banco-vero/verifica_v7.py)."""
@@ -3114,6 +3148,14 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
     if chiave_k is not None:
         kf = _turno_utente(p["messages"])
         _storia_ricorda(chiave_k, grezzo_k, p["messages"][kf].get("content") if kf is not None else None)
+    tc = p.get("tool_choice")
+    if tc is None or tc == "required":  # CORREZIONE 1: solo il giro 1 a scelta libera o con il "required" generico di Odysseus
+        # (il "required" dei giri dopo, quello del rilancio forzato/obbligo, non arriva qui: vedi il controllo sul turno)
+        msg = p.get("messages") or []
+        if _turno_utente(msg) == len(msg) - 1:
+            g1 = strumento_del_giro1(dom, fl, p.get("tools") or [])
+            if g1:
+                p["tool_choice"] = {"type": "function", "function": {"name": g1}}
     return p
 
 
