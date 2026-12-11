@@ -247,7 +247,8 @@ MAPPA2_RICETTA = ("'Nascondi tutto tranne X' / 'mostra solo X' = fetch X, then o
                   "osint_mappa(azione='livelli', accendi=[X]) ('solo le navi' = accendi=['ships'], solo_questi=true); "
                   "X contracts, news or events -> fetch X, then osint_mappa(azione='evidenzia', ids=...). Nothing to "
                   "ask. These are MAP layers, not the AI layers of osint_segni; tell what turned on and off from "
-                  "'cambio', never just 'done'.")
+                  "'cambio', never just 'done'. evidenzia only highlights: it hides and switches off NOTHING, every other "
+                  "layer stays exactly as it is; say what was highlighted, never that the rest was hidden.")
 
 
 def schema_meteo() -> dict:

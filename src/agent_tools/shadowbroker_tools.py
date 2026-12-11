@@ -1052,11 +1052,17 @@ class MappaTool(_Base):
             fuori = {"azione": "evidenzia", "quanti": len(punti),
                      "evidenziati": [{"id": p["id"], "etichetta": p["etichetta"]}
                                      for p in punti]}
+            # R4 (correzione 2, h1/h3): dopo evidenzia il 2B scriveva "le altre layer sono nascoste" (falso: evidenzia
+            # non spegne niente) e a volte chiamava livelli(ids) per nascondere davvero. Glielo dice qui, sempre.
+            fuori["leggi_cosi"] = ("This only highlights the listed ids: it does NOT hide, switch off or change anything else "
+                                   "on the map. Say 'highlighted' / 'evidenziati', never 'hidden' / 'nascosti'. This IS the "
+                                   "answer to 'hide everything except X': do not call livelli afterwards (contracts, news and "
+                                   "events are not layers: livelli with their ids changes nothing).")
             from src import harness_v7
             if "segni2" in harness_v7.flag():  # U76: ids di eventi gdelt accesi per "le navi" e detti navi
                 for v in fuori["evidenziati"]:
                     v["tipo"] = v["id"].split(":", 1)[0] if ":" in v["id"] else "?"
-                fuori["leggi_cosi"] = ("tipo = the layer each id comes from (gdelt = news events, ships = ships, "
+                fuori["leggi_cosi"] += (" tipo = the layer each id comes from (gdelt = news events, ships = ships, "
                                        "tracked_flights and military_flights = aircraft). Tell the user exactly WHAT you lit "
                                        "(its tipo and etichetta). If it is not what they asked for (for example events when "
                                        "they asked for ships), say so: never call events 'ships'. Ids for ships come only from "
