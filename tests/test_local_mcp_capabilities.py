@@ -49,6 +49,13 @@ from src.tool_capabilities import (
 )
 from src.tool_types import ToolBlock
 
+@pytest.fixture(autouse=True)
+def _regola_stretta_upstream(monkeypatch):
+    # Vergilius concede per il turno tutti gli MCP collegati (_strumenti_vergilius):
+    # questi test provano la regola stretta upstream, quindi a leva spenta.
+    monkeypatch.setenv("ODYSSEUS_AUTORITA_VERGILIUS", "0")
+
+
 READ_TOOL = "mcp__a1b2c3d4__search_notes"
 READ_TOOL_TWO = "mcp__a1b2c3d4__read_note"
 WRITE_TOOL = "mcp__a1b2c3d4__create_note"
@@ -1000,3 +1007,16 @@ def test_remote_mcp_cannot_mint_request_authority(declared):
     )
     assert authority.permits(ExactOperation.normalize(READ_TOOL, "{}")) is False
     assert authority.permits(ExactOperation.normalize(WRITE_TOOL, "{}")) is False
+
+
+def test_vergilius_grant_keeps_connected_mcp_tools_allowed(declared, monkeypatch):
+    monkeypatch.setenv("ODYSSEUS_AUTORITA_VERGILIUS", "1")
+    # Divergenza voluta dal nostro ramo: con la leva accesa (default) la concessione
+    # Vergilius copre anche gli MCP collegati che la regola stretta upstream non ammette.
+    from src.agent_runtime.authority import create_request_authority, ExactOperation
+
+    authority = create_request_authority(
+        "Read my local notes and create a new note summarizing them.",
+        owner="alice", session_id="s",
+    )
+    assert authority.permits(ExactOperation.normalize(WRITE_TOOL_TWO, "{}")) is True

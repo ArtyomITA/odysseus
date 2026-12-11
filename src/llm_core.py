@@ -301,12 +301,14 @@ def _get_cache_key(url: str, model: str, messages: List[Dict],
         'max_tokens': max_tokens,
         'thinking_mode': _normalize_thinking_mode(thinking_mode),
         'reasoning_effort': str(reasoning_effort or "").strip().lower(),
-        'request_controls': request_controls or {},
         # Never put credentials in a cache key or loggable cache payload.  The
         # digest only prevents responses from one configured account/route
         # being returned under another route with the same URL and model.
         'header_identity': _cache_header_identity(headers),
     }
+    if request_controls:
+        # Solo se ci sono controlli: la chiave senza resta quella di upstream (test A1).
+        key['request_controls'] = request_controls
     if sampling:
         # Only customized calls carry this, so uncustomized keys stay unchanged.
         key['sampling'] = sampling
