@@ -570,7 +570,8 @@ RICETTA_PC_COMANDI = ("- To do ONE of these on the user's PC, call pc_comando(co
 def comandi_pc(domanda: str) -> list:
     """I comandi chiusi di pc_comando che la domanda dice; [] se parla di mappa, storico o notizie."""
     t = h.pulisci(domanda)
-    if _PCC_NO.search(t):
+    # il veto guarda le parole della persona, non l'indirizzo: "news" in https://www.bbc.com/news non blocca
+    if _PCC_NO.search(re.sub(r"(?i)https?://\S+", " ", t)):
         return []
     return [c for c, rx in _PCC.items() if rx.search(t)]
 
