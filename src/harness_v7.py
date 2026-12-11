@@ -711,9 +711,14 @@ _SAR_NO = re.compile(
 RICETTA_CERCA = ("- One precise aircraft, ship or yacht, or who owns it: osint_cerca(query) with the name, callsign, registration or "
                  "MMSI; relazioni=true adds sanctions and links, contesto=true what is around it. No match = say it is not in "
                  "the live feeds (state aircraft and ships with the transponder off often are not).")
-RICETTA_SORV = ("- Persistent watch: call osint_sorveglianza(azione='elenca') first, then 'aggiungi' with bersaglio (callsign, ship, "
-                "keyword) or luogo + raggio_km; 'rimuovi' needs the id from the list. Say what was set. What already fired: "
-                "azione='avvisi'. It watches new events, it does not look back.")
+# so2 di R4 (11 dic, LEAD): la procedura a due passi ("elenca first, then aggiungi") col 2B fermava il giro al primo passo
+# (so2 base: osint_sorveglianza(azione='avvisi'), nuova: 'elenca' poi chiede il permesso). Riscritta imperativa: "avvisami se"
+# = crea SUBITO con 'aggiungi'; 'elenca' e 'avvisi' restano descritti ma solo per il loro uso vero.
+RICETTA_SORV = ("- 'Avvisami se' / 'alert me if' / 'keep an eye on X' = CREATE a watch NOW: osint_sorveglianza(azione='aggiungi', "
+                "bersaglio (callsign, ship, keyword) or luogo + raggio_km, in the same turn. Do not answer with a one-off look-up "
+                "and do not ask permission for what the user just asked. 'elenca' only lists existing watches, 'avvisi' only reads "
+                "alerts that already fired; 'rimuovi' needs the id from the list. Say what was set. It watches new events, it does "
+                "not look back.")
 # "watch_alerts" (D8, contratto 19 di SB, spento di default): "ci sono nuovi avvisi?" / "sono scattate le mie sorveglianze?" porta
 # osint_sorveglianza(azione='avvisi'), che legge l'anello degli avvisi (solo i NUOVI dall'ultima lettura della conversazione).
 # Lessico stretto: "ci sono notifiche" (telefono), "avvisi meteo", "allerta" restano fuori (_SORV_AVVISI_NO). Resta fuori (D3): "cos'e'
