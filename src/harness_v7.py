@@ -2974,6 +2974,9 @@ def trasforma(p: dict, dom: str, fl: set) -> dict:
         togli(lambda n: n.startswith("browser_"), False)
     if "browser" in fl:
         pc_fuori(lambda n: n.startswith("browser_"), lambda ds: all(nav_no(d) for d in ds))
+    if "pc_comandi" in fl and "url" in comandi_pc(dom) and any(_nome(t) == _NOME_PCC for t in p.get("tools") or []):
+        # D6b (VERIFICA #2165): indirizzo + Chrome con pc_comando url offerto: browser_open (il browser interno) esce, il 2B lo prendeva e diceva "in Chrome"
+        togli(lambda n: n == "browser_open", False)
     if all(vista_toglie_pc(d, fl) for d in doms):  # prima di pulisci (righe fantasma)
         togli(lambda n: n.startswith(("vista_", "mcp__windows__")), False)
     pc_fuori(lambda n: n.startswith(("vista_", "mcp__windows__")), lambda ds: all(vista_toglie_pc(d, fl) for d in ds))
