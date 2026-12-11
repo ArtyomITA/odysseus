@@ -1,10 +1,12 @@
 {
   "native-ci": [
     "tests/backgroundToolJobs.test.mjs",
+    "tests/chartsLazyLoad.test.mjs",
     "tests/chatEditorProgress.test.mjs",
     "tests/chatImageDeletion.test.mjs",
     "tests/chatPhotoEditorIntegrity.test.mjs",
     "tests/chatProcessingHandoff.test.mjs",
+    "tests/comandi_rapidi.test.mjs",
     "tests/copyChatHeader.test.mjs",
     "tests/emailReplyStream.test.mjs",
     "tests/galleryModelPickerSync.test.mjs",
