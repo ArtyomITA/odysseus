@@ -157,7 +157,11 @@ def frase_giro_vuoto(domanda: str) -> str:
 _DATO = re.compile(r"(?i)notizi|news|prezz|price|quot|bors|stock|share|market|mercat|titol|contratt|contract|appalt|"
                    r"allert|alert|allarm|meteo|weather|guerra|war\b|bellic|militar|aere|aircraft|flight|vol[io]\b|"
                    r"nav[ei]\b|ship|succed|happening|going on|situazion|insider|mspr|ceo|guida|runs\b|chi e'|who('s| is)|"
-                   r"finanz|financ|econom|quadro|overview|panoram")  # 6 dic: e2e "quadro generale... info finanziarie"
+                   r"finanz|financ|econom|quadro|overview|panoram"
+                   # CORREZIONE 4 (ANALISI-R4 C3, caso st1): il passato remoto e' un dato come il presente
+                   # ("com'era 3 ore fa" -> osint_storico): senza, il "fresco" si mangiava il required del giro 1
+                   r"|ore fa|minuti fa|giorni fa|settimane fa|hours? ago|minutes? ago|days? ago|weeks? ago"
+                   )  # 6 dic: e2e "quadro generale... info finanziarie"
 
 def vuole_dato(domanda: str) -> bool:
     """F1 "fresco": la domanda chiede davvero un dato. Lo usa anche agent_loop per non mettere required dove
@@ -763,7 +767,11 @@ RICETTA_STORICO2 = ("- The map or the world in the past ('3 ore fa', 'ieri', 'ho
                     "the live feeds (they only show now). azione='elenca' lists the saved snapshots, then 'riproduci' "
                     "(with id) the one nearest to that time; 'cattura' saves the situation now. Say the time of the "
                     "snapshot you use; if none is near, say which times exist. Prices and companies over past days are "
-                    "fin_archivio, not this.")
+                    "fin_archivio, not this."
+                    # CORREZIONE 4 (ANALISI-R4 C3 + R1R2 #5, caso st1): nei NO il 2B sapeva "osint_storico elenca" e
+                    # chiudeva in testo "non ho dati storici" perche' temeva di non conoscere id e orari.
+                    + " Call 'elenca' FIRST: it returns the ids and times, you do not need to know them in advance; "
+                    "never say there is no past data without having called 'elenca'.")
 # Con "vista" (Q18 di VERIFICA, 8 dic): "Salva lo stato della mappa" faceva chiamare osint_mappa(nota) due volte.
 STORICO_SALVA = (" 'Save the map state / the situation now' = osint_storico(azione='cattura'), never osint_mappa(nota) "
                  "(a nota pins a written note at a point).")

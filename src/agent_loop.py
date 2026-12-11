@@ -7173,6 +7173,9 @@ def _grounding_rules_block() -> list:
 _FRESH_RE = re.compile(
     r"(?i)(?<![\w'])("
     r"oggi|adesso|stamattina|stasera|stanotte|ieri|domani|"
+    # CORREZIONE 4 (ANALISI-R4 C3, caso st1): "3 ore fa" chiede un dato come "oggi" (osint_storico): senza, al
+    # giro 1 non scattava il required e il 2B chiudeva in testo "non ho dati storici". "ieri/yesterday" c'era gia'.
+    r"ore fa|minuti fa|giorni fa|settimane fa|hours? ago|minutes? ago|days? ago|weeks? ago|"
     r"attual\w*|corrent\w*|ultim[aeio]\w*|recent[ei]\w*|novit[aà]\w*|aggiornat\w*|"
     r"in questo momento|al momento|a che punto|quest[ao] (?:settimana|mese|anno)|(?:in |la |le |alla )bors[ae]|"
     r"quanto (?:sta|vale|costa|quota|rende)|prezz\w*|quotazion\w*|listino|"
